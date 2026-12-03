@@ -7,10 +7,11 @@ import http.server
 import socketserver
 import tomllib
 import webbrowser
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from typing import Sequence
 
+from doc_forge.publish import publish
 from doc_forge.render import build_site
 
 
@@ -61,6 +62,44 @@ def _build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _read_author(source: Path) -> str:
+    config_path = source / "doc-forge.toml"
+    if not config_path.is_file():
+        return "Unknown author"
+
+    with config_path.open("rb") as config_file:
+        config = tomllib.load(config_file)
+    author = config.get("author", "Unknown author")
+    if not isinstance(author, str) or not author.strip():
+        raise ValueError(f"{config_path}: author must be a non-empty string")
+    return author.strip()
+
+
+def _publish(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    output = args.out.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown source directory does not exist: {source}")
+
+    configured_title, _ = _read_config(source)
+    title = args.title.strip() if args.title else configured_title
+    author = args.author.strip() if args.author else _read_author(source)
+    if not title:
+        raise ValueError("--title must be a non-empty string")
+    if not author:
+        raise ValueError("--author must be a non-empty string")
+
+    cover = args.cover.resolve() if args.cover else None
+    if cover is not None and not cover.is_file():
+        raise ValueError(f"Cover image does not exist: {cover}")
+
+    formats = ("html", "pdf", "epub") if args.format == "all" else (args.format,)
+    messages = publish(source, output, formats, title, author, cover, args.page_size)
+    for message in messages:
+        print(message)
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="doc-forge",
@@ -72,6 +111,16 @@ def make_parser() -> argparse.ArgumentParser:
     build.add_argument("--out", required=True, type=Path, help="generated site directory")
     build.add_argument("--serve", action="store_true", help="serve the handbook locally after building")
     build.set_defaults(handler=_build)
+
+    publication = commands.add_parser("publish", help="publish a handbook as HTML, PDF, or EPUB")
+    publication.add_argument("source", type=Path, help="folder containing Markdown pages")
+    publication.add_argument("--format", choices=("html", "pdf", "epub", "all"), default="all")
+    publication.add_argument("--out", required=True, type=Path, help="directory for the published files")
+    publication.add_argument("--title", help="publication title, defaulting to doc-forge.toml")
+    publication.add_argument("--author", help="publication author, defaulting to doc-forge.toml")
+    publication.add_argument("--cover", type=Path, help="optional local cover image")
+    publication.add_argument("--page-size", default="A4", help="PDF page size, such as A4 or Letter")
+    publication.set_defaults(handler=_publish)
     return parser
 
 

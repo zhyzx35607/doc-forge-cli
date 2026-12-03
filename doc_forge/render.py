@@ -18,7 +18,7 @@ from markdown_it import MarkdownIt
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import TextLexer, get_lexer_by_name
-
+from pygments.util import ClassNotFound
 
 MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdown"}
 STATIC_DIR = "_docforge"
@@ -81,7 +81,7 @@ def _make_markdown() -> MarkdownIt:
     def code_highlight(code: str, language: str, _attrs: str) -> str:
         try:
             lexer = get_lexer_by_name(language.strip()) if language.strip() else TextLexer()
-        except Exception:
+        except ClassNotFound:
             lexer = TextLexer()
         return '<pre class="codehilite"><code>' + highlight(code, lexer, formatter) + "</code></pre>"
 

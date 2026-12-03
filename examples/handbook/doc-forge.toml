@@ -1,4 +1,6 @@
 title = "Field Guide to Doc Forge"
+author = "Doc Forge contributors"
+version = "1.0.0"
 nav_order = [
   "index.md",
   "guides/first-build.md",

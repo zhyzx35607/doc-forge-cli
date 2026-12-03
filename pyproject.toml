@@ -13,13 +13,14 @@ authors = [{ name = "Doc Forge contributors" }]
 dependencies = [
   "markdown-it-py>=3.0.0",
   "Pygments>=2.17.0",
+  "weasyprint>=62.0",
 ]
 
 [project.scripts]
 doc-forge = "doc_forge.cli:main"
 
 [project.optional-dependencies]
-test = ["pytest>=8.0.0"]
+test = ["pytest>=8.0.0", "pypdf>=5.0.0"]
 
 [tool.setuptools.packages.find]
 include = ["doc_forge*"]

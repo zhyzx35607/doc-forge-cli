@@ -27,12 +27,35 @@ An optional `doc-forge.toml` in the source folder sets the title and page order:
 
 ```toml
 title = "Operations Handbook"
+author = "Operations Team"
+version = "2.4.0"
 nav_order = ["index.md", "setup/installation.md", "reference/commands.md"]
 ```
 
 Navigation paths are relative to the source folder; pages not listed still appear after the ordered pages. With no config, the source folder name is used as the title and pages are sorted by path.
 
 Generated links are relative, so the handbook can be moved under any URL path. It can also be opened from disk in browsers that allow local page assets. For predictable behavior across browsers, use `--serve` or any static file server.
+
+## Publish formats
+
+Use `publish` to create the searchable HTML handbook, a PDF, an EPUB, or all three in one offline build:
+
+```sh
+uv run doc-forge publish examples/handbook --format html --out dist/handbook
+uv run doc-forge publish examples/handbook --format pdf --out dist/print --page-size A4
+uv run doc-forge publish examples/handbook --format epub --out dist/reader
+uv run doc-forge publish examples/handbook --format all --out dist/publication
+```
+
+Set publication metadata and a local cover image with `--title`, `--author`, and `--cover`. For example:
+
+```sh
+uv run doc-forge publish ./my-handbook --format pdf --out ./dist/print \
+  --title "Operations Handbook" --author "Operations Team" \
+  --cover ./my-handbook/assets/cover.png --page-size Letter
+```
+
+The source folder's `doc-forge.toml` title, author, version, and navigation order apply by default. The generated documents include source version and build metadata. Publishing uses the same local Markdown and asset files as the HTML build. Install the project dependencies once, then the build itself needs no hosted service or network access.
 
 ## Development
 
