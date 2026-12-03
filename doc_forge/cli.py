@@ -53,7 +53,7 @@ def _build(args: argparse.Namespace) -> int:
         raise ValueError(f"Markdown source directory does not exist: {source}")
 
     title, nav_order = _read_config(source)
-    warnings = build_site(source, output, title, nav_order)
+    warnings = build_site(source, output, title, nav_order, args.reader_notes)
     for warning in warnings:
         print(f"Warning: {warning}")
     print(f"Built handbook in {output}")
@@ -110,6 +110,11 @@ def make_parser() -> argparse.ArgumentParser:
     build.add_argument("source", type=Path, help="folder containing Markdown pages")
     build.add_argument("--out", required=True, type=Path, help="generated site directory")
     build.add_argument("--serve", action="store_true", help="serve the handbook locally after building")
+    build.add_argument(
+        "--reader-notes",
+        action="store_true",
+        help="include browser-local bookmarks and personal notes in the handbook",
+    )
     build.set_defaults(handler=_build)
 
     publication = commands.add_parser("publish", help="publish a handbook as HTML, PDF, or EPUB")

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Exercise search, heading links, and copied images in a real browser."""
+"""Exercise generated handbook behavior in Chromium."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import tempfile
@@ -62,7 +63,8 @@ def exercise_browser(site: Path, phrase: str) -> None:
                 headless=True, args=["--allow-file-access-from-files"]
             )
             try:
-                page = browser.new_page()
+                context = browser.new_context(accept_downloads=True)
+                page = context.new_page()
 
                 page.goto(f"{base_url}/_docforge/search.html")
                 search = page.locator('input[type="search"]')
@@ -89,11 +91,82 @@ def exercise_browser(site: Path, phrase: str) -> None:
                     timeout=5000,
                 )
 
+                # Reader notes are optional; when present, prove heading
+                # attachment, persistence, and a fresh-profile transfer.
+                if page.locator(".reader-notes-toggle").count():
+                    page.goto(f"{base_url}/guides/first-build.html")
+                    target = 'button[data-reader-action="annotate"][data-heading-ref$="#build-the-handbook"]'
+                    page.locator(target).wait_for(state="visible", timeout=5000)
+                    page.locator(target).click()
+                    note = "Remember the amber compass example."
+                    page.locator("#reader-notes-input").fill(note)
+                    page.locator(".reader-notes-save").click()
+                    bookmark = 'button[data-reader-action="bookmark"][data-heading-ref$="#build-the-handbook"]'
+                    page.locator(bookmark).click()
+
+                    page.reload()
+                    page.locator(".reader-notes-toggle").click()
+                    saved = page.locator(".reader-notes-list")
+                    page.wait_for_function(
+                        "([selector, phrase]) => document.querySelector(selector)?.innerText.includes(phrase)",
+                        arg=[".reader-notes-list", note],
+                        timeout=5000,
+                    )
+                    if "Build the handbook" not in saved.inner_text():
+                        raise RuntimeError("heading bookmark did not survive reload")
+
+                    with page.expect_download() as json_download:
+                        page.locator('[data-reader-action="export-json"]').click()
+                    with tempfile.TemporaryDirectory(prefix="doc-forge-notes-") as transfer_dir:
+                        json_path = Path(transfer_dir) / "reader-notes.json"
+                        json_download.value.save_as(json_path)
+                        exported = json.loads(json_path.read_text(encoding="utf-8"))
+                        if note not in json.dumps(exported, ensure_ascii=False):
+                            raise RuntimeError("JSON export did not contain the saved note")
+                        note_entry = next(
+                            (entry for entry in exported["entries"] if entry["type"] == "note"), None
+                        )
+                        bookmark_entry = next(
+                            (entry for entry in exported["entries"] if entry["type"] == "bookmark"), None
+                        )
+                        if not note_entry or (note_entry["pageRef"], note_entry["headingRef"]) != (
+                            "guides/first-build.html",
+                            "build-the-handbook",
+                        ):
+                            raise RuntimeError("note was not attached to the selected heading")
+                        if not bookmark_entry or bookmark_entry["headingRef"] != "build-the-handbook":
+                            raise RuntimeError("heading bookmark was not exported")
+
+                        # A separate context has fresh browser-local storage.
+                        fresh = browser.new_context(accept_downloads=True)
+                        try:
+                            transfer = fresh.new_page()
+                            transfer.goto(f"{base_url}/guides/first-build.html")
+                            transfer.locator(".reader-notes-toggle").click()
+                            with transfer.expect_file_chooser() as chooser:
+                                transfer.locator('[data-reader-action="import"]').click()
+                            chooser.value.set_files(json_path)
+                            transfer.wait_for_function(
+                                "([selector, phrase]) => document.querySelector(selector)?.innerText.includes(phrase)",
+                                arg=[".reader-notes-list", note],
+                                timeout=5000,
+                            )
+                            with transfer.expect_download() as markdown_download:
+                                transfer.locator('[data-reader-action="export-markdown"]').click()
+                            markdown_path = Path(transfer_dir) / "reader-notes.md"
+                            markdown_download.value.save_as(markdown_path)
+                            markdown = markdown_path.read_text(encoding="utf-8")
+                            if note not in markdown or "./guides/first-build.html#build-the-handbook" not in markdown:
+                                raise RuntimeError("Markdown export is missing the note's handbook link")
+                        finally:
+                            fresh.close()
+
                 # The index is embedded, so search also works from disk when
                 # the browser allows local page assets.
                 page.goto((site / "_docforge" / "search.html").as_uri())
                 page.locator('input[type="search"]').fill(phrase)
                 page.locator("#search-results a").first.wait_for(state="visible", timeout=5000)
+                context.close()
             finally:
                 browser.close()
     finally:
@@ -106,6 +179,9 @@ def main() -> int:
     parser.add_argument("--site", type=Path, help="existing generated site; build one if omitted")
     parser.add_argument("--source", type=Path, default=Path("examples/handbook"))
     parser.add_argument("--search", default="offline handbook", help="phrase to enter into local search")
+    parser.add_argument(
+        "--reader-notes", action="store_true", help="build and exercise the reader notes panel"
+    )
     args = parser.parse_args()
 
     temp = None
@@ -113,15 +189,25 @@ def main() -> int:
     if site is None:
         temp = tempfile.TemporaryDirectory(prefix="doc-forge-browser-")
         site = Path(temp.name) / "site"
-        subprocess.run(
-            ["doc-forge", "build", str(args.source.resolve()), "--out", str(site)], check=True
-        )
+        command = ["doc-forge", "build", str(args.source.resolve()), "--out", str(site)]
+        if args.reader_notes:
+            command.append("--reader-notes")
+        subprocess.run(command, check=True)
+        if args.reader_notes:
+            plain_site = Path(temp.name) / "plain-site"
+            subprocess.run(
+                ["doc-forge", "build", str(args.source.resolve()), "--out", str(plain_site)],
+                check=True,
+            )
+            plain_page = (plain_site / "guides" / "first-build.html").read_text(encoding="utf-8")
+            if "reader-notes" in plain_page or (plain_site / "_docforge" / "reader-notes.js").exists():
+                raise RuntimeError("reader-notes-disabled build contains reader-notes UI or assets")
     try:
         exercise_browser(site, args.search)
     finally:
         if temp:
             temp.cleanup()
-    print(f"Browser smoke passed: search, heading link, and image at {site}")
+    print(f"Browser smoke passed: search, links, images, and reader notes at {site}")
     return 0
 
 

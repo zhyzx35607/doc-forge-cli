@@ -36,6 +36,18 @@ Navigation paths are relative to the source folder; pages not listed still appea
 
 Generated links are relative, so the handbook can be moved under any URL path. It can also be opened from disk in browsers that allow local page assets. For predictable behavior across browsers, use `--serve` or any static file server.
 
+## Reader notes
+
+Authors can include a compact bookmarks and personal-notes panel when building the HTML handbook:
+
+```sh
+uv run doc-forge build ./my-handbook --out ./dist/my-handbook --reader-notes --serve
+```
+
+Readers can bookmark headings and attach notes to a page or heading. These personal annotations are kept separate from the authored handbook and saved in browser-local storage; there is no account or backend. They remain in that browser profile for the same handbook address. Browser storage is scoped to the address, including a local server's port, so reopen it at the same URL to see the saved notes. Use the panel's JSON export and import to move them to another browser profile, or export readable Markdown with links back to the handbook. Markdown links are relative to the handbook directory.
+
+Browser behavior for local files (`file://`) varies, including whether local storage and imports are available. For reliable saving and transferring, serve the generated folder with `--serve` or a static file server. A local server still keeps notes in the reader's browser and does not send them to a service.
+
 ## Publish formats
 
 Use `publish` to create the searchable HTML handbook, a PDF, an EPUB, or all three in one offline build:
@@ -63,6 +75,6 @@ The source folder's `doc-forge.toml` title, author, version, and navigation orde
 uv sync --extra test
 uv run playwright install chromium
 uv run pytest
-uv run python scripts/browser_smoke.py --source examples/handbook
+uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
 uv build
 ```

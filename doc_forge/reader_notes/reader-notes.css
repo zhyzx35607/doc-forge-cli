@@ -1,0 +1,38 @@
+.reader-notes{position:fixed;right:22px;bottom:22px;z-index:20;color:#26364b;font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.reader-notes button,.reader-notes textarea{font:inherit}
+.reader-notes button{cursor:pointer}
+.reader-notes-toggle{border:0;border-radius:999px;background:#244d9e;color:#fff;padding:12px 17px;font-weight:700;box-shadow:0 5px 18px #1c355b3d}
+.reader-notes-toggle:hover{background:#193e87}
+.reader-notes-panel{position:absolute;right:0;bottom:58px;width:min(390px,calc(100vw - 28px));max-height:min(76vh,720px);overflow:auto;background:#fff;border:1px solid #dce3ee;border-radius:14px;padding:18px;box-shadow:0 16px 48px #172a4630}
+.reader-notes-panel[hidden]{display:none}
+.reader-notes-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.reader-notes-header h2{font-size:1.15rem;line-height:1.25;margin:0;color:#172a46}
+.reader-notes-eyebrow{margin:0 0 4px;color:#77869c;font-weight:750;font-size:.68rem;letter-spacing:.12em}
+.reader-notes-close{border:0;background:transparent;color:#6e7c91;font-size:1.5rem;line-height:1;padding:0 3px}
+.reader-notes-intro,.reader-notes-storage p{font-size:.82rem;color:#657389;margin:10px 0 14px}
+.reader-notes-editor{padding:13px;background:#f6f8fc;border:1px solid #e9edf4;border-radius:10px}
+.reader-notes-target{margin:0 0 9px;color:#4d5d74;font-size:.83rem;font-weight:650}
+.reader-notes-label{display:block;font-size:.8rem;font-weight:700;color:#47566b;margin-bottom:5px}
+.reader-notes-editor textarea{width:100%;min-height:74px;resize:vertical;padding:9px 10px;border:1px solid #cbd4e1;border-radius:7px;background:#fff;color:#202b3c}
+.reader-notes-editor textarea:focus{outline:3px solid #d7e2fb;border-color:#6488db}
+.reader-notes-save{margin-top:8px;border:0;border-radius:6px;padding:7px 11px;background:#315cb9;color:#fff;font-weight:700}
+.reader-notes-actions{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 2px}
+.reader-notes-actions button{border:1px solid #d8e0ec;border-radius:6px;background:#fff;color:#31538f;padding:6px 8px;font-size:.77rem;font-weight:650}
+.reader-notes-actions button:hover{background:#f1f5fc}
+.reader-notes-status{min-height:1.2em;margin:8px 0;color:#4c658b;font-size:.77rem}
+.reader-notes-list{list-style:none;padding:0;margin:0;max-height:230px;overflow:auto}
+.reader-notes-entry{position:relative;margin:8px 0;padding:10px 10px 9px;border:1px solid #e5eaf2;border-radius:8px;background:#fff}
+.reader-notes-entry-link{display:block;color:#315cb9;text-decoration:none;font-size:.83rem;font-weight:700;padding-right:5px}
+.reader-notes-entry-link:hover{text-decoration:underline}
+.reader-notes-entry-kind{display:inline-block;margin-top:4px;color:#6c7b91;font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.reader-notes-entry-text{margin:5px 0 1px;color:#3f4c5f;font-size:.82rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.reader-notes-remove{border:0;background:transparent;padding:3px 0 0;color:#7a8798;font-size:.73rem;text-decoration:underline}
+.reader-notes-empty{padding:12px 4px;color:#8793a4;font-size:.83rem}
+.reader-notes-storage{margin-top:13px;padding-top:10px;border-top:1px solid #ebeff5}
+.reader-notes-storage summary{cursor:pointer;color:#596a83;font-size:.78rem;font-weight:700}
+.reader-notes-storage p{margin:7px 0 0;font-size:.76rem}
+.reader-notes-heading-action{margin-left:.45em;padding:.05em .3em;border:1px solid #dce4f0;border-radius:5px;background:#f7f9fc;color:#58739f;opacity:0;vertical-align:middle;font-size:.66em;line-height:1.4}
+main h1:hover .reader-notes-heading-action,main h2:hover .reader-notes-heading-action,main h3:hover .reader-notes-heading-action,main h4:hover .reader-notes-heading-action,main h5:hover .reader-notes-heading-action,main h6:hover .reader-notes-heading-action,.reader-notes-heading-action:focus{opacity:1}
+.reader-notes-heading-action:hover{background:#eaf0fb;color:#244d9e}
+.reader-notes-heading-action[aria-pressed="true"]{opacity:1;background:#e8effb;color:#244d9e;border-color:#b9c9e8}
+@media(max-width:600px){.reader-notes{right:12px;bottom:12px}.reader-notes-panel{bottom:56px;max-height:78vh}.reader-notes-heading-action{opacity:.8}}

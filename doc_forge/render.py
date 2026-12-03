@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
@@ -19,6 +20,9 @@ from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import TextLexer, get_lexer_by_name
 from pygments.util import ClassNotFound
+
+from doc_forge.reader_notes import assets as reader_notes_assets
+from doc_forge.reader_notes import panel_html as reader_notes_panel
 
 MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdown"}
 STATIC_DIR = "_docforge"
@@ -243,11 +247,22 @@ def _descendant_pages(node: dict) -> list[Page]:
     return result
 
 
-def _shell(title: str, current: Path, body: str, navigation: str, site_root: str) -> str:
+def _shell(
+    title: str,
+    current: Path,
+    body: str,
+    navigation: str,
+    site_root: str,
+    notes_panel: str = "",
+) -> str:
     search_url = quote(site_root + STATIC_DIR + "/search.html", safe="/@:+-._~")
     archive_url = quote(site_root + "handbook.zip", safe="/@:+-._~")
     stylesheet = quote(site_root + STATIC_DIR + "/style.css", safe="/@:+-._~")
     js = quote(site_root + STATIC_DIR + "/app.js", safe="/@:+-._~")
+    notes_stylesheet = quote(site_root + STATIC_DIR + "/reader-notes.css", safe="/@:+-._~")
+    notes_js = quote(site_root + STATIC_DIR + "/reader-notes.js", safe="/@:+-._~")
+    notes_head = f'<link rel="stylesheet" href="{notes_stylesheet}">' if notes_panel else ""
+    notes_script = f'<script src="{notes_js}" defer></script>' if notes_panel else ""
     return f'''<!doctype html>
 <html lang="en">
 <head>
@@ -255,13 +270,16 @@ def _shell(title: str, current: Path, body: str, navigation: str, site_root: str
   <meta name="description" content="{html.escape(title, quote=True)} offline handbook">
   <title>{html.escape(current.stem.replace("-", " ").title() or title)} · {html.escape(title)}</title>
   <link rel="stylesheet" href="{stylesheet}">
+  {notes_head}
 </head>
 <body>
   <header class="topbar"><a class="brand" href="{quote(site_root, safe="/@:+-._~")}">{html.escape(title)}</a><div class="tools"><a href="{search_url}">Search</a><a download="handbook.zip" href="{archive_url}">Download ZIP</a></div></header>
   <div class="layout"><aside class="sidebar"><nav aria-label="Handbook pages">{navigation}</nav></aside>
     <main class="content">{body}<footer><a href="{search_url}">Search this handbook</a><span>Built with Doc Forge</span></footer></main>
   </div>
+  {notes_panel}
   <script src="{js}" defer></script>
+  {notes_script}
 </body></html>'''
 
 
@@ -276,7 +294,13 @@ def _config_order(value: list[str] | None) -> list[str] | None:
     return [str(item).replace("\\", "/") for item in value]
 
 
-def build_site(source: Path, output: Path, title: str = "Handbook", nav_order: list[str] | None = None) -> list[str]:
+def build_site(
+    source: Path,
+    output: Path,
+    title: str = "Handbook",
+    nav_order: list[str] | None = None,
+    reader_notes: bool = False,
+) -> list[str]:
     """Build the handbook and return human-readable local-link warnings."""
     source = Path(source).resolve()
     output = Path(output).resolve()
@@ -321,12 +345,20 @@ def build_site(source: Path, output: Path, title: str = "Handbook", nav_order: l
         page.body_text = _plain_text(page.body_html)
 
     nav = _nav_tree(pages, _config_order(nav_order))
+    # Keep the reader-notes namespace stable when authors add or reorder pages.
+    identity = json.dumps([title, source.name], ensure_ascii=False).encode("utf-8")
+    handbook_id = hashlib.sha256(identity).hexdigest()[:20]
     for page in pages:
         page.output.parent.mkdir(parents=True, exist_ok=True)
         nav_html = nav["_render"](nav, page.output)
         site_root = _page_root(output, page.output)
         site_title = title or "Handbook"
-        html_page = _shell(site_title, page.output, page.body_html, nav_html, site_root)
+        notes_panel = (
+            reader_notes_panel(handbook_id, site_title, page.relative.with_suffix(".html").as_posix())
+            if reader_notes
+            else ""
+        )
+        html_page = _shell(site_title, page.output, page.body_html, nav_html, site_root, notes_panel)
         page.output.write_text(html_page, encoding="utf-8")
 
     root_index = output / "index.html"
@@ -340,15 +372,18 @@ def build_site(source: Path, output: Path, title: str = "Handbook", nav_order: l
         )
 
     (output / STATIC_DIR).mkdir(parents=True, exist_ok=True)
-    _write_static(output / STATIC_DIR, title, pages, nav)
+    _write_static(output / STATIC_DIR, title, pages, nav, reader_notes)
     _write_archive(output)
     return list(dict.fromkeys(warnings))
 
 
-def _write_static(static: Path, title: str, pages: list[Page], nav: dict) -> None:
+def _write_static(static: Path, title: str, pages: list[Page], nav: dict, reader_notes: bool = False) -> None:
     css = HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
     (static / "style.css").write_text(_STYLE + "\n" + css, encoding="utf-8")
     (static / "app.js").write_text(_APP_JS, encoding="utf-8")
+    if reader_notes:
+        for name, data in reader_notes_assets().items():
+            (static / name).write_bytes(data)
     index = [[page.title, page.relative.with_suffix(".html").as_posix(), page.body_text] for page in pages]
     index_json = json.dumps(index, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     nav_html = nav["_render"](nav, static / "search.html")

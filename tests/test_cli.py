@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -30,9 +31,14 @@ def make_handbook(root: Path) -> Path:
     return source
 
 
-def run_build(source: Path, output: Path) -> subprocess.CompletedProcess[str]:
+def run_build(
+    source: Path, output: Path, *, reader_notes: bool = False
+) -> subprocess.CompletedProcess[str]:
+    command = ["doc-forge", "build", str(source), "--out", str(output)]
+    if reader_notes:
+        command.append("--reader-notes")
     return subprocess.run(
-        ["doc-forge", "build", str(source), "--out", str(output)],
+        command,
         text=True,
         capture_output=True,
         check=False,
@@ -76,3 +82,31 @@ def test_search_index_contains_page_text(tmp_path: Path) -> None:
     search_html = search_page.read_text(encoding="utf-8").lower()
     assert 'id="handbook-index"' in search_html
     assert "amber compass" in search_html
+
+
+def test_reader_notes_are_opt_in(tmp_path: Path) -> None:
+    source = make_handbook(tmp_path)
+    output = tmp_path / "site"
+
+    plain_result = run_build(source, output)
+
+    assert plain_result.returncode == 0, plain_result.stderr
+    assert not (output / "_docforge" / "reader-notes.js").exists()
+    assert "reader-notes" not in (output / "guides" / "setup.html").read_text(encoding="utf-8")
+
+    notes_result = run_build(source, output, reader_notes=True)
+
+    assert notes_result.returncode == 0, notes_result.stderr
+    assert (output / "_docforge" / "reader-notes.js").is_file()
+    assert (output / "_docforge" / "reader-notes.css").is_file()
+    setup = (output / "guides" / "setup.html").read_text(encoding="utf-8")
+    assert "reader-notes.js" in setup
+    assert 'id="reader-notes-panel"' in setup
+    handbook_id = re.search(r'data-handbook-id="([^"]+)"', setup).group(1)
+
+    (source / "appendix.md").write_text("# Appendix\n", encoding="utf-8")
+    rebuild_result = run_build(source, output, reader_notes=True)
+
+    assert rebuild_result.returncode == 0, rebuild_result.stderr
+    rebuilt_setup = (output / "guides" / "setup.html").read_text(encoding="utf-8")
+    assert re.search(r'data-handbook-id="([^"]+)"', rebuilt_setup).group(1) == handbook_id
