@@ -257,6 +257,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "markdown-it-py", specifier = ">=3.0.0" },
+    { name = "playwright", marker = "extra == 'test'", specifier = ">=1.50.0" },
     { name = "pygments", specifier = ">=2.17.0" },
     { name = "pypdf", marker = "extra == 'test'", specifier = ">=5.0.0" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8.0.0" },

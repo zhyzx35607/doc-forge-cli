@@ -84,7 +84,9 @@ def exercise_browser(site: Path, phrase: str) -> None:
                 image = page.locator("img").first
                 image.wait_for(state="visible", timeout=5000)
                 page.wait_for_function(
-                    "image => image.complete && image.naturalWidth > 0", image.element_handle(), timeout=5000
+                    "image => image.complete && image.naturalWidth > 0",
+                    arg=image.element_handle(),
+                    timeout=5000,
                 )
 
                 # The index is embedded, so search also works from disk when
