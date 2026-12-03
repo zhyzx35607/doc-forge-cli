@@ -48,6 +48,17 @@ Readers can bookmark headings and attach notes to a page or heading. These perso
 
 Browser behavior for local files (`file://`) varies, including whether local storage and imports are available. For reliable saving and transferring, serve the generated folder with `--serve` or a static file server. A local server still keeps notes in the reader's browser and does not send them to a service.
 
+## Review changes between builds
+
+Compare two generated handbooks before sharing an update:
+
+```sh
+uv run doc-forge diff ./dist/handbook-v1 ./dist/handbook-v2
+uv run doc-forge diff ./dist/handbook-v1 ./dist/handbook-v2 --format markdown > handbook-diff.md
+```
+
+The report lists added, removed, renamed, and changed pages with concise text snippets; Markdown output can be included in release notes.
+
 ## Publish formats
 
 Use `publish` to create the searchable HTML handbook, a PDF, an EPUB, or all three in one offline build:

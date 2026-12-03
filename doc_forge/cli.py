@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
+from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.publish import publish
 from doc_forge.render import build_site
 
@@ -100,6 +101,26 @@ def _publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _diff(args: argparse.Namespace) -> int:
+    old = args.old.resolve()
+    new = args.new.resolve()
+    if not old.is_dir():
+        raise ValueError(f"Old handbook build directory does not exist: {old}")
+    if not new.is_dir():
+        raise ValueError(f"New handbook build directory does not exist: {new}")
+
+    report = compare_builds(old, new)
+    render = render_markdown if args.format == "markdown" else render_terminal
+    output = render(report)
+    if args.out:
+        report_path = args.out.resolve()
+        report_path.write_text(output, encoding="utf-8")
+        print(f"Wrote handbook diff to {report_path}")
+    else:
+        print(output, end="" if output.endswith("\n") else "\n")
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="doc-forge",
@@ -126,6 +147,16 @@ def make_parser() -> argparse.ArgumentParser:
     publication.add_argument("--cover", type=Path, help="optional local cover image")
     publication.add_argument("--page-size", default="A4", help="PDF page size, such as A4 or Letter")
     publication.set_defaults(handler=_publish)
+
+    diff = commands.add_parser("diff", help="compare two generated handbook builds")
+    diff.add_argument("old", type=Path, help="older generated handbook directory")
+    diff.add_argument("new", type=Path, help="newer generated handbook directory")
+    diff.add_argument(
+        "--format", choices=("terminal", "markdown"), default="terminal",
+        help="report format (default: terminal)",
+    )
+    diff.add_argument("--out", type=Path, help="write the report to a file instead of stdout")
+    diff.set_defaults(handler=_diff)
     return parser
 
 
