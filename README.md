@@ -38,6 +38,8 @@ Generated links are relative, so the handbook can be moved under any URL path. I
 
 ```sh
 uv sync --extra test
+uv run playwright install chromium
 uv run pytest
+uv run python scripts/browser_smoke.py --source examples/handbook
 uv build
 ```
