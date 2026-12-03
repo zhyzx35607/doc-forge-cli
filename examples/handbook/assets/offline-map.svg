@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" role="img" aria-labelledby="title desc">
+  <title id="title">Offline route map</title>
+  <desc id="desc">A path connects a handbook to a map marker without a network connection.</desc>
+  <rect width="760" height="300" rx="20" fill="#e8f1ed"/>
+  <path d="M0 228c112-80 177-53 261-90s158-108 257-61 151 52 242 4v219H0z" fill="#c7dfd5"/>
+  <path d="M75 206c126 11 136-118 286-99s126 80 239 54" fill="none" stroke="#317b68" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 18"/>
+  <circle cx="78" cy="205" r="22" fill="#f6b84b" stroke="#fff" stroke-width="7"/>
+  <path d="M600 137c-32 0-57 25-57 57 0 43 57 92 57 92s57-49 57-92c0-32-25-57-57-57zm0 77a20 20 0 1 1 0-40 20 20 0 0 1 0 40z" fill="#245b50"/>
+  <text x="68" y="72" fill="#183d37" font-family="system-ui,sans-serif" font-size="22" font-weight="700">HANDBOOK</text>
+  <text x="528" y="113" fill="#183d37" font-family="system-ui,sans-serif" font-size="22" font-weight="700">LOCAL FILES</text>
+</svg>

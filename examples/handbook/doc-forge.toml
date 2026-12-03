@@ -1,0 +1,7 @@
+title = "Field Guide to Doc Forge"
+nav_order = [
+  "index.md",
+  "guides/first-build.md",
+  "guides/publishing.md",
+  "reference/markdown.md",
+]

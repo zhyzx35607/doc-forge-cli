@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doc-forge-cli"
+version = "0.1.0"
+description = "Build searchable offline handbooks from Markdown folders"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Doc Forge contributors" }]
+dependencies = [
+  "markdown-it-py>=3.0.0",
+  "Pygments>=2.17.0",
+]
+
+[project.scripts]
+doc-forge = "doc_forge.cli:main"
+
+[project.optional-dependencies]
+test = ["pytest>=8.0.0"]
+
+[tool.setuptools.packages.find]
+include = ["doc_forge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
