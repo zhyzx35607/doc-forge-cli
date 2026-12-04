@@ -321,7 +321,7 @@ def build_site(
     for path in source.rglob("*"):
         if not path.is_file() or path.suffix.lower() in MARKDOWN_SUFFIXES:
             continue
-        if path.name == "doc-forge.toml":
+        if path.name in {"doc-forge.toml", ".doc-forge-api-reference.json"}:
             continue
         target = output / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)

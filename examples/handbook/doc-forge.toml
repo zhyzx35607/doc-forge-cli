@@ -5,5 +5,6 @@ nav_order = [
   "index.md",
   "guides/first-build.md",
   "guides/publishing.md",
+  "guides/api-reference.md",
   "reference/markdown.md",
 ]

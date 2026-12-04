@@ -110,3 +110,44 @@ def test_reader_notes_are_opt_in(tmp_path: Path) -> None:
     assert rebuild_result.returncode == 0, rebuild_result.stderr
     rebuilt_setup = (output / "guides" / "setup.html").read_text(encoding="utf-8")
     assert re.search(r'data-handbook-id="([^"]+)"', rebuilt_setup).group(1) == handbook_id
+
+
+def test_api_reference_rerun_preserves_handwritten_pages(tmp_path: Path) -> None:
+    source = make_handbook(tmp_path)
+    manual = source / "api-reference" / "notes.md"
+    manual.parent.mkdir()
+    manual.write_text("# Maintainer notes\n", encoding="utf-8")
+    specification = tmp_path / "openapi.json"
+    specification.write_text(
+        '{"openapi":"3.0.3","info":{"title":"Catalog","version":"1"},'
+        '"paths":{"/items":{"get":{"tags":["Items"],"summary":"List items",'
+        '"responses":{"200":{"description":"A list"}}}}}}',
+        encoding="utf-8",
+    )
+
+    first = subprocess.run(
+        ["doc-forge", "api-reference", str(specification), "--handbook", str(source)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert first.returncode == 0, first.stderr
+    endpoint = source / "api-reference" / "tags" / "items" / "get-items.md"
+    assert endpoint.is_file()
+
+    # A new generation removes only old generated pages and keeps authored pages
+    # alongside the generated section and elsewhere in the handbook.
+    specification.write_text(
+        '{"openapi":"3.0.3","info":{"title":"Catalog","version":"1"},"paths":{}}',
+        encoding="utf-8",
+    )
+    second = subprocess.run(
+        ["doc-forge", "api-reference", str(specification), "--handbook", str(source)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert second.returncode == 0, second.stderr
+    assert not endpoint.exists()
+    assert manual.read_text(encoding="utf-8") == "# Maintainer notes\n"
+    assert (source / "guides" / "setup.md").is_file()

@@ -23,6 +23,18 @@ uv run doc-forge build ./my-handbook --out ./dist/my-handbook
 
 The folder tree becomes the handbook navigation. Relative Markdown links are converted to page links, heading links receive stable anchors, and local images/assets are copied. The build reports broken local links so you can repair them before sharing. The generated site includes local phrase search and a ZIP download.
 
+## Add an OpenAPI reference
+
+Generate endpoint pages from a local OpenAPI 3.x JSON or YAML document, then build the handbook as usual:
+
+```sh
+uv run doc-forge api-reference examples/api-reference/openapi.yaml \
+  --handbook examples/handbook --base-url https://api.example.test/v1
+uv run doc-forge build examples/handbook --out dist/handbook
+```
+
+The reference is written under `examples/handbook/api-reference/` and joins the handbook navigation on the next build. Each endpoint page includes its documented parameters, request and response details, examples, linked schemas, and a copyable curl command. The base URL only changes the displayed curl command; Doc Forge never calls the API or adds credentials. Re-running the command refreshes the generated `api-reference/` section and leaves the rest of the handbook intact. See [the API reference quickstart](examples/handbook/guides/api-reference.md) and the CC0-licensed [sample API](examples/api-reference/openapi.yaml).
+
 An optional `doc-forge.toml` in the source folder sets the title and page order:
 
 ```toml
@@ -87,5 +99,6 @@ uv sync --extra test
 uv run playwright install chromium
 uv run pytest
 uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
+uv run python scripts/smoke-api-reference.py
 uv build
 ```
