@@ -87,6 +87,7 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
             if name.endswith(".xhtml"):
                 ElementTree.fromstring(epub.read(name))
         assert 'href="chapters/setup.xhtml#install"' in index
+        assert 'id="install"' in setup
         assert 'src="../assets/map.svg"' in setup
         assert 'class="codehilite"' in setup
         assert "print" in setup and "ready" in setup
