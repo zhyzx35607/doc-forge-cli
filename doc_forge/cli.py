@@ -143,6 +143,95 @@ def _diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _api_target(section: Path, name: str, manifest: Path) -> Path:
+    relative = PurePosixPath(name)
+    if (
+        "\\" in name
+        or relative.is_absolute()
+        or not relative.parts
+        or any(part in {".", ".."} for part in relative.parts)
+        or relative.name == _API_MANIFEST
+    ):
+        raise ValueError(f"Invalid generated API reference path in {manifest}: {name}")
+    target = section.joinpath(*relative.parts)
+    try:
+        target.resolve().relative_to(section.resolve())
+    except ValueError as error:
+        raise ValueError(f"Generated API reference path escapes its section: {name}") from error
+    return target
+
+
+def _api_reference(args: argparse.Namespace) -> int:
+    handbook = args.handbook.resolve()
+    specification = args.specification.resolve()
+    section = PurePosixPath(args.section)
+    if not handbook.is_dir():
+        raise ValueError(f"Handbook source directory does not exist: {handbook}")
+    if (
+        "\\" in args.section
+        or section.is_absolute()
+        or not section.parts
+        or any(part in {".", ".."} for part in section.parts)
+    ):
+        raise ValueError("--section must be a relative path inside the handbook")
+
+    destination = handbook.joinpath(*section.parts)
+    if destination.resolve() == handbook or handbook not in destination.resolve().parents:
+        raise ValueError("--section must be a directory inside the handbook")
+
+    generated = generate_reference(specification, args.base_url)
+    manifest_path = destination / _API_MANIFEST
+    if manifest_path.is_symlink():
+        raise ValueError(f"Generated API reference manifest must not be a symlink: {manifest_path}")
+    previous: list[str] = []
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            previous = manifest["files"]
+        except (OSError, json.JSONDecodeError, KeyError, TypeError) as error:
+            raise ValueError(f"Invalid generated API reference manifest: {manifest_path}") from error
+        if not isinstance(previous, list) or any(not isinstance(item, str) for item in previous):
+            raise ValueError(f"Invalid generated API reference manifest: {manifest_path}")
+
+    normalized: dict[str, str] = {}
+    for name, content in generated.items():
+        if not isinstance(name, str):
+            raise TypeError(f"Generator returned an unsafe API reference path: {name}")
+        _api_target(destination, name, manifest_path)
+        if not isinstance(content, str):
+            raise TypeError(f"Generator returned non-text content for: {name}")
+        normalized[PurePosixPath(name).as_posix()] = content
+
+    old_paths = {PurePosixPath(item).as_posix() for item in previous}
+    for name in old_paths:
+        _api_target(destination, name, manifest_path)
+
+    for name in normalized:
+        target = _api_target(destination, name, manifest_path)
+        if target.exists():
+            existing = target.read_text(encoding="utf-8") if target.is_file() else ""
+            if not existing.startswith(_API_MARKER):
+                raise ValueError(f"Refusing to overwrite handwritten page: {target}")
+
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in old_paths - normalized.keys():
+        target = _api_target(destination, name, manifest_path)
+        if target.is_file() and target.read_text(encoding="utf-8").startswith(_API_MARKER):
+            target.unlink()
+
+    for name, content in normalized.items():
+        target = _api_target(destination, name, manifest_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(_API_MARKER + content.lstrip("\n"), encoding="utf-8")
+
+    manifest_path.write_text(
+        json.dumps({"files": sorted(normalized)}, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"Generated {len(normalized)} API reference pages in {destination}")
+    print(f"Build the handbook with: doc-forge build {handbook} --out <site>")
+    return 0
+
+
 def _release_notes(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     if not source.is_dir():
@@ -202,6 +291,21 @@ def make_parser() -> argparse.ArgumentParser:
     )
     diff.add_argument("--out", type=Path, help="write the report to a file instead of stdout")
     diff.set_defaults(handler=_diff)
+
+    api_reference = commands.add_parser(
+        "api-reference", help="generate handbook pages from a local OpenAPI 3.x document"
+    )
+    api_reference.add_argument("specification", type=Path, help="local OpenAPI JSON or YAML file")
+    api_reference.add_argument(
+        "--handbook", type=Path, default=Path("."), help="handbook source directory (default: current directory)"
+    )
+    api_reference.add_argument(
+        "--section", default="api-reference", help="generated section path relative to the handbook"
+    )
+    api_reference.add_argument(
+        "--base-url", help="base URL for generated curl examples, overriding OpenAPI servers"
+    )
+    api_reference.set_defaults(handler=_api_reference)
 
     release_notes = commands.add_parser(
         "release-notes", help="draft release notes from commits between two Git refs"
