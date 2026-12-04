@@ -13,6 +13,7 @@ authors = [{ name = "Doc Forge contributors" }]
 dependencies = [
   "markdown-it-py>=3.0.0",
   "Pygments>=2.17.0",
+  "PyYAML>=6.0",
   "weasyprint>=62.0",
 ]
 

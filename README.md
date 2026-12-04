@@ -23,6 +23,18 @@ uv run doc-forge build ./my-handbook --out ./dist/my-handbook
 
 The folder tree becomes the handbook navigation. Relative Markdown links are converted to page links, heading links receive stable anchors, and local images/assets are copied. The build reports broken local links so you can repair them before sharing. The generated site includes local phrase search and a ZIP download.
 
+## Add an OpenAPI reference
+
+Generate endpoint pages from a local OpenAPI 3.x JSON or YAML document, then build the handbook as usual:
+
+```sh
+uv run doc-forge api-reference examples/api-reference/openapi.yaml \
+  --handbook examples/handbook --base-url https://api.example.test/v1
+uv run doc-forge build examples/handbook --out dist/handbook
+```
+
+The reference is written under `examples/handbook/api-reference/` and joins the handbook navigation on the next build. Each endpoint page includes its documented parameters, request and response details, examples, linked schemas, and a copyable curl command. The base URL only changes the displayed curl command; Doc Forge never calls the API or adds credentials. Re-running the command refreshes the generated `api-reference/` section and leaves the rest of the handbook intact. See [the API reference quickstart](examples/handbook/guides/api-reference.md) and the CC0-licensed [sample API](examples/api-reference/openapi.yaml).
+
 An optional `doc-forge.toml` in the source folder sets the title and page order:
 
 ```toml
@@ -95,6 +107,25 @@ uv run doc-forge publish ./my-handbook --format pdf --out ./dist/print \
 
 The source folder's `doc-forge.toml` title, author, version, and navigation order apply by default. The generated documents include source version and build metadata. Publishing uses the same local Markdown and asset files as the HTML build. Install the project dependencies once, then the build itself needs no hosted service or network access.
 
+## Read a handbook as an EPUB
+
+Create a single EPUB 3 book from a handbook folder:
+
+```sh
+uv run doc-forge epub examples/epub_export --out dist/doc-forge-field-guide.epub
+```
+
+The EPUB follows `nav_order`, includes a linked contents page, chapter links, local images, and readable code blocks. Set the title and author in `doc-forge.toml`, or override them for one export with `--title` and `--author`. Open the `.epub` file in a desktop reader such as Apple Books, Thorium Reader, or Calibre, or copy it to a phone/tablet and open it in Apple Books or Google Play Books. No hosted site is needed.
+
+Interactive embeds and scripts are replaced with this notice in the EPUB: “Interactive content is unavailable in this EPUB. Open the handbook in a web browser to use it.” Include a link to the original destination when readers need that interaction.
+
+The illustrated source handbook is in [`examples/epub_export`](examples/epub_export). To build it and run the archive/browser smoke check:
+
+```sh
+uv run doc-forge epub examples/epub_export --out /tmp/doc-forge-field-guide.epub
+uv run python scripts/smoke-epub-export.py
+```
+
 ## Development
 
 ```sh
@@ -102,5 +133,6 @@ uv sync --extra test
 uv run playwright install chromium
 uv run pytest
 uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
+uv run python scripts/smoke-api-reference.py
 uv build
 ```

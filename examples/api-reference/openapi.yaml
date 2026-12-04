@@ -1,0 +1,127 @@
+openapi: 3.0.3
+info:
+  title: Notes API
+  version: 1.0.0
+  description: A small example API for creating and reading notes.
+  license:
+    name: CC0-1.0
+    url: https://creativecommons.org/publicdomain/zero/1.0/
+servers:
+  - url: https://api.example.test/v1
+tags:
+  - name: Notes
+    description: Create and look up notes.
+paths:
+  /notes:
+    post:
+      tags: [Notes]
+      summary: Create a note
+      operationId: createNote
+      description: Creates a note and returns the saved resource.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewNote'
+            examples:
+              reminder:
+                summary: A short reminder
+                value:
+                  title: Buy tea
+                  body: Pick up green tea on the way home.
+      responses:
+        '201':
+          description: Note created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+              examples:
+                created:
+                  value:
+                    id: note-42
+                    title: Buy tea
+                    body: Pick up green tea on the way home.
+        '400':
+          description: The request body is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /notes/{noteId}:
+    get:
+      tags: [Notes]
+      summary: Read a note
+      operationId: getNote
+      parameters:
+        - name: noteId
+          in: path
+          required: true
+          description: Identifier returned when the note was created.
+          schema:
+            type: string
+          example: note-42
+        - name: include
+          in: query
+          required: false
+          description: Include an optional field in the response.
+          schema:
+            type: string
+            enum: [history]
+          example: history
+      responses:
+        '200':
+          description: The requested note.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+              examples:
+                note:
+                  value:
+                    id: note-42
+                    title: Buy tea
+                    body: Pick up green tea on the way home.
+        '404':
+          description: No note has that identifier.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    NewNote:
+      type: object
+      description: Fields needed to create a note.
+      required: [title]
+      properties:
+        title:
+          type: string
+          description: A short title for the note.
+          example: Buy tea
+        body:
+          type: string
+          description: Optional note text.
+    Note:
+      type: object
+      description: A saved note.
+      required: [id, title]
+      properties:
+        id:
+          type: string
+          description: Stable identifier assigned by the service.
+          example: note-42
+        title:
+          type: string
+          description: A short title for the note.
+        body:
+          type: string
+          description: Optional note text.
+    Error:
+      type: object
+      description: Error returned when a request cannot be completed.
+      properties:
+        message:
+          type: string
+          description: Human-readable explanation of the error.

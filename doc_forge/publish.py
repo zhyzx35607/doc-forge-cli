@@ -167,7 +167,9 @@ class _HeadingParser(HTMLParser):
 class _MarkupSerializer(HTMLParser):
     """Serialize generated handbook fragments as well-formed XHTML."""
 
-    def __init__(self, transform: Callable[[str, str, str], str | None] | None = None) -> None:
+    def __init__(
+        self, transform: Callable[[str, str, str], str | None] | None = None
+    ) -> None:
         super().__init__(convert_charrefs=True)
         self.transform = transform
         self.parts: list[str] = []
@@ -199,6 +201,53 @@ class _MarkupSerializer(HTMLParser):
 
     def handle_comment(self, data: str) -> None:
         self.parts.append(f"<!--{data}-->")
+
+
+class _EpubSerializer(_MarkupSerializer):
+    """Keep book content readable when HTML embeds need a browser to run."""
+
+    _EMBED_TAGS = frozenset({"embed", "iframe", "object", "script"})
+
+    def __init__(self, transform: Callable[[str, str, str], str | None] | None = None) -> None:
+        super().__init__(transform)
+        self._skipped: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._skipped:
+            if tag not in _VOID_TAGS:
+                self._skipped.append(tag)
+            return
+        if tag in self._EMBED_TAGS:
+            self.parts.append(
+                '<aside class="embed-notice"><p>Interactive content is unavailable in this EPUB. '
+                "Open the handbook in a web browser to use it.</p></aside>"
+            )
+            if tag not in _VOID_TAGS:
+                self._skipped.append(tag)
+            return
+        super().handle_starttag(tag, attrs)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._skipped:
+            return
+        if tag in self._EMBED_TAGS:
+            self.parts.append(
+                '<aside class="embed-notice"><p>Interactive content is unavailable in this EPUB. '
+                "Open the handbook in a web browser to use it.</p></aside>"
+            )
+            return
+        super().handle_startendtag(tag, attrs)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._skipped:
+            if tag in self._skipped:
+                del self._skipped[self._skipped.index(tag):]
+            return
+        super().handle_endtag(tag)
+
+    def handle_data(self, data: str) -> None:
+        if not self._skipped:
+            super().handle_data(data)
 
 
 def _serialize(markup: str, transform: Callable[[str, str, str], str | None] | None = None) -> str:
@@ -373,7 +422,10 @@ def _xhtml_for_page(
         path = parsed.path[:-5] + ".xhtml"
         return urlunsplit(("", "", path, parsed.query, parsed.fragment))
 
-    content = _serialize(body, transform)
+    parser = _EpubSerializer(transform)
+    parser.feed(body)
+    parser.close()
+    content = "".join(parser.parts)
     styles_path = posixpath.relpath("docforge.css", start=posixpath.dirname(relative) or ".")
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
@@ -454,6 +506,7 @@ def _write_epub(
         "img{max-width:100%;height:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4f8;padding:.8em}"
         "code{font-family:monospace}table{border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:.35em .5em}"
         ".build-metadata{margin-top:3em;border-top:1px solid #ccd3dd;padding-top:.8em;color:#64748b;font-size:.85em}"
+        ".embed-notice{border-left:3px solid #8ba4d4;padding:.4em .8em;color:#475569;background:#f2f4f8}"
         + pygments,
         encoding="utf-8",
     )

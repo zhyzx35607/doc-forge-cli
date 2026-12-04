@@ -4,6 +4,7 @@ Welcome to a small, practical handbook built with **Doc Forge**. It is a plain f
 
 - [Make your first build](guides/first-build.md)
 - [Publish and share the handbook](guides/publishing.md)
+- [Add an OpenAPI reference](guides/api-reference.md)
 - [Markdown reference](reference/markdown.md)
 
 ## Why an offline handbook?
