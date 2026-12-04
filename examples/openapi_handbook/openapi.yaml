@@ -1,0 +1,236 @@
+openapi: 3.1.0
+info:
+  title: Trailhead API
+  version: 1.0.0
+  description: A small API for creating workspaces and browsing their activity.
+  license:
+    name: CC0-1.0
+    url: https://creativecommons.org/publicdomain/zero/1.0/
+servers:
+  - url: https://api.example.test/v1
+tags:
+  - name: Workspaces
+    description: Create and inspect workspaces.
+  - name: Activity
+    description: Read activity recorded in a workspace.
+security:
+  - bearerAuth: []
+paths:
+  /workspaces:
+    post:
+      tags: [Workspaces]
+      operationId: createWorkspace
+      summary: Create a workspace
+      description: Creates a workspace and returns its assigned identifier.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkspace'
+            examples:
+              field-team:
+                summary: A small field team
+                value:
+                  name: North Ridge Survey
+                  description: Survey work for the northern trail.
+                  contactEmail: guide@example.test
+      responses:
+        '201':
+          description: Workspace created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+              examples:
+                created:
+                  summary: The created workspace
+                  value:
+                    id: ws-218
+                    name: North Ridge Survey
+                    description: Survey work for the northern trail.
+                    contactEmail: guide@example.test
+                    createdAt: '2026-10-14T09:30:00Z'
+        '400':
+          description: The supplied workspace is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: A bearer token is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaces
+      summary: List workspaces
+      description: Returns the workspaces visible to the authenticated user.
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of workspaces to return.
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          example: 10
+        - name: X-Request-ID
+          in: header
+          description: Optional identifier used to correlate this request in logs.
+          required: false
+          schema:
+            type: string
+          example: req-7c12
+      responses:
+        '200':
+          description: A page of workspaces.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workspace'
+              examples:
+                one-workspace:
+                  value:
+                    - id: ws-218
+                      name: North Ridge Survey
+                      description: Survey work for the northern trail.
+                      contactEmail: guide@example.test
+                      createdAt: '2026-10-14T09:30:00Z'
+  /workspaces/{workspaceId}/activity:
+    get:
+      tags: [Activity]
+      operationId: listWorkspaceActivity
+      summary: List workspace activity
+      description: Returns recent activity, with each entry's nested cause when available.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          description: Identifier returned when the workspace was created.
+          schema:
+            type: string
+          example: ws-218
+        - name: since
+          in: query
+          required: false
+          description: Only return events at or after this timestamp.
+          schema:
+            type: string
+            format: date-time
+          example: '2026-10-01T00:00:00Z'
+      responses:
+        '200':
+          description: Activity for the workspace.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityEvent'
+              examples:
+                workspace-created:
+                  value:
+                    - id: evt-97
+                      kind: workspace.created
+                      message: Workspace created
+                      occurredAt: '2026-10-14T09:30:00Z'
+                      cause: null
+        '404':
+          description: No workspace has that identifier.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateWorkspace:
+      type: object
+      description: Fields used to create a workspace.
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Display name for the workspace.
+          minLength: 1
+          example: North Ridge Survey
+        description:
+          type: [string, 'null']
+          description: Optional description; null clears the description.
+          example: Survey work for the northern trail.
+        contactEmail:
+          type: [string, 'null']
+          format: email
+          description: Optional contact address for workspace updates.
+    Workspace:
+      type: object
+      description: A workspace available to the current user.
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          description: Stable workspace identifier.
+          example: ws-218
+        name:
+          type: string
+          description: Display name for the workspace.
+        description:
+          type: [string, 'null']
+          description: Optional description.
+        contactEmail:
+          type: [string, 'null']
+          format: email
+          description: Optional contact address.
+        createdAt:
+          type: string
+          format: date-time
+          description: Time the workspace was created.
+    ActivityEvent:
+      type: object
+      description: An event recorded in a workspace.
+      required: [id, kind, occurredAt]
+      properties:
+        id:
+          type: string
+          description: Stable event identifier.
+          example: evt-97
+        kind:
+          type: string
+          description: Machine-readable event type.
+          example: workspace.created
+        message:
+          type: [string, 'null']
+          description: Human-readable event description, if available.
+        occurredAt:
+          type: string
+          format: date-time
+          description: Time the event occurred.
+        cause:
+          description: Earlier event that caused this event, when applicable.
+          oneOf:
+            - $ref: '#/components/schemas/ActivityEvent'
+            - type: 'null'
+    ApiError:
+      type: object
+      description: An error returned by the API.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: invalid_request
+        message:
+          type: string
+          example: The workspace name is required.

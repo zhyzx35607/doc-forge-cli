@@ -23,7 +23,19 @@ uv run doc-forge build ./my-handbook --out ./dist/my-handbook
 
 The folder tree becomes the handbook navigation. Relative Markdown links are converted to page links, heading links receive stable anchors, and local images/assets are copied. The build reports broken local links so you can repair them before sharing. The generated site includes local phrase search and a ZIP download.
 
-## Add an OpenAPI reference
+## Generate an API handbook
+
+Turn an OpenAPI 3.0 or 3.1 document into an editable handbook, then build it as a browsable site:
+
+```sh
+uv run doc-forge openapi examples/openapi_handbook/openapi.yaml \
+  --out /tmp/trailhead-handbook --base-url https://api.example.test/v1
+uv run doc-forge build /tmp/trailhead-handbook --out dist/trailhead-handbook --serve
+```
+
+Generated Markdown groups endpoints by tag, preserves the contract's descriptions and examples, links local schemas, and includes copyable curl examples. Values synthesized when the specification does not supply an example are labeled as such. Credentials remain placeholders, and Doc Forge does not call the API. Edit the generated Markdown and rebuild it like any other handbook. External schema references are listed in the generation report without fetching or guessing their contents. See the [OpenAPI handbook quickstart](examples/openapi_handbook/README.md) and the CC0-licensed [sample specification](examples/openapi_handbook/openapi.yaml).
+
+## Add an OpenAPI reference to an existing handbook
 
 Generate endpoint pages from a local OpenAPI 3.x JSON or YAML document, then build the handbook as usual:
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
+import re
 import socketserver
 import tomllib
 import webbrowser
@@ -12,7 +13,7 @@ from collections.abc import Sequence
 from functools import partial
 from pathlib import Path, PurePosixPath
 
-from doc_forge.api_reference import generate_reference
+from doc_forge.openapi_handbook import generate_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.epub_export import export_epub
 from doc_forge.publish import publish
@@ -248,6 +249,33 @@ def _release_notes(args: argparse.Namespace) -> int:
     return 0
 
 
+def _openapi(args: argparse.Namespace) -> int:
+    spec = args.spec.resolve()
+    output = args.out.resolve()
+    if output.exists() and not output.is_dir():
+        raise ValueError(f"Handbook output must be a directory: {output}")
+
+    pages = generate_handbook(spec, args.base_url)
+    output.mkdir(parents=True, exist_ok=True)
+    for relative, content in pages.items():
+        target = output / PurePosixPath(relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    config_path = output / "doc-forge.toml"
+    if not config_path.exists():
+        index = pages.get("index.md", "")
+        title_match = re.match(r"# (.+?) API reference(?:\n|$)", index)
+        title = title_match.group(1) if title_match else "OpenAPI handbook"
+        nav_order = ["index.md", *[path for path in pages if path != "index.md"]]
+        config = f"title = {json.dumps(title, ensure_ascii=False)}\n"
+        config += f"nav_order = {json.dumps(nav_order, ensure_ascii=False)}\n"
+        config_path.write_text(config, encoding="utf-8")
+
+    print(f"Generated editable API handbook in {output}")
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="doc-forge",
@@ -325,6 +353,16 @@ def make_parser() -> argparse.ArgumentParser:
         help="add a human-written release highlight (repeatable)",
     )
     release_notes.set_defaults(handler=_release_notes)
+
+    openapi = commands.add_parser(
+        "openapi", help="generate an editable handbook from an OpenAPI 3.0 or 3.1 document"
+    )
+    openapi.add_argument("spec", type=Path, help="OpenAPI YAML or JSON document")
+    openapi.add_argument("--out", required=True, type=Path, help="handbook source directory")
+    openapi.add_argument(
+        "--base-url", help="base URL used in generated cURL examples; defaults to the first server URL"
+    )
+    openapi.set_defaults(handler=_openapi)
     return parser
 
 
