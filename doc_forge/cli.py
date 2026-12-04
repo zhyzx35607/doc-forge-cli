@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 
 from doc_forge.api_reference import generate_reference
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
+from doc_forge.epub_export import export_epub
 from doc_forge.publish import publish
 from doc_forge.render import build_site
 
@@ -103,6 +104,21 @@ def _publish(args: argparse.Namespace) -> int:
     messages = publish(source, output, formats, title, author, cover, args.page_size)
     for message in messages:
         print(message)
+    return 0
+
+
+def _epub(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown source directory does not exist: {source}")
+
+    configured_title, _ = _read_config(source)
+    title = args.title.strip() if args.title is not None else configured_title
+    author = args.author.strip() if args.author is not None else _read_author(source)
+    output, warnings = export_epub(source, args.out, title, author)
+    for warning in warnings:
+        print(f"Warning: {warning}")
+    print(f"Built portable EPUB in {output}")
     return 0
 
 
@@ -241,6 +257,13 @@ def make_parser() -> argparse.ArgumentParser:
     publication.add_argument("--cover", type=Path, help="optional local cover image")
     publication.add_argument("--page-size", default="A4", help="PDF page size, such as A4 or Letter")
     publication.set_defaults(handler=_publish)
+
+    epub = commands.add_parser("epub", help="export a handbook as an EPUB 3 book")
+    epub.add_argument("source", type=Path, help="folder containing Markdown pages")
+    epub.add_argument("--out", required=True, type=Path, help="output .epub file")
+    epub.add_argument("--title", help="book title, defaulting to doc-forge.toml")
+    epub.add_argument("--author", help="book author, defaulting to doc-forge.toml")
+    epub.set_defaults(handler=_epub)
 
     diff = commands.add_parser("diff", help="compare two generated handbook builds")
     diff.add_argument("old", type=Path, help="older generated handbook directory")

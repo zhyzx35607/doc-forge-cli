@@ -15,4 +15,5 @@ jobs:
       - run: uv run pytest
       - run: uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
       - run: uv run python scripts/smoke-api-reference.py
+      - run: uv run python scripts/smoke-epub-export.py
       - run: uv build

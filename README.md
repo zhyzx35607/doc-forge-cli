@@ -92,6 +92,25 @@ uv run doc-forge publish ./my-handbook --format pdf --out ./dist/print \
 
 The source folder's `doc-forge.toml` title, author, version, and navigation order apply by default. The generated documents include source version and build metadata. Publishing uses the same local Markdown and asset files as the HTML build. Install the project dependencies once, then the build itself needs no hosted service or network access.
 
+## Read a handbook as an EPUB
+
+Create a single EPUB 3 book from a handbook folder:
+
+```sh
+uv run doc-forge epub examples/epub_export --out dist/doc-forge-field-guide.epub
+```
+
+The EPUB follows `nav_order`, includes a linked contents page, chapter links, local images, and readable code blocks. Set the title and author in `doc-forge.toml`, or override them for one export with `--title` and `--author`. Open the `.epub` file in a desktop reader such as Apple Books, Thorium Reader, or Calibre, or copy it to a phone/tablet and open it in Apple Books or Google Play Books. No hosted site is needed.
+
+Interactive embeds and scripts are replaced with this notice in the EPUB: “Interactive content is unavailable in this EPUB. Open the handbook in a web browser to use it.” Include a link to the original destination when readers need that interaction.
+
+The illustrated source handbook is in [`examples/epub_export`](examples/epub_export). To build it and run the archive/browser smoke check:
+
+```sh
+uv run doc-forge epub examples/epub_export --out /tmp/doc-forge-field-guide.epub
+uv run python scripts/smoke-epub-export.py
+```
+
 ## Development
 
 ```sh
