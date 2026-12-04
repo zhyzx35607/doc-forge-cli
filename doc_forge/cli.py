@@ -14,6 +14,7 @@ from pathlib import Path
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.publish import publish
 from doc_forge.render import build_site
+from doc_forge.release_notes import create_release_notes
 
 
 def _read_config(source: Path) -> tuple[str, list[str] | None]:
@@ -121,6 +122,22 @@ def _diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _release_notes(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown source directory does not exist: {source}")
+
+    draft = create_release_notes(
+        source,
+        args.from_ref,
+        args.to_ref,
+        hide_housekeeping=args.hide_housekeeping,
+        highlights=args.highlight,
+    )
+    print(f"Wrote release notes draft to {draft}")
+    return 0
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="doc-forge",
@@ -157,6 +174,25 @@ def make_parser() -> argparse.ArgumentParser:
     )
     diff.add_argument("--out", type=Path, help="write the report to a file instead of stdout")
     diff.set_defaults(handler=_diff)
+
+    release_notes = commands.add_parser(
+        "release-notes", help="draft release notes from commits between two Git refs"
+    )
+    release_notes.add_argument("--from", dest="from_ref", required=True, help="starting Git ref (exclusive)")
+    release_notes.add_argument("--to", dest="to_ref", required=True, help="ending Git ref (inclusive)")
+    release_notes.add_argument(
+        "--source", type=Path, default=Path.cwd(),
+        help="handbook directory for the release page (default: current directory)",
+    )
+    release_notes.add_argument(
+        "--hide-housekeeping", action="store_true",
+        help="omit housekeeping commits from the draft",
+    )
+    release_notes.add_argument(
+        "--highlight", action="append", default=[], metavar="TEXT",
+        help="add a human-written release highlight (repeatable)",
+    )
+    release_notes.set_defaults(handler=_release_notes)
     return parser
 
 

@@ -59,6 +59,21 @@ uv run doc-forge diff ./dist/handbook-v1 ./dist/handbook-v2 --format markdown > 
 
 The report lists added, removed, renamed, and changed pages with concise text snippets; Markdown output can be included in release notes.
 
+## Release notes from Git tags
+
+Create an editable release draft from two local refs while working in a handbook's Git repository:
+
+```sh
+uv run doc-forge release-notes --from v2.3.0 --to v2.4.0 --source ./handbook \
+  --highlight "Faster handbook search" --hide-housekeeping
+```
+
+Doc Forge groups conventional commits into features, fixes, and breaking changes, and leaves other commits in a review section. It adds commit links when the repository has a supported `origin` URL. Edit the dated Markdown page in `handbook/releases/`; the linked `handbook/releases/index.md` keeps the release history. The normal build publishes both pages:
+
+```sh
+uv run doc-forge build ./handbook --out ./dist/handbook
+```
+
 ## Publish formats
 
 Use `publish` to create the searchable HTML handbook, a PDF, an EPUB, or all three in one offline build:

@@ -254,6 +254,8 @@ def _shell(
     navigation: str,
     site_root: str,
     notes_panel: str = "",
+    release_history_href: str | None = None,
+    content_class: str = "",
 ) -> str:
     search_url = quote(site_root + STATIC_DIR + "/search.html", safe="/@:+-._~")
     archive_url = quote(site_root + "handbook.zip", safe="/@:+-._~")
@@ -263,6 +265,12 @@ def _shell(
     notes_js = quote(site_root + STATIC_DIR + "/reader-notes.js", safe="/@:+-._~")
     notes_head = f'<link rel="stylesheet" href="{notes_stylesheet}">' if notes_panel else ""
     notes_script = f'<script src="{notes_js}" defer></script>' if notes_panel else ""
+    release_history = (
+        f'<a href="{quote(release_history_href, safe="/@:+-._~")}">Release history</a>'
+        if release_history_href
+        else ""
+    )
+    content_class_attribute = f' class="content {html.escape(content_class, quote=True)}"' if content_class else ' class="content"'
     return f'''<!doctype html>
 <html lang="en">
 <head>
@@ -273,9 +281,9 @@ def _shell(
   {notes_head}
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="{quote(site_root, safe="/@:+-._~")}">{html.escape(title)}</a><div class="tools"><a href="{search_url}">Search</a><a download="handbook.zip" href="{archive_url}">Download ZIP</a></div></header>
+  <header class="topbar"><a class="brand" href="{quote(site_root, safe="/@:+-._~")}">{html.escape(title)}</a><div class="tools">{release_history}<a href="{search_url}">Search</a><a download="handbook.zip" href="{archive_url}">Download ZIP</a></div></header>
   <div class="layout"><aside class="sidebar"><nav aria-label="Handbook pages">{navigation}</nav></aside>
-    <main class="content">{body}<footer><a href="{search_url}">Search this handbook</a><span>Built with Doc Forge</span></footer></main>
+    <main{content_class_attribute}>{body}<footer><a href="{search_url}">Search this handbook</a><span>Built with Doc Forge</span></footer></main>
   </div>
   {notes_panel}
   <script src="{js}" defer></script>
@@ -339,6 +347,7 @@ def build_site(
     page_by_source = {page.source.resolve(): page for page in pages}
 
     warnings: list[str] = []
+    has_release_history = (source / "releases" / "index.md").is_file()
     for page in pages:
         _rewrite_local_links(page.tokens, page, source, output, page_by_source, warnings)
         page.body_html = md.renderer.render(page.tokens, md.options, {})
@@ -358,7 +367,22 @@ def build_site(
             if reader_notes
             else ""
         )
-        html_page = _shell(site_title, page.output, page.body_html, nav_html, site_root, notes_panel)
+        release_history_href = None
+        if has_release_history:
+            release_history_href = Path(
+                os.path.relpath(output / "releases" / "index.html", page.output.parent)
+            ).as_posix()
+        content_class = "release-notes" if page.relative.parts[0] == "releases" else ""
+        html_page = _shell(
+            site_title,
+            page.output,
+            page.body_html,
+            nav_html,
+            site_root,
+            notes_panel,
+            release_history_href,
+            content_class,
+        )
         page.output.write_text(html_page, encoding="utf-8")
 
     root_index = output / "index.html"
@@ -372,14 +396,25 @@ def build_site(
         )
 
     (output / STATIC_DIR).mkdir(parents=True, exist_ok=True)
-    _write_static(output / STATIC_DIR, title, pages, nav, reader_notes)
+    release_history_href = "../releases/index.html" if has_release_history else None
+    _write_static(output / STATIC_DIR, title, pages, nav, reader_notes, release_history_href)
     _write_archive(output)
     return list(dict.fromkeys(warnings))
 
 
-def _write_static(static: Path, title: str, pages: list[Page], nav: dict, reader_notes: bool = False) -> None:
+def _write_static(
+    static: Path,
+    title: str,
+    pages: list[Page],
+    nav: dict,
+    reader_notes: bool = False,
+    release_history_href: str | None = None,
+) -> None:
     css = HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
-    (static / "style.css").write_text(_STYLE + "\n" + css, encoding="utf-8")
+    release_styles = r'''
+.release-notes h1{margin-bottom:.35em}.release-notes h2{margin-top:2em;padding:.65em 0 .35em;border-top:2px solid #e5eaf2;color:#244d76}.release-notes ul{padding-left:1.35em}.release-notes li{padding:.18em 0}.release-notes blockquote{border-left-color:#6f91d1;background:#f2f6ff}.release-notes .release-date{color:#718096;font-size:.92em}
+'''
+    (static / "style.css").write_text(_STYLE + "\n" + release_styles + "\n" + css, encoding="utf-8")
     (static / "app.js").write_text(_APP_JS, encoding="utf-8")
     if reader_notes:
         for name, data in reader_notes_assets().items():
@@ -392,7 +427,14 @@ def _write_static(static: Path, title: str, pages: list[Page], nav: dict, reader
       <p class="search-hint">Search runs locally in your browser. Use quotes or multiple words to narrow results.</p><div id="search-status" aria-live="polite"></div><ol id="search-results" class="search-results"></ol></div>
       <script id="handbook-index" type="application/json">{index_json}</script>'''
     site_root = "../"
-    page = _shell(title, static / "search.html", search_body, nav_html, site_root)
+    page = _shell(
+        title,
+        static / "search.html",
+        search_body,
+        nav_html,
+        site_root,
+        release_history_href=release_history_href,
+    )
     (static / "search.html").write_text(page, encoding="utf-8")
 
 

@@ -4,6 +4,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from doc_forge import cli
+
 
 def make_handbook(root: Path) -> Path:
     source = root / "source"
@@ -110,3 +112,35 @@ def test_reader_notes_are_opt_in(tmp_path: Path) -> None:
     assert rebuild_result.returncode == 0, rebuild_result.stderr
     rebuilt_setup = (output / "guides" / "setup.html").read_text(encoding="utf-8")
     assert re.search(r'data-handbook-id="([^"]+)"', rebuilt_setup).group(1) == handbook_id
+
+
+def test_release_notes_cli_passes_range_and_editing_options(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "handbook"
+    source.mkdir()
+    calls: list[tuple[Path, str, str, bool, list[str]]] = []
+
+    def create_release_notes(
+        handbook: Path,
+        from_ref: str,
+        to_ref: str,
+        *,
+        hide_housekeeping: bool = False,
+        highlights: list[str] | None = None,
+    ) -> Path:
+        calls.append((handbook, from_ref, to_ref, hide_housekeeping, highlights or []))
+        return handbook / "releases" / "draft.md"
+
+    monkeypatch.setattr(cli, "create_release_notes", create_release_notes)
+
+    result = cli.main([
+        "release-notes",
+        "--from", "v1.0",
+        "--to", "v1.1",
+        "--source", str(source),
+        "--hide-housekeeping",
+        "--highlight", "New search",
+        "--highlight", "Faster builds",
+    ])
+
+    assert result == 0
+    assert calls == [(source.resolve(), "v1.0", "v1.1", True, ["New search", "Faster builds"])]
