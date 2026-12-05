@@ -21,6 +21,8 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import TextLexer, get_lexer_by_name
 from pygments.util import ClassNotFound
 
+from doc_forge.localized_handbooks import LocalizedHandbook
+from doc_forge.localized_handbooks.theme import LANGUAGE_SWITCHER_CSS, language_switcher
 from doc_forge.reader_notes import assets as reader_notes_assets
 from doc_forge.reader_notes import panel_html as reader_notes_panel
 
@@ -201,8 +203,9 @@ def _display_name(path: Path) -> str:
     return path.stem.replace("_", " ").replace("-", " ").strip().title() or "Handbook"
 
 
-def _nav_tree(pages: list[Page], nav_order: list[str] | None) -> dict:
+def _nav_tree(pages: list[Page], nav_order: list[str] | None, nav_labels: dict[str, str] | None = None) -> dict:
     order = {PurePosixPath(item).as_posix().lstrip("./"): rank for rank, item in enumerate(nav_order or [])}
+    labels = nav_labels or {}
     root: dict = {"folders": {}, "pages": []}
     for page in pages:
         node = root
@@ -216,7 +219,7 @@ def _nav_tree(pages: list[Page], nav_order: list[str] | None) -> dict:
         explicit = order.get(key, order.get(page.relative.with_suffix("").as_posix(), 10**9))
         return explicit, key.casefold()
 
-    def render(node: dict, current: Path) -> str:
+    def render(node: dict, current: Path, folder_path: tuple[str, ...] = ()) -> str:
         rows = []
         children: list[tuple[tuple[int, str], str, object]] = []
         for page in node["pages"]:
@@ -230,13 +233,19 @@ def _nav_tree(pages: list[Page], nav_order: list[str] | None) -> dict:
                 page = item
                 href = Path(os.path.relpath(page.output, current.parent)).as_posix()
                 active = ' aria-current="page"' if page.output == current else ""
-                rows.append(f'<li><a href="{quote(href, safe="/@:+-._~")}"{active}>{html.escape(page.title)}</a></li>')
+                label = labels.get(page.relative.as_posix(), page.title)
+                rows.append(f'<li><a href="{quote(href, safe="/@:+-._~")}"{active}>{html.escape(label)}</a></li>')
             else:
                 name, folder = item
-                rows.append(f'<li class="folder"><span>{html.escape(_display_name(Path(name)))}</span>{render(folder, current)}</li>')
+                relative_folder = "/".join((*folder_path, name))
+                label = labels.get(f"folder:{relative_folder}", _display_name(Path(name)))
+                rows.append(
+                    f'<li class="folder"><span>{html.escape(label)}</span>'
+                    f'{render(folder, current, (*folder_path, name))}</li>'
+                )
         return "<ul>" + "".join(rows) + "</ul>"
 
-    root["_render"] = render
+    root["_render"] = lambda _node, current: render(root, current)
     return root
 
 
@@ -256,9 +265,12 @@ def _shell(
     notes_panel: str = "",
     release_history_href: str | None = None,
     content_class: str = "",
+    language: str = "en",
+    language_switcher_html: str = "",
+    archive_href: str | None = None,
 ) -> str:
     search_url = quote(site_root + STATIC_DIR + "/search.html", safe="/@:+-._~")
-    archive_url = quote(site_root + "handbook.zip", safe="/@:+-._~")
+    archive_url = quote(archive_href or site_root + "handbook.zip", safe="/@:+-._~")
     stylesheet = quote(site_root + STATIC_DIR + "/style.css", safe="/@:+-._~")
     js = quote(site_root + STATIC_DIR + "/app.js", safe="/@:+-._~")
     notes_stylesheet = quote(site_root + STATIC_DIR + "/reader-notes.css", safe="/@:+-._~")
@@ -272,7 +284,7 @@ def _shell(
     )
     content_class_attribute = f' class="content {html.escape(content_class, quote=True)}"' if content_class else ' class="content"'
     return f'''<!doctype html>
-<html lang="en">
+<html lang="{html.escape(language, quote=True)}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{html.escape(title, quote=True)} offline handbook">
@@ -281,7 +293,7 @@ def _shell(
   {notes_head}
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="{quote(site_root, safe="/@:+-._~")}">{html.escape(title)}</a><div class="tools">{release_history}<a href="{search_url}">Search</a><a download="handbook.zip" href="{archive_url}">Download ZIP</a></div></header>
+  <header class="topbar"><a class="brand" href="{quote(site_root, safe="/@:+-._~")}">{html.escape(title)}</a><div class="tools">{release_history}<a href="{search_url}">Search</a><a download="handbook.zip" href="{archive_url}">Download ZIP</a>{language_switcher_html}</div></header>
   <div class="layout"><aside class="sidebar"><nav aria-label="Handbook pages">{navigation}</nav></aside>
     <main{content_class_attribute}>{body}<footer><a href="{search_url}">Search this handbook</a><span>Built with Doc Forge</span></footer></main>
   </div>
@@ -308,6 +320,11 @@ def build_site(
     title: str = "Handbook",
     nav_order: list[str] | None = None,
     reader_notes: bool = False,
+    language: str = "en",
+    page_switchers: dict[str, str] | None = None,
+    nav_labels: dict[str, str] | None = None,
+    language_css: str = "",
+    aggregate_archive: bool = False,
 ) -> list[str]:
     """Build the handbook and return human-readable local-link warnings."""
     source = Path(source).resolve()
@@ -353,7 +370,7 @@ def build_site(
         page.body_html = md.renderer.render(page.tokens, md.options, {})
         page.body_text = _plain_text(page.body_html)
 
-    nav = _nav_tree(pages, _config_order(nav_order))
+    nav = _nav_tree(pages, _config_order(nav_order), nav_labels)
     # Keep the reader-notes namespace stable when authors add or reorder pages.
     identity = json.dumps([title, source.name], ensure_ascii=False).encode("utf-8")
     handbook_id = hashlib.sha256(identity).hexdigest()[:20]
@@ -382,6 +399,9 @@ def build_site(
             notes_panel,
             release_history_href,
             content_class,
+            language,
+            (page_switchers or {}).get(page.relative.as_posix(), ""),
+            site_root + ("../" if aggregate_archive else "") + "handbook.zip",
         )
         page.output.write_text(html_page, encoding="utf-8")
 
@@ -390,14 +410,137 @@ def build_site(
         first_page = pages[0].output.relative_to(output).as_posix()
         destination = quote(first_page, safe="/@:+-._~")
         root_index.write_text(
-            f'<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={destination}">'
+            f'<!doctype html><html lang="{html.escape(language, quote=True)}"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={destination}">'
             f'<title>{html.escape(title)}</title><a href="{destination}">Open {html.escape(title)}</a></html>',
             encoding="utf-8",
         )
 
     (output / STATIC_DIR).mkdir(parents=True, exist_ok=True)
     release_history_href = "../releases/index.html" if has_release_history else None
-    _write_static(output / STATIC_DIR, title, pages, nav, reader_notes, release_history_href)
+    _write_static(
+        output / STATIC_DIR,
+        title,
+        pages,
+        nav,
+        reader_notes,
+        release_history_href,
+        language,
+        language_css,
+        (page_switchers or {}).get("__docforge_search_page__", ""),
+        "../" + ("../" if aggregate_archive else "") + "handbook.zip",
+    )
+    _write_archive(output)
+    return list(dict.fromkeys(warnings))
+
+
+def build_localized_site(
+    source: Path,
+    output: Path,
+    title: str,
+    localization: LocalizedHandbook,
+    nav_order: list[str] | None = None,
+    reader_notes: bool = False,
+) -> list[str]:
+    """Build configured locale folders as one site with equivalent-page links."""
+    source = Path(source).resolve()
+    output = Path(output).resolve()
+    if source != localization.source:
+        raise ValueError("Localization configuration belongs to a different handbook")
+    if source == output or source in output.parents or output in source.parents or output == output.parent:
+        raise ValueError("Output directory must be separate from the source handbook")
+
+    markdown_by_locale: dict[str, set[Path]] = {}
+    for locale_code, locale in localization.locales.items():
+        folder = source / locale.folder
+        markdown_by_locale[locale_code] = {
+            path.relative_to(folder)
+            for path in folder.rglob("*")
+            if path.is_file() and path.suffix.lower() in MARKDOWN_SUFFIXES
+        }
+        configured = {
+            relative
+            for translations in localization.pages.values()
+            if (relative := translations.get(locale_code)) is not None
+        }
+        if markdown_by_locale[locale_code] != configured:
+            raise ValueError(
+                f"Every Markdown page in locale '{locale_code}' must have a stable page ID in localization.pages"
+            )
+
+    if output.exists():
+        shutil.rmtree(output)
+    output.mkdir(parents=True)
+
+    locale_labels: dict[str, dict[str, str]] = {}
+    for locale_code, locale in localization.locales.items():
+        locale_labels[locale_code] = {}
+        for page_id, translations in localization.pages.items():
+            relative = translations.get(locale_code)
+            label = locale.nav_labels.get(page_id)
+            if relative is not None and label is not None:
+                locale_labels[locale_code][relative.as_posix()] = label
+        locale_labels[locale_code].update(
+            {key: value for key, value in locale.nav_labels.items() if key.startswith("folder:")}
+        )
+
+    locales_for_switcher = {
+        code: {"name": locale.name, "lang": locale.lang}
+        for code, locale in localization.locales.items()
+    }
+    warnings: list[str] = []
+    for locale_code, locale in localization.locales.items():
+        locale_output = output / locale_code
+        page_switchers: dict[str, str] = {}
+        for page_id, translations in localization.pages.items():
+            relative = translations.get(locale_code)
+            if relative is None:
+                continue
+            equivalents: dict[str, str | None] = {}
+            current_output = locale_output / relative.with_suffix(".html")
+            for target_code in localization.locales:
+                target_relative = translations.get(target_code)
+                if target_relative is None:
+                    equivalents[target_code] = None
+                    continue
+                target_output = output / target_code / target_relative.with_suffix(".html")
+                href = Path(os.path.relpath(target_output, current_output.parent)).as_posix()
+                equivalents[target_code] = quote(href, safe="/@:+-._~")
+            page_switchers[relative.as_posix()] = language_switcher(
+                locale_code, localization.default, locales_for_switcher, equivalents
+            )
+
+        search_equivalents = {
+            code: Path(os.path.relpath(output / code / STATIC_DIR / "search.html", locale_output / STATIC_DIR)).as_posix()
+            for code in localization.locales
+        }
+        page_switchers["__docforge_search_page__"] = language_switcher(
+            locale_code, localization.default, locales_for_switcher, search_equivalents
+        )
+        warnings.extend(
+            build_site(
+                source / locale.folder,
+                locale_output,
+                title,
+                nav_order,
+                reader_notes,
+                locale.lang,
+                page_switchers,
+                locale_labels[locale_code],
+                LANGUAGE_SWITCHER_CSS,
+                True,
+            )
+        )
+        (locale_output / "handbook.zip").unlink(missing_ok=True)
+
+    default_locale = localization.locales[localization.default]
+    default_index = quote(f"{localization.default}/index.html", safe="/@:+-._~")
+    root_index = output / "index.html"
+    root_index.write_text(
+        f'<!doctype html><html lang="{html.escape(default_locale.lang, quote=True)}"><meta charset="utf-8">'
+        f'<meta http-equiv="refresh" content="0; url={default_index}"><title>{html.escape(title)}</title>'
+        f'<a href="{default_index}">Open {html.escape(default_locale.name)}</a></html>',
+        encoding="utf-8",
+    )
     _write_archive(output)
     return list(dict.fromkeys(warnings))
 
@@ -409,12 +552,16 @@ def _write_static(
     nav: dict,
     reader_notes: bool = False,
     release_history_href: str | None = None,
+    language: str = "en",
+    language_css: str = "",
+    language_switcher_html: str = "",
+    archive_href: str = "",
 ) -> None:
     css = HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
     release_styles = r'''
 .release-notes h1{margin-bottom:.35em}.release-notes h2{margin-top:2em;padding:.65em 0 .35em;border-top:2px solid #e5eaf2;color:#244d76}.release-notes ul{padding-left:1.35em}.release-notes li{padding:.18em 0}.release-notes blockquote{border-left-color:#6f91d1;background:#f2f6ff}.release-notes .release-date{color:#718096;font-size:.92em}
 '''
-    (static / "style.css").write_text(_STYLE + "\n" + release_styles + "\n" + css, encoding="utf-8")
+    (static / "style.css").write_text(_STYLE + "\n" + release_styles + "\n" + language_css + "\n" + css, encoding="utf-8")
     (static / "app.js").write_text(_APP_JS, encoding="utf-8")
     if reader_notes:
         for name, data in reader_notes_assets().items():
@@ -434,6 +581,9 @@ def _write_static(
         nav_html,
         site_root,
         release_history_href=release_history_href,
+        language=language,
+        language_switcher_html=language_switcher_html,
+        archive_href=archive_href,
     )
     (static / "search.html").write_text(page, encoding="utf-8")
 

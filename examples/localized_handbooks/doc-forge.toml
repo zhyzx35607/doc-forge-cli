@@ -1,0 +1,27 @@
+title = "Trail Notes"
+
+[localization]
+default = "en"
+
+[localization.locales.en]
+folder = "en"
+name = "English"
+lang = "en"
+nav_labels = { home = "Home", setup = "First build", "folder:guides" = "Guides", faq = "Common questions", "folder:reference" = "Reference" }
+
+[localization.locales.zh]
+folder = "zh"
+name = "简体中文"
+lang = "zh-Hans"
+nav_labels = { home = "首页", setup = "首次构建", "folder:指南" = "指南" }
+
+[localization.pages.home]
+en = "index.md"
+zh = "index.md"
+
+[localization.pages.setup]
+en = "guides/first-build.md"
+zh = "指南/首次构建.md"
+
+[localization.pages.faq]
+en = "reference/common-questions.md"
