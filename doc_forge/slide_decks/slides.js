@@ -1,0 +1,104 @@
+(() => {
+  "use strict";
+
+  const slides = [...document.querySelectorAll(".slide")];
+  const previous = document.getElementById("prev-slide");
+  const next = document.getElementById("next-slide");
+  const counter = document.getElementById("slide-counter");
+  const contents = document.getElementById("slide-toc");
+  const contentsButton = document.getElementById("toc-toggle");
+  const notesButton = document.getElementById("notes-toggle");
+  const contentsLinks = [...contents.querySelectorAll("a")];
+  const deckTitle = document.title;
+  let current = 0;
+  let showNotes = false;
+  slides.forEach((slide, index) => {
+    slide.querySelector(".speaker-notes").id = `slide-${index + 1}-notes`;
+  });
+
+  function setContents(open) {
+    contents.hidden = !open;
+    contentsButton.setAttribute("aria-expanded", String(open));
+    if (open) contentsLinks[current].focus();
+  }
+
+  function show(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((slide, position) => {
+      slide.hidden = position !== current;
+      slide.querySelector(".speaker-notes").hidden = !showNotes || position !== current;
+    });
+    previous.disabled = current === 0;
+    next.disabled = current === slides.length - 1;
+    counter.textContent = `${current + 1} / ${slides.length}`;
+    contentsLinks.forEach((link, position) => {
+      if (position === current) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    notesButton.setAttribute("aria-controls", `slide-${current + 1}-notes`);
+    const pageTitle = slides[current].dataset.title;
+    document.title = pageTitle === deckTitle ? deckTitle : `${pageTitle} · ${deckTitle}`;
+  }
+
+  function readAddress() {
+    const match = /^#slide-(\d+)$/.exec(window.location.hash);
+    show(match ? Number(match[1]) - 1 : 0);
+    const hash = `#slide-${current + 1}`;
+    if (window.location.hash !== hash) history.replaceState(null, "", hash);
+  }
+
+  function go(index) {
+    const position = Math.max(0, Math.min(slides.length - 1, index));
+    if (position !== current) window.location.hash = `slide-${position + 1}`;
+  }
+
+  function toggleNotes() {
+    showNotes = !showNotes;
+    notesButton.setAttribute("aria-pressed", String(showNotes));
+    show(current);
+  }
+
+  previous.addEventListener("click", () => go(current - 1));
+  next.addEventListener("click", () => go(current + 1));
+  contentsButton.addEventListener("click", () => setContents(contents.hidden));
+  notesButton.addEventListener("click", toggleNotes);
+  document.getElementById("print-slides").addEventListener("click", () => window.print());
+  contents.addEventListener("click", (event) => {
+    if (event.target.closest("a")) {
+      setContents(false);
+      contentsButton.focus();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (event.altKey || event.ctrlKey || event.metaKey || target?.closest(
+      "input, textarea, select, [contenteditable]"
+    )) return;
+    if ((event.key === " " || event.key === "Enter") && target?.closest("button, a")) return;
+
+    switch (event.key) {
+      case "ArrowRight":
+      case "ArrowDown":
+      case "PageDown":
+      case " ": go(current + 1); break;
+      case "ArrowLeft":
+      case "ArrowUp":
+      case "PageUp": go(current - 1); break;
+      case "Home": go(0); break;
+      case "End": go(slides.length - 1); break;
+      case "n":
+      case "N": toggleNotes(); break;
+      case "t":
+      case "T": setContents(contents.hidden); break;
+      case "Escape":
+        if (contents.hidden) return;
+        setContents(false);
+        contentsButton.focus();
+        break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+  window.addEventListener("hashchange", readAddress);
+  readAddress();
+})();
