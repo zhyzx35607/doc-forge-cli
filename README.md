@@ -194,6 +194,8 @@ EPUB 不支持交互式嵌入内容和脚本；这类内容会替换为提示，
 
 ```sh
 uv sync --extra test
+export PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST="https://npmmirror.com/mirrors/playwright"
+export PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=180000
 uv run playwright install chromium
 uv run doc-forge epub examples/epub_export --out /tmp/doc-forge-field-guide.epub
 uv run python scripts/smoke-epub-export.py
@@ -203,6 +205,8 @@ uv run python scripts/smoke-epub-export.py
 
 ```sh
 uv sync --extra test
+export PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST="https://npmmirror.com/mirrors/playwright"
+export PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=180000
 uv run playwright install chromium
 uv run pytest
 uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes

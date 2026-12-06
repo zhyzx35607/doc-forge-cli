@@ -16,11 +16,10 @@ from pathlib import Path, PurePosixPath
 from doc_forge.api_reference import generate_reference
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.epub_export import export_epub
-from doc_forge.localized_handbooks import parse_localization
 from doc_forge.openapi_handbook import generate_handbook
 from doc_forge.publish import publish
 from doc_forge.release_notes import create_release_notes
-from doc_forge.render import build_localized_site, build_site
+from doc_forge.render import build_site
 from doc_forge.slide_decks import build_slides
 
 _API_MANIFEST = ".doc-forge-api-reference.json"
@@ -45,15 +44,6 @@ def _read_config(source: Path) -> tuple[str, list[str] | None]:
     return title.strip(), nav_order
 
 
-def _read_localization(source: Path):
-    config_path = source / "doc-forge.toml"
-    if not config_path.is_file():
-        return None
-    with config_path.open("rb") as config_file:
-        config = tomllib.load(config_file)
-    return parse_localization(config, source)
-
-
 def _serve(output: Path) -> None:
     handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(output.resolve()))
     with socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler) as server:
@@ -74,11 +64,7 @@ def _build(args: argparse.Namespace) -> int:
         raise ValueError(f"Markdown source directory does not exist: {source}")
 
     title, nav_order = _read_config(source)
-    localization = _read_localization(source)
-    if localization is None:
-        warnings = build_site(source, output, title, nav_order, args.reader_notes)
-    else:
-        warnings = build_localized_site(source, output, title, localization, nav_order, args.reader_notes)
+    warnings = build_site(source, output, title, nav_order, args.reader_notes)
     for warning in warnings:
         print(f"Warning: {warning}")
     print(f"Built handbook in {output}")
