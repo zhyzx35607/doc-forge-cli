@@ -245,16 +245,16 @@ def _api_reference(args: argparse.Namespace) -> int:
 def _release_notes(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     if not source.is_dir():
-        raise ValueError(f"Markdown source directory does not exist: {source}")
+        raise ValueError(f"手册目录不存在：{source}")
 
     draft = create_release_notes(
         source,
         args.from_ref,
         args.to_ref,
-        hide_housekeeping=args.hide_housekeeping,
+        args.output.resolve(),
         highlights=args.highlight,
     )
-    print(f"Wrote release notes draft to {draft}")
+    print(f"已生成发布说明草稿：{draft}")
     return 0
 
 
@@ -372,21 +372,21 @@ def make_parser() -> argparse.ArgumentParser:
     api_reference.set_defaults(handler=_api_reference)
 
     release_notes = commands.add_parser(
-        "release-notes", help="从两个 Git 引用之间的提交起草发布说明"
+        "release-notes", help="根据两个 Git 版本生成可编辑的中文发布说明"
     )
-    release_notes.add_argument("--from", dest="from_ref", required=True, help="起始 Git 引用（不包含）")
-    release_notes.add_argument("--to", dest="to_ref", required=True, help="结束 Git 引用（包含）")
+    release_notes.add_argument("--from", dest="from_ref", required=True, help="起始 Git 版本（不含）")
+    release_notes.add_argument("--to", dest="to_ref", required=True, help="结束 Git 版本（包含）")
+    release_notes.add_argument(
+        "--output", required=True, type=Path,
+        help="要生成的 Markdown 页面路径，必须位于手册目录内",
+    )
     release_notes.add_argument(
         "--source", type=Path, default=Path.cwd(),
-        help="发布说明所属的手册目录（默认：当前目录）",
+        help="手册目录，也是 Git 仓库中的配置目录（默认：当前目录）",
     )
     release_notes.add_argument(
-        "--hide-housekeeping", action="store_true",
-        help="在草稿中省略日常维护提交",
-    )
-    release_notes.add_argument(
-        "--highlight", action="append", default=[], metavar="亮点",
-        help="添加人工撰写的发布亮点（可重复）",
+        "--highlight", action="append", default=[], metavar="文本",
+        help="添加一条人工撰写的更新摘要，可重复指定",
     )
     release_notes.set_defaults(handler=_release_notes)
 

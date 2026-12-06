@@ -145,19 +145,71 @@ uv run doc-forge diff ./dist/handbook-v1 ./dist/handbook-v2 --format markdown > 
 
 报告会列出新增、删除、重命名和已修改的页面，并附上简短文本片段。Markdown 格式可以直接用于更新说明。
 
-## 从 Git 标签生成更新说明草稿
+## 从 Git 生成中文发布说明
 
-在手册的 Git 仓库中比较本地两个版本，生成可编辑的更新草稿：
+指定两个本地 Git 版本，Doc Forge 会读取它们之间的真实提交并生成可编辑的 Markdown 草稿。默认按“重大变更”“新增”“修复”分组，其余提交会进入“其他变更”。草稿保留原始提交标题，并为维护者留出补充面向用户说明的位置；提交说明不需要遵循固定格式。提交标题或正文中出现 `#123` 这样的议题编号时，如果能从远程地址或配置中取得仓库链接，草稿会附上议题链接。
 
 ```sh
-uv run doc-forge release-notes --from v2.3.0 --to v2.4.0 --source ./handbook \
-  --highlight "更快的手册搜索" --hide-housekeeping
+uv run doc-forge release-notes \
+  --from v2.3.0 \
+  --to v2.4.0 \
+  --source ./handbook \
+  --output ./handbook/releases/v2.4.0.md \
+  --highlight "手册搜索速度更快"
 ```
 
-Doc Forge 会按常见提交前缀将改动整理为新功能、修复、重大变更和其他待审核内容；当仓库的 `origin` 地址受支持时，也会添加提交链接。请编辑 `handbook/releases/` 中带日期的 Markdown 页面，`handbook/releases/index.md` 会链接到各次更新。然后照常构建手册：
+`--from` 是不包含在范围内的起始版本，`--to` 是包含在范围内的结束版本。`--source` 指向要发布该页面的手册，也是读取 `doc-forge.toml` 的位置；`--output` 必须是该手册目录中的 Markdown 文件。可以重复使用 `--highlight` 添加更新摘要。命令不会覆盖已经存在的草稿，维护者可以安全地重新运行命令。
+
+生成页面后，手动检查提交分组并补充说明，再用普通构建流程发布。若输出路径位于 `releases/` 下，构建会将页面加入导航，并在有 `releases/index.md` 时显示发布历史入口：
 
 ```sh
 uv run doc-forge build ./handbook --out ./dist/handbook
+```
+
+### 发布说明分组与仓库链接
+
+默认情况下，Doc Forge 从 Git 仓库的 `origin` 地址推断提交和议题链接。也可以在手册的 `doc-forge.toml` 中明确指定仓库地址、链接模板和分组规则。`patterns` 是应用于原始提交标题的 Python 正则表达式；按需覆盖默认分组，也可以增加自定义分组。没有匹配任何规则的提交始终进入“其他变更”。
+
+```toml
+[release_notes]
+repository_url = "https://github.com/example/handbook"
+# 可选：自定义提交链接模板，必须包含 {hash}
+commit_url = "https://github.com/example/handbook/commit/{hash}"
+# 可选：自定义议题链接模板，必须包含 {number}
+issue_url = "https://github.com/example/handbook/issues/{number}"
+
+[[release_notes.groups]]
+title = "新增"
+patterns = ['^feat(?:\([^)]*\))?:', '^功能[：:]']
+
+[[release_notes.groups]]
+title = "修复"
+patterns = ['^fix(?:\([^)]*\))?:', '^修复[：:]']
+
+[[release_notes.groups]]
+title = "性能优化"
+patterns = ['^perf(?:\\([^)]*\\))?:', '^性能[：:]']
+```
+
+配置名为“新增”或“修复”的分组会替换对应默认规则；其他分组会作为新类别添加。规则按顺序匹配，每个提交只进入第一个匹配的分组。即使提交标题既不以 `feat:`、`fix:` 开头，也没有中文类型前缀，仍会保留在“其他变更”中。
+
+草稿的默认结构如下，维护者可以直接编辑 Markdown 标题、提交列表和说明：
+
+```markdown
+# `v2.4.0` 版本更新
+
+## 更新摘要
+
+## 重大变更
+
+## 新增
+
+- 原始提交标题（提交链接；议题链接）
+  - 面向用户的说明：请补充用户可感知的变化
+
+## 修复
+
+## 其他变更
 ```
 
 ## 发布 HTML、PDF 和 EPUB
@@ -201,6 +253,15 @@ uv run doc-forge epub examples/epub_export --out /tmp/doc-forge-field-guide.epub
 uv run python scripts/smoke-epub-export.py
 ```
 
+## CLI 帮助
+
+查看中文主命令帮助或发布说明选项：
+
+```sh
+uv run doc-forge --help
+uv run doc-forge release-notes --help
+```
+
 ## 开发与检查
 
 ```sh
@@ -213,5 +274,8 @@ uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
 uv run python scripts/smoke-api-reference.py
 uv run python scripts/smoke-epub-export.py
 uv run python scripts/smoke-slides.py
+uv run python scripts/smoke_release_notes.py
 uv build
 ```
+
+运行 `python scripts/create_release_notes_demo.py` 可在临时目录创建带有两个标签和多类中文提交的 Git 示例仓库。
