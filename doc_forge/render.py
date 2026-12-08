@@ -47,11 +47,11 @@ class _TextExtractor(HTMLParser):
         self.hidden = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in {"script", "style", "pre", "code"}:
+        if tag in {"script", "style", "pre"}:
             self.hidden += 1
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style", "pre", "code"} and self.hidden:
+        if tag in {"script", "style", "pre"} and self.hidden:
             self.hidden -= 1
 
     def handle_data(self, data: str) -> None:
@@ -79,7 +79,7 @@ def _inline_text(token) -> str:
     return "".join(child.content for child in token.children if child.type in {"text", "code_inline", "html_inline"})
 
 
-def _make_markdown() -> MarkdownIt:
+def _make_markdown(locale: str = "en") -> MarkdownIt:
     formatter = HtmlFormatter(cssclass="codehilite", nowrap=True)
 
     def code_highlight(code: str, language: str, _attrs: str) -> str:
@@ -99,7 +99,11 @@ def _make_markdown() -> MarkdownIt:
     def heading_close(tokens, idx, _options, _env):
         token = tokens[idx]
         ident = token.meta.get("slug", "section")
-        return f'<a class="heading-anchor" href="#{quote(ident)}" aria-label="Link to this heading">#</a></{token.tag}>'
+        label = "跳转到此标题" if locale == "zh" else "Link to this heading"
+        return (
+            f'<a class="heading-anchor" href="#{quote(ident)}" '
+            f'aria-label="{label}">#</a></{token.tag}>'
+        )
 
     md.renderer.rules["heading_open"] = heading_open
     md.renderer.rules["heading_close"] = heading_close
@@ -201,7 +205,7 @@ def _display_name(path: Path) -> str:
     return path.stem.replace("_", " ").replace("-", " ").strip().title() or "Handbook"
 
 
-def _nav_tree(pages: list[Page], nav_order: list[str] | None) -> dict:
+def _nav_tree(pages: list[Page], nav_order: list[str] | None, locale: str = "en") -> dict:
     order = {PurePosixPath(item).as_posix().lstrip("./"): rank for rank, item in enumerate(nav_order or [])}
     root: dict = {"folders": {}, "pages": []}
     for page in pages:
@@ -233,7 +237,29 @@ def _nav_tree(pages: list[Page], nav_order: list[str] | None) -> dict:
                 rows.append(f'<li><a href="{quote(href, safe="/@:+-._~")}"{active}>{html.escape(page.title)}</a></li>')
             else:
                 name, folder = item
-                rows.append(f'<li class="folder"><span>{html.escape(_display_name(Path(name)))}</span>{render(folder, current)}</li>')
+                if locale == "zh":
+                    display_name = {
+                        "tags": "标签",
+                        "schemas": "数据结构",
+                        "reports": "报告",
+                    }.get(name)
+                    if display_name is None:
+                        group_page = next(
+                            (
+                                page
+                                for page in _descendant_pages(folder)
+                                if page.relative.stem == "index"
+                            ),
+                            None,
+                        )
+                        display_name = (
+                            group_page.title.removesuffix(" 接口")
+                            if group_page
+                            else _display_name(Path(name))
+                        )
+                else:
+                    display_name = _display_name(Path(name))
+                rows.append(f'<li class="folder"><span>{html.escape(display_name)}</span>{render(folder, current)}</li>')
         return "<ul>" + "".join(rows) + "</ul>"
 
     root["_render"] = render
@@ -256,6 +282,8 @@ def _shell(
     notes_panel: str = "",
     release_history_href: str | None = None,
     content_class: str = "",
+    locale: str = "en",
+    page_title: str | None = None,
 ) -> str:
     search_url = quote(site_root + STATIC_DIR + "/search.html", safe="/@:+-._~")
     archive_url = quote(site_root + "handbook.zip", safe="/@:+-._~")
@@ -265,25 +293,33 @@ def _shell(
     notes_js = quote(site_root + STATIC_DIR + "/reader-notes.js", safe="/@:+-._~")
     notes_head = f'<link rel="stylesheet" href="{notes_stylesheet}">' if notes_panel else ""
     notes_script = f'<script src="{notes_js}" defer></script>' if notes_panel else ""
+    chinese = locale == "zh"
+    language = "zh-CN" if chinese else "en"
+    search_label = "搜索" if chinese else "Search"
+    download_label = "下载 ZIP" if chinese else "Download ZIP"
+    search_footer = "搜索本手册" if chinese else "Search this handbook"
+    built_label = "由 Doc Forge 生成" if chinese else "Built with Doc Forge"
+    release_label = "发行记录" if chinese else "Release history"
+    current_title = page_title or current.stem.replace("-", " ").title() or title
     release_history = (
-        f'<a href="{quote(release_history_href, safe="/@:+-._~")}">Release history</a>'
+        f'<a href="{quote(release_history_href, safe="/@:+-._~")}">{release_label}</a>'
         if release_history_href
         else ""
     )
     content_class_attribute = f' class="content {html.escape(content_class, quote=True)}"' if content_class else ' class="content"'
     return f'''<!doctype html>
-<html lang="en">
+<html lang="{language}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="{html.escape(title, quote=True)} offline handbook">
-  <title>{html.escape(current.stem.replace("-", " ").title() or title)} · {html.escape(title)}</title>
+  <meta name="description" content="{html.escape(title, quote=True)} {'离线手册' if chinese else 'offline handbook'}">
+  <title>{html.escape(current_title)} · {html.escape(title)}</title>
   <link rel="stylesheet" href="{stylesheet}">
   {notes_head}
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="{quote(site_root, safe="/@:+-._~")}">{html.escape(title)}</a><div class="tools">{release_history}<a href="{search_url}">Search</a><a download="handbook.zip" href="{archive_url}">Download ZIP</a></div></header>
-  <div class="layout"><aside class="sidebar"><nav aria-label="Handbook pages">{navigation}</nav></aside>
-    <main{content_class_attribute}>{body}<footer><a href="{search_url}">Search this handbook</a><span>Built with Doc Forge</span></footer></main>
+  <header class="topbar"><a class="brand" href="{quote(site_root, safe="/@:+-._~")}">{html.escape(title)}</a><div class="tools">{release_history}<a href="{search_url}">{search_label}</a><a download="handbook.zip" href="{archive_url}">{download_label}</a></div></header>
+  <div class="layout"><aside class="sidebar"><nav aria-label="{'手册页面' if chinese else 'Handbook pages'}">{navigation}</nav></aside>
+    <main{content_class_attribute}>{body}<footer><a href="{search_url}">{search_footer}</a><span>{built_label}</span></footer></main>
   </div>
   {notes_panel}
   <script src="{js}" defer></script>
@@ -308,10 +344,13 @@ def build_site(
     title: str = "Handbook",
     nav_order: list[str] | None = None,
     reader_notes: bool = False,
+    locale: str = "en",
 ) -> list[str]:
     """Build the handbook and return human-readable local-link warnings."""
     source = Path(source).resolve()
     output = Path(output).resolve()
+    if locale not in {"en", "zh"}:
+        raise ValueError("Locale must be 'en' or 'zh'")
     if not source.is_dir():
         raise ValueError(f"Markdown source directory does not exist: {source}")
     if source == output or source in output.parents or output in source.parents or output == output.parent:
@@ -335,7 +374,7 @@ def build_site(
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
 
-    md = _make_markdown()
+    md = _make_markdown(locale)
     pages: list[Page] = []
     for file in markdown_files:
         relative = file.relative_to(source)
@@ -353,7 +392,7 @@ def build_site(
         page.body_html = md.renderer.render(page.tokens, md.options, {})
         page.body_text = _plain_text(page.body_html)
 
-    nav = _nav_tree(pages, _config_order(nav_order))
+    nav = _nav_tree(pages, _config_order(nav_order), locale)
     # Keep the reader-notes namespace stable when authors add or reorder pages.
     identity = json.dumps([title, source.name], ensure_ascii=False).encode("utf-8")
     handbook_id = hashlib.sha256(identity).hexdigest()[:20]
@@ -382,6 +421,8 @@ def build_site(
             notes_panel,
             release_history_href,
             content_class,
+            locale,
+            page.title,
         )
         page.output.write_text(html_page, encoding="utf-8")
 
@@ -390,14 +431,14 @@ def build_site(
         first_page = pages[0].output.relative_to(output).as_posix()
         destination = quote(first_page, safe="/@:+-._~")
         root_index.write_text(
-            f'<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={destination}">'
-            f'<title>{html.escape(title)}</title><a href="{destination}">Open {html.escape(title)}</a></html>',
+            f'<!doctype html><html lang="{"zh-CN" if locale == "zh" else "en"}"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={destination}">'
+            f'<title>{html.escape(title)}</title><a href="{destination}">{"打开" if locale == "zh" else "Open"} {html.escape(title)}</a></html>',
             encoding="utf-8",
         )
 
     (output / STATIC_DIR).mkdir(parents=True, exist_ok=True)
     release_history_href = "../releases/index.html" if has_release_history else None
-    _write_static(output / STATIC_DIR, title, pages, nav, reader_notes, release_history_href)
+    _write_static(output / STATIC_DIR, title, pages, nav, reader_notes, release_history_href, locale)
     _write_archive(output)
     return list(dict.fromkeys(warnings))
 
@@ -409,20 +450,27 @@ def _write_static(
     nav: dict,
     reader_notes: bool = False,
     release_history_href: str | None = None,
+    locale: str = "en",
 ) -> None:
     css = HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
     release_styles = r'''
 .release-notes h1{margin-bottom:.35em}.release-notes h2{margin-top:2em;padding:.65em 0 .35em;border-top:2px solid #e5eaf2;color:#244d76}.release-notes ul{padding-left:1.35em}.release-notes li{padding:.18em 0}.release-notes blockquote{border-left-color:#6f91d1;background:#f2f6ff}.release-notes .release-date{color:#718096;font-size:.92em}
 '''
     (static / "style.css").write_text(_STYLE + "\n" + release_styles + "\n" + css, encoding="utf-8")
-    (static / "app.js").write_text(_APP_JS, encoding="utf-8")
+    (static / "app.js").write_text(_app_script(locale), encoding="utf-8")
     if reader_notes:
         for name, data in reader_notes_assets().items():
             (static / name).write_bytes(data)
     index = [[page.title, page.relative.with_suffix(".html").as_posix(), page.body_text] for page in pages]
     index_json = json.dumps(index, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     nav_html = nav["_render"](nav, static / "search.html")
-    search_body = f'''<div class="search-panel"><p class="eyebrow">OFFLINE HANDBOOK</p><h1>Search {html.escape(title)}</h1>
+    if locale == "zh":
+        search_body = f'''<div class="search-panel"><p class="eyebrow">离线接口手册</p><h1>搜索 {html.escape(title)}</h1>
+      <label for="handbook-search">搜索路径、摘要和页面内容</label><input id="handbook-search" type="search" placeholder="输入路径或摘要…" autocomplete="off" autofocus>
+      <p class="search-hint">搜索在当前浏览器本地运行。可输入多个词缩小结果范围。</p><div id="search-status" aria-live="polite"></div><ol id="search-results" class="search-results"></ol></div>
+      <script id="handbook-index" type="application/json">{index_json}</script>'''
+    else:
+        search_body = f'''<div class="search-panel"><p class="eyebrow">OFFLINE HANDBOOK</p><h1>Search {html.escape(title)}</h1>
       <label for="handbook-search">Search pages, headings, and text</label><input id="handbook-search" type="search" placeholder="Try a phrase…" autocomplete="off" autofocus>
       <p class="search-hint">Search runs locally in your browser. Use quotes or multiple words to narrow results.</p><div id="search-status" aria-live="polite"></div><ol id="search-results" class="search-results"></ol></div>
       <script id="handbook-index" type="application/json">{index_json}</script>'''
@@ -434,6 +482,8 @@ def _write_static(
         nav_html,
         site_root,
         release_history_href=release_history_href,
+        locale=locale,
+        page_title="搜索" if locale == "zh" else "Search",
     )
     (static / "search.html").write_text(page, encoding="utf-8")
 
@@ -514,6 +564,24 @@ _APP_JS = r'''(() => {
   search();
 })();
 '''
+
+
+def _app_script(locale: str) -> str:
+    if locale != "zh":
+        return _APP_JS
+    translations = {
+        'button.textContent = "Copy";': 'button.textContent = "复制";',
+        'button.setAttribute("aria-label", "Copy code example");': 'button.setAttribute("aria-label", "复制代码示例");',
+        'button.textContent = "Copied";': 'button.textContent = "已复制";',
+        'button.textContent = copied ? "Copied" : "Copy failed";': 'button.textContent = copied ? "已复制" : "复制失败";',
+        'status.textContent = "Enter a phrase to search the handbook.";': 'status.textContent = "请输入路径或摘要进行搜索。";',
+        'status.textContent = `${matches.length}${matches.length === 30 ? "+" : ""} result${matches.length === 1 ? "" : "s"}`;': 'status.textContent = `${matches.length}${matches.length === 30 ? "+" : ""} 条结果`;',
+        'status.textContent = "No pages matched. Try a different phrase.";': 'status.textContent = "没有找到匹配接口，请更换搜索词。";',
+    }
+    script = _APP_JS
+    for original, translated in translations.items():
+        script = script.replace(original, translated)
+    return script
 
 
 _STYLE = r'''*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f7f8fb;color:#202b3c;font:16px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}.topbar{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 max(24px,calc((100vw - 1380px)/2));background:#fff;border-bottom:1px solid #e5e9f0;position:sticky;top:0;z-index:5}.brand{font-weight:750;color:#172a46;text-decoration:none;font-size:1.08rem}.tools{display:flex;gap:22px}.tools a,.content footer a{color:#315cb9;text-decoration:none;font-weight:600}.tools a:hover,.content a:hover{text-decoration:underline}.layout{max-width:1380px;margin:auto;display:grid;grid-template-columns:260px minmax(0,820px);gap:56px;padding:32px 24px 80px}.sidebar{position:sticky;top:88px;align-self:start;max-height:calc(100vh - 112px);overflow:auto;padding:4px 0 20px}.sidebar nav ul{list-style:none;margin:0;padding-left:14px}.sidebar nav>ul{padding:0}.sidebar li{margin:3px 0}.sidebar a,.sidebar .folder>span{display:block;color:#536176;text-decoration:none;padding:5px 10px;border-radius:7px;font-size:.94rem}.sidebar .folder>span{font-weight:700;color:#293b55;margin-top:12px}.sidebar a[aria-current=page]{background:#e9effb;color:#244d9e;font-weight:650}.content{min-width:0;background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:52px 64px;box-shadow:0 8px 24px #22334a08}.content h1,.search-panel h1{font-size:2.35rem;line-height:1.18;letter-spacing:-.035em;color:#172a46;margin:0 0 1.2em}.content h2{margin-top:2.2em;padding-top:.6em;border-top:1px solid #edf0f5;font-size:1.55rem;color:#203553}.content h3{margin-top:1.8em;font-size:1.2rem;color:#253d60}.content p,.content li{color:#3f4c5f}.content a{color:#315cb9}.content img{max-width:100%;height:auto;border-radius:8px;box-shadow:0 3px 16px #1b2c451c}.content blockquote{margin:1.4em 0;padding:2px 18px;border-left:3px solid #86a3e2;background:#f6f8fd;color:#56657b}.content pre{overflow:auto;background:#172333;color:#e8edf5;padding:18px 20px;border-radius:9px;line-height:1.5;font-size:.88rem}.content pre.codehilite{position:relative;padding-top:2.8rem}.copy-code{position:absolute;top:8px;right:8px;border:1px solid #617084;border-radius:5px;background:#29394d;color:#fff;padding:3px 10px;font:600 .78rem/1.5 inherit;cursor:pointer}.copy-code:hover{background:#3b506b}.content pre code{font:inherit}.content :not(pre)>code{background:#f0f3f8;color:#a03a52;padding:.15em .4em;border-radius:4px;font-size:.9em}.content table{border-collapse:collapse;display:block;overflow:auto}.content th,.content td{border:1px solid #dfe5ee;padding:8px 12px;text-align:left}.content th{background:#f4f6fa}.heading-anchor{opacity:0;margin-left:8px;text-decoration:none;font-size:.75em;color:#8a9ab2!important}.content h1:hover .heading-anchor,.content h2:hover .heading-anchor,.content h3:hover .heading-anchor{opacity:1}.content footer{border-top:1px solid #e9edf3;margin-top:56px;padding-top:18px;display:flex;justify-content:space-between;color:#8995a5;font-size:.86rem}.search-panel{min-height:420px}.search-panel h1{margin:.2em 0 .8em}.eyebrow{font-size:.75rem;font-weight:750;letter-spacing:.12em;color:#72819a}.search-panel label{display:block;font-size:.92rem;font-weight:650;margin-bottom:8px}.search-panel input{width:100%;height:54px;padding:0 16px;border:1px solid #cad3e0;border-radius:8px;font:inherit;box-shadow:0 2px 8px #24354a0a}.search-panel input:focus{outline:3px solid #cad9fa;border-color:#6488db}.search-hint,#search-status{font-size:.88rem;color:#778398}.search-results{padding-left:24px}.search-results li{margin:20px 0;padding:0 0 16px 6px;border-bottom:1px solid #edf0f5}.search-results a{font-weight:700;color:#315cb9;text-decoration:none}.search-results p{margin:5px 0 0;color:#58677b;font-size:.92rem}@media(max-width:850px){.layout{grid-template-columns:1fr;gap:18px;padding:18px 14px 40px}.sidebar{position:static;max-height:180px;background:#fff;border:1px solid #e5e9f0;border-radius:10px;padding:10px 12px}.sidebar nav>ul{display:flex;gap:4px;overflow:auto}.sidebar .folder{min-width:120px}.sidebar .folder ul{display:none}.content{padding:30px 24px}.content h1,.search-panel h1{font-size:1.9rem}.topbar{padding:0 16px}.tools{gap:12px;font-size:.88rem}}@media(max-width:420px){.brand{max-width:45%;font-size:.95rem}.tools{gap:9px}.content{padding:25px 18px}}'''

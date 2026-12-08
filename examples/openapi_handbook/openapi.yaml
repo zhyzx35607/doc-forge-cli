@@ -1,151 +1,141 @@
 openapi: 3.1.0
 info:
-  title: Trailhead API
+  title: 纸舟图书服务 API
   version: 1.0.0
-  description: A small API for creating workspaces and browsing their activity.
-  license:
-    name: CC0-1.0
-    url: https://creativecommons.org/publicdomain/zero/1.0/
+  description: 用于查询书目、查看图书详情和创建借阅记录的示例服务。
 servers:
-  - url: https://api.example.test/v1
+  - url: https://api.bookboat.example/v1
 tags:
-  - name: Workspaces
-    description: Create and inspect workspaces.
-  - name: Activity
-    description: Read activity recorded in a workspace.
+  - name: 书目管理
+    description: 查询书目并查看图书信息。
+  - name: 借阅管理
+    description: 为读者创建借阅记录。
 security:
   - bearerAuth: []
 paths:
-  /workspaces:
+  /books:
+    get:
+      tags: [书目管理]
+      operationId: listBooks
+      summary: 查询书目
+      description: 按关键词筛选图书，并返回分页结果。
+      parameters:
+        - name: q
+          in: query
+          description: 匹配书名或作者的关键词。
+          required: false
+          schema:
+            type: string
+          example: 海边
+        - name: limit
+          in: query
+          description: 最多返回的图书数量。
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+          example: 10
+      responses:
+        '200':
+          description: 符合条件的图书列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Book'
+              examples:
+                two-books:
+                  summary: 两本匹配的图书
+                  value:
+                    - id: bk-1042
+                      title: 海边的房间
+                      author: 林夏
+                      publishedYear: 2021
+                      available: true
+                    - id: bk-1077
+                      title: 海边邮局
+                      author: 周予
+                      publishedYear: 2019
+                      available: false
+        '401':
+          description: 缺少或无效的访问令牌。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /books/{bookId}:
+    get:
+      tags: [书目管理]
+      operationId: getBook
+      summary: 查看图书详情
+      description: 根据图书编号返回完整信息。
+      parameters:
+        - name: bookId
+          in: path
+          description: 图书的唯一编号。
+          required: true
+          schema:
+            type: string
+          example: bk-1042
+      responses:
+        '200':
+          description: 图书详情。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+              examples:
+                one-book:
+                  summary: 《海边的房间》
+                  value:
+                    id: bk-1042
+                    title: 海边的房间
+                    author: 林夏
+                    publishedYear: 2021
+                    available: true
+        '404':
+          description: 找不到指定图书。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /loans:
     post:
-      tags: [Workspaces]
-      operationId: createWorkspace
-      summary: Create a workspace
-      description: Creates a workspace and returns its assigned identifier.
-      security:
-        - bearerAuth: []
+      tags: [借阅管理]
+      operationId: createLoan
+      summary: 创建借阅记录
+      description: 为读者登记一本图书的借阅。
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateWorkspace'
+              $ref: '#/components/schemas/CreateLoan'
             examples:
-              field-team:
-                summary: A small field team
+              sample-loan:
+                summary: 借阅《海边的房间》
                 value:
-                  name: North Ridge Survey
-                  description: Survey work for the northern trail.
-                  contactEmail: guide@example.test
+                  bookId: bk-1042
+                  memberId: mb-238
       responses:
         '201':
-          description: Workspace created.
+          description: 借阅记录已创建。
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Workspace'
+                $ref: '#/components/schemas/Loan'
               examples:
-                created:
-                  summary: The created workspace
+                created-loan:
                   value:
-                    id: ws-218
-                    name: North Ridge Survey
-                    description: Survey work for the northern trail.
-                    contactEmail: guide@example.test
-                    createdAt: '2026-10-14T09:30:00Z'
+                    id: ln-8031
+                    bookId: bk-1042
+                    memberId: mb-238
+                    dueDate: '2026-12-22'
         '400':
-          description: The supplied workspace is invalid.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
-        '401':
-          description: A bearer token is required.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiError'
-    get:
-      tags: [Workspaces]
-      operationId: listWorkspaces
-      summary: List workspaces
-      description: Returns the workspaces visible to the authenticated user.
-      parameters:
-        - name: limit
-          in: query
-          description: Maximum number of workspaces to return.
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-          example: 10
-        - name: X-Request-ID
-          in: header
-          description: Optional identifier used to correlate this request in logs.
-          required: false
-          schema:
-            type: string
-          example: req-7c12
-      responses:
-        '200':
-          description: A page of workspaces.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Workspace'
-              examples:
-                one-workspace:
-                  value:
-                    - id: ws-218
-                      name: North Ridge Survey
-                      description: Survey work for the northern trail.
-                      contactEmail: guide@example.test
-                      createdAt: '2026-10-14T09:30:00Z'
-  /workspaces/{workspaceId}/activity:
-    get:
-      tags: [Activity]
-      operationId: listWorkspaceActivity
-      summary: List workspace activity
-      description: Returns recent activity, with each entry's nested cause when available.
-      parameters:
-        - name: workspaceId
-          in: path
-          required: true
-          description: Identifier returned when the workspace was created.
-          schema:
-            type: string
-          example: ws-218
-        - name: since
-          in: query
-          required: false
-          description: Only return events at or after this timestamp.
-          schema:
-            type: string
-            format: date-time
-          example: '2026-10-01T00:00:00Z'
-      responses:
-        '200':
-          description: Activity for the workspace.
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ActivityEvent'
-              examples:
-                workspace-created:
-                  value:
-                    - id: evt-97
-                      kind: workspace.created
-                      message: Workspace created
-                      occurredAt: '2026-10-14T09:30:00Z'
-                      cause: null
-        '404':
-          description: No workspace has that identifier.
+          description: 请求字段不合法或图书当前不可借。
           content:
             application/json:
               schema:
@@ -157,80 +147,74 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
-    CreateWorkspace:
+    Book:
       type: object
-      description: Fields used to create a workspace.
-      required: [name]
-      properties:
-        name:
-          type: string
-          description: Display name for the workspace.
-          minLength: 1
-          example: North Ridge Survey
-        description:
-          type: [string, 'null']
-          description: Optional description; null clears the description.
-          example: Survey work for the northern trail.
-        contactEmail:
-          type: [string, 'null']
-          format: email
-          description: Optional contact address for workspace updates.
-    Workspace:
-      type: object
-      description: A workspace available to the current user.
-      required: [id, name, createdAt]
+      description: 馆藏图书的公开信息。
+      required: [id, title, author, available]
       properties:
         id:
           type: string
-          description: Stable workspace identifier.
-          example: ws-218
-        name:
+          description: 图书的唯一编号。
+          example: bk-1042
+        title:
           type: string
-          description: Display name for the workspace.
-        description:
-          type: [string, 'null']
-          description: Optional description.
-        contactEmail:
-          type: [string, 'null']
-          format: email
-          description: Optional contact address.
-        createdAt:
+          description: 书名。
+          example: 海边的房间
+        author:
           type: string
-          format: date-time
-          description: Time the workspace was created.
-    ActivityEvent:
+          description: 作者姓名。
+          example: 林夏
+        publishedYear:
+          type: integer
+          description: 首次出版年份。
+          example: 2021
+        available:
+          type: boolean
+          description: 当前是否可借。
+          example: true
+    CreateLoan:
       type: object
-      description: An event recorded in a workspace.
-      required: [id, kind, occurredAt]
+      description: 创建借阅记录所需的信息。
+      required: [bookId, memberId]
+      properties:
+        bookId:
+          type: string
+          description: 要借阅的图书编号。
+          example: bk-1042
+        memberId:
+          type: string
+          description: 读者编号。
+          example: mb-238
+    Loan:
+      type: object
+      description: 已登记的借阅记录。
+      required: [id, bookId, memberId, dueDate]
       properties:
         id:
           type: string
-          description: Stable event identifier.
-          example: evt-97
-        kind:
+          description: 借阅记录编号。
+          example: ln-8031
+        bookId:
           type: string
-          description: Machine-readable event type.
-          example: workspace.created
-        message:
-          type: [string, 'null']
-          description: Human-readable event description, if available.
-        occurredAt:
+          description: 借阅图书编号。
+          example: bk-1042
+        memberId:
           type: string
-          format: date-time
-          description: Time the event occurred.
-        cause:
-          description: Earlier event that caused this event, when applicable.
-          oneOf:
-            - $ref: '#/components/schemas/ActivityEvent'
-            - type: 'null'
+          description: 借阅人编号。
+          example: mb-238
+        dueDate:
+          type: string
+          format: date
+          description: 应还日期。
+          example: '2026-12-22'
     ApiError:
       type: object
-      description: An error returned by the API.
+      description: 接口错误信息。
       required: [code, message]
       properties:
         code:
           type: string
-          example: invalid_request
+          example: book_not_found
         message:
           type: string
-          example: The workspace name is required.
+          example: 找不到指定图书。

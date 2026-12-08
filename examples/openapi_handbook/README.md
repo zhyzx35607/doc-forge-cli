@@ -1,26 +1,31 @@
-# Generate an API handbook
+# 图书服务离线接口手册示例
 
-This OpenAPI 3.1 sample describes the Trailhead API. It includes two tags, bearer authentication, query, path and header parameters, documented request and response examples, reusable schemas, nullable properties, and a recursive activity schema.
+本目录提供同一份原创“纸舟图书服务”规范的 OpenAPI 3.1 YAML 和 JSON 版本。规范包括按标签分组的书目查询、图书详情和借阅接口，覆盖路径与查询参数、必填请求体、状态码、请求和响应示例，以及同文件内的 schema 引用。
 
-## Quickstart
+## 生成并打开
 
-From the repository root, generate editable Markdown pages and build them as a browsable handbook:
+在仓库根目录安装 Doc Forge 后，分别生成 YAML 与 JSON 手册：
 
 ```sh
-doc-forge openapi examples/openapi_handbook/openapi.yaml \
-  --out /tmp/trailhead-handbook \
-  --base-url https://api.example.test/v1
-doc-forge build /tmp/trailhead-handbook --out /tmp/trailhead-site --serve
+python -m pip install -e .
+doc-forge openapi-docs examples/openapi_handbook/openapi.yaml --out dist/book-handbook-yaml
+doc-forge openapi-docs examples/openapi_handbook/openapi.json --out dist/book-handbook-json
 ```
 
-The first command writes ordinary Markdown pages grouped by the specification's tags, linked schema pages, and a generation report. Edit those pages like the rest of a Doc Forge handbook, then run `doc-forge build` whenever you want to publish your edits. The second command builds and opens the site in a browser; press Ctrl-C to stop its local server.
+打开任一输出目录中的 `index.html` 即可离线浏览，无需启动 Web 服务。生成器不会请求 `servers` 中的服务地址，也不会执行示例请求。接口页面中的 curl 命令仅供复制和参考。
 
-Choose `--base-url` for the server readers should see in generated curl examples. The examples use placeholders such as `${API_TOKEN}` for credentials; replace them in your own terminal when trying a request. Doc Forge does not call the API. Values synthesized because the specification has no example are labeled as generated examples in the handbook so readers can distinguish them from values supplied by the API author.
+运行真实 CLI 与浏览器冒烟检查：
 
-## Open the source directly
+```sh
+python examples/openapi_handbook/smoke.py
+```
 
-The generated files are intentionally editable. Start with the generated index and endpoint pages, update the Markdown to add operational context, and rebuild from the generated handbook directory. Keep your original OpenAPI document alongside your project so you can regenerate when its contract changes.
+该脚本分别构建两个规范，并通过 Playwright 在浏览器离线模式下打开生成的页面，检查搜索、响应结构跳转、curl 复制和页面资源。
 
-OpenAPI references that point to local files or local JSON Pointers can be turned into linked schema pages. External references are reported in the generated report because Doc Forge does not fetch them or invent their contents. Add the missing schema details to your handbook by hand when readers need them.
+## 引用与结构边界
 
-The sample document is dedicated to the public domain under CC0 1.0; see [LICENSE](LICENSE).
+规范只使用当前文件内的 JSON Pointer `$ref`。外部 URL 或其他文件的 `$ref` 不会被下载或跟随，应在输入文件中补齐定义后再生成。
+
+手册重点呈现常见的路径、查询、请求头和请求体参数，以及 JSON schema 与示例。以下内容不会完整呈现，需人工核对原规范：OpenAPI URL 或其他文件中的引用，`$dynamicRef`、`$recursiveRef`、回调和 Webhook，`allOf`、`oneOf`、`anyOf`、`not` 及条件组合 schema 的校验语义，枚举、范围和正则等 schema 约束，参数 `style` 和 `explode` 序列化规则，响应头与响应链接，以及 multipart 和二进制请求体。生成结果仅是接口说明，不代表真实服务实现。
+
+示例规范以 CC0 1.0 方式发布，详见 [LICENSE](LICENSE)。

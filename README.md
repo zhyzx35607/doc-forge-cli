@@ -1,6 +1,6 @@
 # Doc Forge
 
-Doc Forge 可以把 Markdown 文件夹构建为可搜索的离线手册，也可以把一篇 Markdown 讲稿导出为带目录、键盘翻页和打印样式的离线 HTML 幻灯片。生成结果包含所需的本地资源，不需要托管服务或在线 CDN。
+Doc Forge 可以将 Markdown 文件夹构建为可搜索的离线手册，也能从 OpenAPI 3.0 或 3.1 文件直接生成接口手册，或把 Markdown 讲稿导出为离线 HTML 幻灯片。生成的手册带有本地资源，不依赖在线 CDN，也不会请求真实接口。
 
 ## 安装与快速开始
 
@@ -71,17 +71,24 @@ nav_order = ["index.md", "setup/installation.md", "reference/commands.md"]
 
 未设置配置时，标题取自文件夹名称，页面按路径排序。生成的链接使用相对路径，手册可以移动到不同 URL 路径下。部分浏览器也允许直接通过 `file://` 打开；需要稳定的搜索和浏览器存储功能时，建议使用 `--serve` 或其他静态文件服务。
 
-## 生成 OpenAPI 手册
+## 生成离线 OpenAPI 接口手册
 
-从本地 OpenAPI 3.0 或 3.1 文档生成可编辑的 Markdown 手册，再像普通手册一样构建：
+提供 OpenAPI 3.0 或 3.1 的本地 JSON、YAML 文件，直接生成浏览器可打开的静态手册：
 
 ```sh
-uv run doc-forge openapi examples/openapi_handbook/openapi.yaml \
-  --out /tmp/api-handbook --base-url https://api.example.test/v1
-uv run doc-forge build /tmp/api-handbook --out dist/api-handbook --serve
+uv run doc-forge openapi-docs examples/openapi_handbook/openapi.yaml --out dist/api-handbook
 ```
 
-生成的页面按标签整理端点，保留说明和示例，链接本地架构，并附带可复制的 curl 示例。文档没有提供示例时，工具会标明自行生成的值。凭据保留为占位符；Doc Forge 不会调用 API。外部架构引用会列在生成报告中，不会联网获取或猜测其内容。可编辑生成的 Markdown 后再构建。更多说明见 [OpenAPI 手册示例](examples/openapi_handbook/README.md)。
+打开 `dist/api-handbook/index.html` 即可使用。手册按标签组织接口，支持按路径和摘要搜索、接口锚点跳转，并展示参数必填状态、请求体、响应状态码、结构和示例。每个接口都提供可复制的 curl 示例。页面、样式和脚本均为本地文件，浏览器可断网使用；生成和浏览过程不会调用真实接口，凭据使用占位符。
+
+生成器支持当前文件内的 JSON Pointer `$ref`。所有跨文件引用（包括相对路径文件和 URL）都会列入报告并保留为未解析标记，不会读取或下载。复杂结构的展示范围也有限，`allOf`、`oneOf`、`anyOf`、`not`、`$dynamicRef`、`callbacks`、`webhooks`、参数序列化细节、响应头和 links 不会完整展开。示例规范、离线构建和浏览器冒烟脚本见 [OpenAPI 手册示例](examples/openapi_handbook/README.md)。
+
+如果需要先编辑生成内容，也可以运行 `doc-forge openapi` 输出 Markdown 文件，再使用 `doc-forge build` 构建常规手册：
+
+```sh
+uv run doc-forge openapi examples/openapi_handbook/openapi.yaml --out dist/api-handbook-source
+uv run doc-forge build dist/api-handbook-source --out dist/api-handbook
+```
 
 ## 向现有手册添加 API 参考
 

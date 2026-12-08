@@ -1,0 +1,347 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "纸舟图书服务 API",
+    "version": "1.0.0",
+    "description": "用于查询书目、查看图书详情和创建借阅记录的示例服务。"
+  },
+  "servers": [
+    {
+      "url": "https://api.bookboat.example/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "书目管理",
+      "description": "查询书目并查看图书信息。"
+    },
+    {
+      "name": "借阅管理",
+      "description": "为读者创建借阅记录。"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/books": {
+      "get": {
+        "tags": [
+          "书目管理"
+        ],
+        "operationId": "listBooks",
+        "summary": "查询书目",
+        "description": "按关键词筛选图书，并返回分页结果。",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "匹配书名或作者的关键词。",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "海边"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "最多返回的图书数量。",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "example": 10
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "符合条件的图书列表。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Book"
+                  }
+                },
+                "examples": {
+                  "two-books": {
+                    "summary": "两本匹配的图书",
+                    "value": [
+                      {
+                        "id": "bk-1042",
+                        "title": "海边的房间",
+                        "author": "林夏",
+                        "publishedYear": 2021,
+                        "available": true
+                      },
+                      {
+                        "id": "bk-1077",
+                        "title": "海边邮局",
+                        "author": "周予",
+                        "publishedYear": 2019,
+                        "available": false
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少或无效的访问令牌。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/books/{bookId}": {
+      "get": {
+        "tags": [
+          "书目管理"
+        ],
+        "operationId": "getBook",
+        "summary": "查看图书详情",
+        "description": "根据图书编号返回完整信息。",
+        "parameters": [
+          {
+            "name": "bookId",
+            "in": "path",
+            "description": "图书的唯一编号。",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "bk-1042"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "图书详情。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Book"
+                },
+                "examples": {
+                  "one-book": {
+                    "summary": "《海边的房间》",
+                    "value": {
+                      "id": "bk-1042",
+                      "title": "海边的房间",
+                      "author": "林夏",
+                      "publishedYear": 2021,
+                      "available": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到指定图书。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loans": {
+      "post": {
+        "tags": [
+          "借阅管理"
+        ],
+        "operationId": "createLoan",
+        "summary": "创建借阅记录",
+        "description": "为读者登记一本图书的借阅。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLoan"
+              },
+              "examples": {
+                "sample-loan": {
+                  "summary": "借阅《海边的房间》",
+                  "value": {
+                    "bookId": "bk-1042",
+                    "memberId": "mb-238"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "借阅记录已创建。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Loan"
+                },
+                "examples": {
+                  "created-loan": {
+                    "value": {
+                      "id": "ln-8031",
+                      "bookId": "bk-1042",
+                      "memberId": "mb-238",
+                      "dueDate": "2026-12-22"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求字段不合法或图书当前不可借。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Book": {
+        "type": "object",
+        "description": "馆藏图书的公开信息。",
+        "required": [
+          "id",
+          "title",
+          "author",
+          "available"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "图书的唯一编号。",
+            "example": "bk-1042"
+          },
+          "title": {
+            "type": "string",
+            "description": "书名。",
+            "example": "海边的房间"
+          },
+          "author": {
+            "type": "string",
+            "description": "作者姓名。",
+            "example": "林夏"
+          },
+          "publishedYear": {
+            "type": "integer",
+            "description": "首次出版年份。",
+            "example": 2021
+          },
+          "available": {
+            "type": "boolean",
+            "description": "当前是否可借。",
+            "example": true
+          }
+        }
+      },
+      "CreateLoan": {
+        "type": "object",
+        "description": "创建借阅记录所需的信息。",
+        "required": [
+          "bookId",
+          "memberId"
+        ],
+        "properties": {
+          "bookId": {
+            "type": "string",
+            "description": "要借阅的图书编号。",
+            "example": "bk-1042"
+          },
+          "memberId": {
+            "type": "string",
+            "description": "读者编号。",
+            "example": "mb-238"
+          }
+        }
+      },
+      "Loan": {
+        "type": "object",
+        "description": "已登记的借阅记录。",
+        "required": [
+          "id",
+          "bookId",
+          "memberId",
+          "dueDate"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "借阅记录编号。",
+            "example": "ln-8031"
+          },
+          "bookId": {
+            "type": "string",
+            "description": "借阅图书编号。",
+            "example": "bk-1042"
+          },
+          "memberId": {
+            "type": "string",
+            "description": "借阅人编号。",
+            "example": "mb-238"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "description": "应还日期。",
+            "example": "2026-12-22"
+          }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "description": "接口错误信息。",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "book_not_found"
+          },
+          "message": {
+            "type": "string",
+            "example": "找不到指定图书。"
+          }
+        }
+      }
+    }
+  }
+}
