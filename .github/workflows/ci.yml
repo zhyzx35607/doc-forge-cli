@@ -22,4 +22,5 @@ jobs:
       - run: uv run python scripts/smoke-epub-export.py
       - run: uv run python scripts/smoke-slides.py
       - run: uv run python scripts/smoke_release_notes.py
+      - run: uv run python scripts/smoke-template-merge.py
       - run: uv build

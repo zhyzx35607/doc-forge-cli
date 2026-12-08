@@ -2,6 +2,8 @@
 
 Doc Forge 可以将 Markdown 文件夹构建为可搜索的离线手册，也能从 OpenAPI 3.0 或 3.1 文件直接生成接口手册，或把 Markdown 讲稿导出为离线 HTML 幻灯片。生成的手册带有本地资源，不依赖在线 CDN，也不会请求真实接口。
 
+它也可以把一份 Markdown 模板与 CSV 名单合并，批量生成个性化的通知、回执和邀请函。所有功能都在本机运行，不需要模型服务。
+
 ## 安装与快速开始
 
 安装 [uv](https://docs.astral.sh/uv/)，然后在仓库中安装项目和测试依赖：
@@ -12,6 +14,26 @@ uv run doc-forge build examples/handbook --out dist/handbook --serve
 ```
 
 命令会构建手册、启动本机服务并打开浏览器。按 Ctrl-C 停止服务。也可以不使用 `--serve`，然后直接打开 `dist/handbook/index.html`。
+
+## 用 CSV 和模板批量生成文档
+
+准备一份 UTF-8 CSV 名单和一份 Markdown 模板，在模板中用 `{{字段名}}` 标出需要替换的位置。下面的示例是一份社区阅读交换会邀请函，包含十位虚构参加者：
+
+```sh
+uv run doc-forge merge examples/template_merge/invitation.md \
+  examples/template_merge/attendees.csv \
+  --out dist/invitations --name-field 姓名
+```
+
+生成前会检查模板引用的字段是否都在 CSV 表头中，以及文件名是否重复；有问题时会列出字段或对应的 CSV 行号并停止生成。可以先预览 CSV 中某条记录（行号按文件中的物理行计算，表头是第 1 行）：
+
+```sh
+uv run doc-forge merge examples/template_merge/invitation.md \
+  examples/template_merge/attendees.csv --out dist/invitations \
+  --name-field 姓名 --preview 2
+```
+
+批量生成后，输出目录中每位参加者各有一份 Markdown 和可离线打开的 HTML，并附有 `index.html` 索引页。CSV 支持中文、带引号字段和多行单元格；字段值会按普通文本插入，不会再次解析其中的占位符或 Markdown。完整模板和名单见 [`examples/template_merge`](examples/template_merge)。
 
 ## 从 Markdown 生成离线幻灯片
 
