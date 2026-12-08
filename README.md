@@ -33,7 +33,9 @@ uv run doc-forge merge examples/template_merge/invitation.md \
   --out dist/invitations --name-field 姓名
 ```
 
-模板中的 `{{姓名}}`、`{{活动日期}}` 等占位符会按列名替换。生成前会报告模板缺少的字段和重名文件，并标出对应行号。输出目录包含每人的 `.md`、`.html` 文件和 `index.html` 索引，可断网打开。源模板和 CSV 保持原样。完整示例见 [`examples/template_merge`](examples/template_merge)。
+模板中的 `{{姓名}}`、`{{活动日期}}` 等占位符会按列名替换。命令读取 UTF-8 CSV，支持带引号的字段和字段内换行；字段值按普通文本写入文档，不会被解释为模板代码。`--preview 1` 中的序号从第一条数据记录开始计数，预览会同时显示它在 CSV 中的行号。生成前会报告模板缺少的字段、空值和重名文件，并标出对应行号；已存在的目标文件不会被覆盖。
+
+输出目录包含每人的 `.md`、`.html` 文件和可点击的 `index.html` 索引，页面资源内嵌，可断网打开。源模板和 CSV 保持原样。运行 `uv run doc-forge merge --help` 查看命令参数；完整示例（包含带引号、多行及特殊字符的字段）见 [`examples/template_merge`](examples/template_merge)。
 
 ## 从 Markdown 生成离线幻灯片
 
