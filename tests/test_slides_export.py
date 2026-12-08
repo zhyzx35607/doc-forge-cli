@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+
+def test_cli_exports_offline_slides_with_page_content_and_local_image(tmp_path: Path) -> None:
+    source = tmp_path / "talk.md"
+    image = tmp_path / "assets" / "diagram.svg"
+    image.parent.mkdir()
+    image.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+    source.write_text(
+        "# 离线分享\n\n---\n\n## 代码与表格\n\n"
+        "```text\n---\n```\n\n| 项目 | 状态 |\n| --- | --- |\n| 离线 | 就绪 |\n\n"
+        "![图](assets/diagram.svg)\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "presentation"
+    result = subprocess.run(
+        [sys.executable, "-m", "doc_forge.cli", "slides", str(source), "--out", str(output)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    page = (output / "index.html").read_text(encoding="utf-8")
+    assert page.count('class="slide"') == 2
+    assert 'href="#slide-2"' in page
+    assert '<pre class="codehilite"><code>' in page
+    assert "<table>" in page and "就绪" in page
+    assert 'src="assets/images/assets/diagram.svg"' in page
+    assert (output / "assets" / "images" / "assets" / "diagram.svg").is_file()
+    assert (output / "assets" / "player.css").is_file()
+    assert (output / "assets" / "player.js").is_file()

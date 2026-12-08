@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="260" viewBox="0 0 900 260" role="img" aria-labelledby="title desc">
+  <title id="title">离线幻灯片资源流程</title>
+  <desc id="desc">Markdown 讲稿经过本地导出器，生成包含页面和资源的 HTML 演示目录。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#4a668b"/>
+    </marker>
+  </defs>
+  <rect width="900" height="260" rx="24" fill="#f5f8fc"/>
+  <g font-family="sans-serif" text-anchor="middle">
+    <rect x="50" y="70" width="210" height="120" rx="16" fill="#ffffff" stroke="#8ba4c4" stroke-width="3"/>
+    <text x="155" y="120" font-size="25" fill="#17345b">Markdown 讲稿</text>
+    <text x="155" y="158" font-size="17" fill="#52657d">内容与本地图片</text>
+    <rect x="345" y="70" width="210" height="120" rx="16" fill="#e2efff" stroke="#6293cf" stroke-width="3"/>
+    <text x="450" y="120" font-size="25" fill="#17345b">doc-forge</text>
+    <text x="450" y="158" font-size="17" fill="#52657d">一次导出</text>
+    <rect x="640" y="55" width="210" height="150" rx="16" fill="#ffffff" stroke="#76a68d" stroke-width="3"/>
+    <text x="745" y="105" font-size="25" fill="#17345b">离线演示</text>
+    <text x="745" y="143" font-size="17" fill="#52657d">HTML · 图片 · CSS · JS</text>
+    <text x="745" y="175" font-size="17" fill="#52657d">可移动，可打印</text>
+  </g>
+  <path d="M275 130H330M570 130H625" fill="none" stroke="#4a668b" stroke-width="4" marker-end="url(#arrow)"/>
+</svg>
