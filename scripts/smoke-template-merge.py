@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "template_merge"
@@ -162,7 +163,21 @@ def _browser_check(index_path: Path, html_paths: list[Path], rows: list[dict[str
                 )
                 page.goto(index_path.as_uri())
                 assert "批量生成文档索引" in page.locator("body").inner_text()
-                assert page.locator("ol a").count() == 20, "索引应包含每行 HTML 和 Markdown 链接"
+                links = page.locator("ol a")
+                assert links.count() == 20, "索引应包含每行 HTML 和 Markdown 链接"
+                for link in links.all():
+                    href = link.get_attribute("href")
+                    assert href, "索引链接缺少目标地址"
+                    target = (index_path.parent / unquote(href)).resolve()
+                    assert target.is_file(), f"索引链接目标不存在：{href}"
+
+                # Follow a real relative link from the index while the browser is offline.
+                first_html_link = page.locator('ol a[href$=".html"]').first
+                first_html_link.click()
+                linked_body = " ".join(page.locator("body").inner_text().split())
+                assert rows[0]["姓名"] in linked_body and rows[0]["日期"] in linked_body, (
+                    "索引中的 HTML 链接未打开对应文档"
+                )
 
                 unmatched = list(rows)
                 for html_path in html_paths:

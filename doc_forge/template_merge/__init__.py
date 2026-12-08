@@ -16,6 +16,19 @@ _PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
 _MARKDOWN_PUNCTUATION = set(r"\\\`*_{}[]<>()#+-.!|~$%&=:@^;,'\"/?")
 
 
+@dataclass(frozen=True)
+class _CodeSegment:
+    start: int
+    end: int
+    kind: str
+    content_start: int
+    content_end: int
+    marker: str
+    marker_length: int
+    opening: tuple[int, int]
+    closing: tuple[int, int] | None = None
+
+
 @dataclass
 class MergePlan:
     """Validated source data and the filenames a merge would create."""
@@ -39,30 +52,66 @@ def _markdown_text(value: str) -> str:
     return escaped.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "  \n")
 
 
-def _code_ranges(template: str) -> list[tuple[int, int]]:
-    """Find fenced and inline code regions so inserted text keeps its context."""
-    ranges: list[tuple[int, int]] = []
+def _code_segments(template: str) -> list[_CodeSegment]:
+    """Find code regions so inserted values cannot escape their delimiters."""
+    segments: list[_CodeSegment] = []
     fenced_ranges: list[tuple[int, int]] = []
     fence: tuple[str, int, int] | None = None
+    opening_bounds: tuple[int, int] | None = None
+    content_start = 0
     offset = 0
     for line in template.splitlines(keepends=True):
         match = re.match(r" {0,3}(`{3,}|~{3,})", line)
         if fence is None and match:
             marker = match.group(1)
             fence = (marker[0], len(marker), offset)
+            opening_bounds = (offset + match.start(1), offset + match.end(1))
+            content_start = offset + len(line)
         elif fence is not None:
             character, length, start = fence
-            closing = re.match(rf" {{0,3}}{re.escape(character)}{{{length},}}[ \t]*(?:\r?\n)?$", line)
+            closing = re.match(
+                rf" {{0,3}}({re.escape(character)}{{{length},}})[ \t]*(?:\r?\n)?$",
+                line,
+            )
             if closing:
                 end = offset + len(line)
+                assert opening_bounds is not None
+                closing_bounds = (
+                    offset + closing.start(1),
+                    offset + closing.end(1),
+                )
+                segments.append(
+                    _CodeSegment(
+                        start,
+                        end,
+                        "fence",
+                        content_start,
+                        offset,
+                        character,
+                        length,
+                        opening_bounds,
+                        closing_bounds,
+                    )
+                )
                 fenced_ranges.append((start, end))
-                ranges.append((start, end))
                 fence = None
+                opening_bounds = None
         offset += len(line)
     if fence is not None:
-        unclosed_range = (fence[2], len(template))
-        fenced_ranges.append(unclosed_range)
-        ranges.append(unclosed_range)
+        character, length, start = fence
+        assert opening_bounds is not None
+        segment = _CodeSegment(
+            start,
+            len(template),
+            "fence",
+            content_start,
+            len(template),
+            character,
+            length,
+            opening_bounds,
+        )
+        segments.append(segment)
+        fenced_ranges.append((start, len(template)))
 
     excluded = sorted(fenced_ranges)
     tick_runs = list(re.finditer(r"(?<!`)`+(?!`)", template))
@@ -85,24 +134,90 @@ def _code_ranges(template: str) -> list[tuple[int, int]]:
             index += 1
             continue
         closing = tick_runs[closing_index]
-        ranges.append((opening.start(), closing.end()))
+        segments.append(
+            _CodeSegment(
+                opening.start(),
+                closing.end(),
+                "inline",
+                opening.end(),
+                closing.start(),
+                "`",
+                len(opening.group()),
+                (opening.start(), opening.end()),
+                (closing.start(), closing.end()),
+            )
+        )
         index = closing_index + 1
-    return sorted(ranges)
+    return sorted(segments, key=lambda segment: segment.start)
 
 
 def _render_row(template: str, row: dict[str, str]) -> str:
-    # A single substitution pass means a CSV value containing {{...}} stays literal.
-    code_ranges = _code_ranges(template)
+    # Work only from the original template, so CSV text that resembles a
+    # placeholder is never expanded as another merge expression.
+    def insert(text: str, *, code: bool) -> str:
+        def replacement(match: re.Match[str]) -> str:
+            value = row.get(match.group(1).strip(), "")
+            value = value.replace("\r\n", "\n").replace("\r", "\n")
+            return value if code else _markdown_text(value)
 
-    def replacement(match: re.Match[str]) -> str:
-        value = row.get(match.group(1).strip(), "")
-        if any(start <= match.start() < end for start, end in code_ranges):
-            return value.replace("\r\n", "\n").replace("\r", "\n")
-        return _markdown_text(value)
+        return _PLACEHOLDER.sub(replacement, text)
 
-    return _PLACEHOLDER.sub(
-        replacement, template
-    )
+    segments = _code_segments(template)
+    parts: list[str] = []
+    cursor = 0
+    for segment in segments:
+        if segment.start < cursor:
+            continue
+        parts.append(insert(template[cursor:segment.start], code=False))
+        if segment.kind == "inline":
+            content = insert(
+                template[segment.content_start:segment.content_end], code=True
+            ).replace("\n", " ")
+            longest_ticks = max(
+                (len(run.group()) for run in re.finditer(r"`+", content)),
+                default=0,
+            )
+            delimiter = "`" * max(segment.marker_length, longest_ticks + 1)
+            parts.append(delimiter + content + delimiter)
+        else:
+            content = insert(
+                template[segment.content_start:segment.content_end], code=True
+            )
+            possible_closers = [
+                len(match.group(1))
+                for line in content.splitlines()
+                if (
+                    match := re.match(
+                        rf" {{0,3}}({re.escape(segment.marker)}+)[ \t]*$",
+                        line,
+                    )
+                )
+            ]
+            delimiter_length = max(
+                segment.marker_length,
+                max(possible_closers, default=0) + 1,
+            )
+            delimiter = segment.marker * delimiter_length
+            opening_before = template[segment.start:segment.opening[0]]
+            opening_after = template[segment.opening[1]:segment.content_start]
+            if segment.closing is None:
+                parts.append(opening_before + delimiter + opening_after + content)
+            else:
+                assert segment.closing is not None
+                closing_before = template[segment.content_end:segment.closing[0]]
+                closing_after = template[segment.closing[1]:segment.end]
+                parts.append(
+                    opening_before
+                    + delimiter
+                    + opening_after
+                    + content
+                    + closing_before
+                    + delimiter
+                    + closing_after
+                )
+        cursor = segment.end
+    parts.append(insert(template[cursor:], code=False))
+    return "".join(parts)
 
 
 def _filename_segment(value: str, row_number: int) -> str:
