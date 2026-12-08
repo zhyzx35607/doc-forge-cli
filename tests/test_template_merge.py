@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
 
@@ -215,6 +216,74 @@ def test_merge_keeps_values_plain_inside_inline_and_fenced_code(tmp_path: Path, 
     assert r"正文：a\_b \& \<新\> \{\{字段\}\}" in preview
     assert "行内代码：`a_b & <新> {{字段}}`" in preview
     assert "```text\na_b & <新> {{字段}}\n```" in preview
+
+
+def test_code_values_cannot_escape_into_markdown_or_html_elements(
+    tmp_path: Path, capsys
+) -> None:
+    template = tmp_path / "模板.md"
+    template.write_text(
+        "# 正式标题\n\n行内代码：`{{内容}}`\n\n```text\n{{内容}}\n```\n",
+        encoding="utf-8",
+    )
+    roster = tmp_path / "名单.csv"
+    payload = (
+        "普通文本\n```\n# 注入标题\n"
+        "[注入链接](https://example.invalid)\n<script>alert(1)</script> &"
+    )
+    with roster.open("w", encoding="utf-8-sig", newline="") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=["姓名", "内容"])
+        writer.writeheader()
+        writer.writerow({"姓名": "林青", "内容": payload})
+    output = tmp_path / "生成结果"
+
+    assert cli.main([
+        "merge", str(template), str(roster), "--out", str(output), "--name-field", "姓名",
+    ]) == 0
+    capsys.readouterr()
+
+    class ParsedDocument(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__(convert_charrefs=True)
+            self.tags: list[str] = []
+            self.text: list[str] = []
+
+        def handle_starttag(self, tag: str, _attrs) -> None:
+            self.tags.append(tag)
+
+        def handle_data(self, data: str) -> None:
+            self.text.append(data)
+
+    document = ParsedDocument()
+    document.feed((output / "doc-林青.html").read_text(encoding="utf-8"))
+    assert document.tags.count("h1") == 1
+    assert not {"h2", "h3", "a", "script"}.intersection(document.tags)
+    rendered_text = " ".join(document.text)
+    assert "# 注入标题" in rendered_text
+    assert "[注入链接](https://example.invalid)" in rendered_text
+    assert "<script>alert(1)</script> &" in rendered_text
+
+
+def test_unclosed_fence_grows_around_csv_closer(tmp_path: Path, capsys) -> None:
+    template = tmp_path / "模板.md"
+    template.write_text("# 正式标题\n\n```text\n{{内容}}", encoding="utf-8")
+    roster = tmp_path / "名单.csv"
+    with roster.open("w", encoding="utf-8", newline="") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=["姓名", "内容"])
+        writer.writeheader()
+        writer.writerow({"姓名": "林青", "内容": "普通文本\n```\n# 注入标题"})
+    output = tmp_path / "生成结果"
+
+    assert cli.main([
+        "merge", str(template), str(roster), "--out", str(output), "--name-field", "姓名",
+    ]) == 0
+    capsys.readouterr()
+
+    markdown = (output / "doc-林青.md").read_text(encoding="utf-8")
+    html_document = (output / "doc-林青.html").read_text(encoding="utf-8")
+    assert "````text\n普通文本\n```\n# 注入标题" in markdown
+    assert html_document.count("<h1>") == 1
+    assert "# 注入标题" in html_document
 
 
 def test_merge_help_is_available_in_chinese(capsys) -> None:
