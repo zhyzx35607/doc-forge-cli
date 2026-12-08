@@ -387,6 +387,10 @@ def make_parser() -> argparse.ArgumentParser:
         help="发行页面所在的手册目录（默认：当前目录）",
     )
     release_notes.add_argument(
+        "--output", required=True, type=Path,
+        help="要生成的发布说明 Markdown 文件路径",
+    )
+    release_notes.add_argument(
         "--hide-housekeeping", action="store_true",
         help="从草稿中隐藏维护类提交",
     )
