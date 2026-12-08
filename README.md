@@ -1,43 +1,89 @@
 # Doc Forge
 
-Doc Forge turns a folder of Markdown into a readable, searchable handbook that runs as a static site. Pages, search, syntax highlighting, and copied assets work together without a hosted service.
+Doc Forge 可以把 Markdown 文件夹构建为可搜索的离线手册，也可以把一篇 Markdown 讲稿导出为带目录、键盘翻页和打印样式的离线 HTML 幻灯片。生成结果包含所需的本地资源，不需要托管服务或在线 CDN。
 
-## Quickstart
+## 安装与快速开始
 
-Install [uv](https://docs.astral.sh/uv/), then from this repository run:
+安装 [uv](https://docs.astral.sh/uv/)，然后在仓库中安装项目和测试依赖：
 
 ```sh
-uv sync
+uv sync --extra test
 uv run doc-forge build examples/handbook --out dist/handbook --serve
 ```
 
-Doc Forge builds the handbook, starts a local server, and opens it in your browser. Press Ctrl-C to stop the server. To build without serving, omit `--serve`, then open `dist/handbook/index.html`.
+命令会构建手册、启动本机服务并打开浏览器。按 Ctrl-C 停止服务。也可以不使用 `--serve`，然后直接打开 `dist/handbook/index.html`。
 
-## Your own handbook
+## 从 Markdown 生成离线幻灯片
 
-Put Markdown files in a folder, keep images and other assets alongside them, then build it:
+用单独一行的 `---` 分隔幻灯片；每页可以写标题、列表、代码块、普通表格和本地图片：
+
+````markdown
+# 服务架构
+
+这一页介绍请求流向。
+
+---
+
+## 处理流程
+
+- 接收请求
+- 验证输入
+- 返回结果
+
+---
+
+## 示例代码
+
+```python
+def greet(name):
+    return f"你好，{name}！"
+```
+````
+
+一条命令生成可直接离线打开的演示文件夹：
+
+```sh
+uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
+```
+
+打开 `dist/slides/index.html` 即可播放。图片相对讲稿路径解析，并随演示一同复制。播放器提供中文目录、当前页码、键盘翻页和打印；打印时会逐页输出并隐藏播放控件。完整示例讲稿和图片见 [`examples/slides_export`](examples/slides_export)。
+
+## 构建 Markdown 手册
+
+把 Markdown 页面、图片和其他资源放在同一个文件夹中：
 
 ```sh
 uv run doc-forge build ./my-handbook --out ./dist/my-handbook
 ```
 
-The folder tree becomes the handbook navigation. Relative Markdown links are converted to page links, heading links receive stable anchors, and local images/assets are copied. The build reports broken local links so you can repair them before sharing. The generated site includes local phrase search and a ZIP download.
+文件夹结构会成为手册目录。相对 Markdown 链接会转换为页面链接，标题会获得稳定锚点，本地图片和资源会被复制。构建会提示失效的本地链接；生成的站点还包含本地全文搜索和 ZIP 下载。
 
-## Generate an API handbook
+可在源文件夹中添加 `doc-forge.toml` 设置标题、作者、版本和目录顺序：
 
-Turn an OpenAPI 3.0 or 3.1 document into an editable handbook, then build it as a browsable site:
+```toml
+title = "运维手册"
+author = "技术团队"
+version = "2.4.0"
+nav_order = ["index.md", "setup/installation.md", "reference/commands.md"]
+```
+
+未设置配置时，标题取自文件夹名称，页面按路径排序。生成的链接使用相对路径，手册可以移动到不同 URL 路径下。部分浏览器也允许直接通过 `file://` 打开；需要稳定的搜索和浏览器存储功能时，建议使用 `--serve` 或其他静态文件服务。
+
+## 生成 OpenAPI 手册
+
+从本地 OpenAPI 3.0 或 3.1 文档生成可编辑的 Markdown 手册，再像普通手册一样构建：
 
 ```sh
 uv run doc-forge openapi examples/openapi_handbook/openapi.yaml \
-  --out /tmp/trailhead-handbook --base-url https://api.example.test/v1
-uv run doc-forge build /tmp/trailhead-handbook --out dist/trailhead-handbook --serve
+  --out /tmp/api-handbook --base-url https://api.example.test/v1
+uv run doc-forge build /tmp/api-handbook --out dist/api-handbook --serve
 ```
 
-Generated Markdown groups endpoints by tag, preserves the contract's descriptions and examples, links local schemas, and includes copyable curl examples. Values synthesized when the specification does not supply an example are labeled as such. Credentials remain placeholders, and Doc Forge does not call the API. Edit the generated Markdown and rebuild it like any other handbook. External schema references are listed in the generation report without fetching or guessing their contents. See the [OpenAPI handbook quickstart](examples/openapi_handbook/README.md) and the CC0-licensed [sample specification](examples/openapi_handbook/openapi.yaml).
+生成的页面按标签整理端点，保留说明和示例，链接本地架构，并附带可复制的 curl 示例。文档没有提供示例时，工具会标明自行生成的值。凭据保留为占位符；Doc Forge 不会调用 API。外部架构引用会列在生成报告中，不会联网获取或猜测其内容。可编辑生成的 Markdown 后再构建。更多说明见 [OpenAPI 手册示例](examples/openapi_handbook/README.md)。
 
-## Add an OpenAPI reference to an existing handbook
+## 向现有手册添加 API 参考
 
-Generate endpoint pages from a local OpenAPI 3.x JSON or YAML document, then build the handbook as usual:
+从本地 OpenAPI 3.x JSON 或 YAML 文件生成端点页面：
 
 ```sh
 uv run doc-forge api-reference examples/api-reference/openapi.yaml \
@@ -45,62 +91,44 @@ uv run doc-forge api-reference examples/api-reference/openapi.yaml \
 uv run doc-forge build examples/handbook --out dist/handbook
 ```
 
-The reference is written under `examples/handbook/api-reference/` and joins the handbook navigation on the next build. Each endpoint page includes its documented parameters, request and response details, examples, linked schemas, and a copyable curl command. The base URL only changes the displayed curl command; Doc Forge never calls the API or adds credentials. Re-running the command refreshes the generated `api-reference/` section and leaves the rest of the handbook intact. See [the API reference quickstart](examples/handbook/guides/api-reference.md) and the CC0-licensed [sample API](examples/api-reference/openapi.yaml).
+页面会写入手册的 `api-reference/` 目录，并在下一次构建时加入导航。每个端点包含已文档化的参数、请求与响应详情、示例、关联架构和可复制的 curl 命令。基础 URL 只会改变显示的命令，工具不会发起 API 请求或添加凭据。重复运行会刷新生成的区域，不会改动手写页面。示例规格见 [`examples/api-reference/openapi.yaml`](examples/api-reference/openapi.yaml)。
 
-An optional `doc-forge.toml` in the source folder sets the title and page order:
+## 阅读标注
 
-```toml
-title = "Operations Handbook"
-author = "Operations Team"
-version = "2.4.0"
-nav_order = ["index.md", "setup/installation.md", "reference/commands.md"]
-```
-
-Navigation paths are relative to the source folder; pages not listed still appear after the ordered pages. With no config, the source folder name is used as the title and pages are sorted by path.
-
-Generated links are relative, so the handbook can be moved under any URL path. It can also be opened from disk in browsers that allow local page assets. For predictable behavior across browsers, use `--serve` or any static file server.
-
-## Reader notes
-
-Authors can include a compact bookmarks and personal-notes panel when building the HTML handbook:
+构建手册时添加浏览器本地的书签和个人笔记面板：
 
 ```sh
 uv run doc-forge build ./my-handbook --out ./dist/my-handbook --reader-notes --serve
 ```
 
-Readers can bookmark headings and attach notes to a page or heading. These personal annotations are kept separate from the authored handbook and saved in browser-local storage; there is no account or backend. They remain in that browser profile for the same handbook address. Browser storage is scoped to the address, including a local server's port, so reopen it at the same URL to see the saved notes. Use the panel's JSON export and import to move them to another browser profile, or export readable Markdown with links back to the handbook. Markdown links are relative to the handbook directory.
+读者可以为页面或标题加书签、附加笔记，并通过 JSON 导入导出，或导出为带手册链接的 Markdown。标注存放在当前浏览器的本地存储中，不需要账户或后端。不同地址（包括本机服务端口）对应不同存储空间；请使用同一地址重新打开手册，或通过导出文件转移标注。
 
-Browser behavior for local files (`file://`) varies, including whether local storage and imports are available. For reliable saving and transferring, serve the generated folder with `--serve` or a static file server. A local server still keeps notes in the reader's browser and does not send them to a service.
+## 比较构建版本
 
-## Review changes between builds
-
-Compare two generated handbooks before sharing an update:
+比较两个已生成的手册，并可将报告保存为 Markdown：
 
 ```sh
 uv run doc-forge diff ./dist/handbook-v1 ./dist/handbook-v2
-uv run doc-forge diff ./dist/handbook-v1 ./dist/handbook-v2 --format markdown > handbook-diff.md
+uv run doc-forge diff ./dist/handbook-v1 ./dist/handbook-v2 \
+  --format markdown --out handbook-diff.md
 ```
 
-The report lists added, removed, renamed, and changed pages with concise text snippets; Markdown output can be included in release notes.
+报告列出新增、删除、重命名和内容有变化的页面，并附上简短文本片段。
 
-## Release notes from Git tags
+## 从 Git 提交生成发布说明
 
-Create an editable release draft from two local refs while working in a handbook's Git repository:
+在手册的 Git 仓库中，根据两个本地 Git 引用生成可编辑的发布草稿：
 
 ```sh
 uv run doc-forge release-notes --from v2.3.0 --to v2.4.0 --source ./handbook \
-  --highlight "Faster handbook search" --hide-housekeeping
+  --highlight "搜索速度更快" --hide-housekeeping
 ```
 
-Doc Forge groups conventional commits into features, fixes, and breaking changes, and leaves other commits in a review section. It adds commit links when the repository has a supported `origin` URL. Edit the dated Markdown page in `handbook/releases/`; the linked `handbook/releases/index.md` keeps the release history. The normal build publishes both pages:
+工具会按功能、修复和不兼容变更整理常规提交，并把其他提交保留在待审阅区域。可添加人工撰写的亮点，并隐藏维护性提交。草稿写入 `handbook/releases/`，同时更新关联的索引页；使用常规手册构建命令即可发布。
 
-```sh
-uv run doc-forge build ./handbook --out ./dist/handbook
-```
+## 发布 HTML、PDF 和 EPUB
 
-## Publish formats
-
-Use `publish` to create the searchable HTML handbook, a PDF, an EPUB, or all three in one offline build:
+`publish` 可以一次生成搜索式 HTML 手册、PDF、EPUB 或全部格式：
 
 ```sh
 uv run doc-forge publish examples/handbook --format html --out dist/handbook
@@ -109,41 +137,20 @@ uv run doc-forge publish examples/handbook --format epub --out dist/reader
 uv run doc-forge publish examples/handbook --format all --out dist/publication
 ```
 
-Set publication metadata and a local cover image with `--title`, `--author`, and `--cover`. For example:
+使用 `--title`、`--author` 和 `--cover` 设置发布信息及本地封面图片。PDF 页面尺寸可通过 `--page-size` 选择，例如 `A4` 或 `Letter`。工具会优先使用源文件夹 `doc-forge.toml` 中的标题、作者、版本和目录顺序。安装依赖后，生成过程不需要在线服务。
 
-```sh
-uv run doc-forge publish ./my-handbook --format pdf --out ./dist/print \
-  --title "Operations Handbook" --author "Operations Team" \
-  --cover ./my-handbook/assets/cover.png --page-size Letter
-```
-
-The source folder's `doc-forge.toml` title, author, version, and navigation order apply by default. The generated documents include source version and build metadata. Publishing uses the same local Markdown and asset files as the HTML build. Install the project dependencies once, then the build itself needs no hosted service or network access.
-
-## Read a handbook as an EPUB
-
-Create a single EPUB 3 book from a handbook folder:
+也可以用 `epub` 将手册打包成单个 EPUB 3 文件：
 
 ```sh
 uv run doc-forge epub ./my-handbook --out handbook.epub \
-  --title "Operations Handbook" --author "Operations Team"
+  --title "运维手册" --author "技术团队"
 ```
 
-The EPUB follows `nav_order` and includes a linked contents page, chapter links, local images, and readable code blocks. Set the title and author in `doc-forge.toml`, or override them with `--title` and `--author` as shown above. No hosted site is needed.
+EPUB 包含目录、章节链接、本地图片和代码块。桌面设备可用 Apple Books、Thorium Reader 或 Calibre 打开；手机和平板可从文件管理器导入阅读器。交互式嵌入会替换为提示，建议在需要交互功能时附上原始页面链接。示例和冒烟脚本见 [`examples/epub_export`](examples/epub_export) 与 [`scripts/smoke-epub-export.py`](scripts/smoke-epub-export.py)。
 
-On a desktop, open `handbook.epub` in Apple Books, Thorium Reader, or Calibre. On an iPhone or iPad, save the file to Files and choose Share, then Books. On Android, open or import the file with Google Play Books or another EPUB reader.
+## 开发与验证
 
-Interactive embeds and scripts are replaced with this notice in the EPUB: “Interactive content is unavailable in this EPUB. Open the handbook in a web browser to use it.” Include a link to the original destination when readers need that interaction.
-
-The illustrated source handbook is in [`examples/epub_export`](examples/epub_export). To build it and run the archive and browser smoke check, install the test extra and Chromium first:
-
-```sh
-uv sync --extra test
-uv run playwright install chromium
-uv run doc-forge epub examples/epub_export --out /tmp/doc-forge-field-guide.epub
-uv run python scripts/smoke-epub-export.py
-```
-
-## Development
+安装测试依赖和 Chromium 后运行项目检查：
 
 ```sh
 uv sync --extra test
@@ -151,5 +158,6 @@ uv run playwright install chromium
 uv run pytest
 uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
 uv run python scripts/smoke-api-reference.py
+uv run python scripts/smoke-epub-export.py
 uv build
 ```
