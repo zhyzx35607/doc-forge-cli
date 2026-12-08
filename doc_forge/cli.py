@@ -420,8 +420,8 @@ def make_parser() -> argparse.ArgumentParser:
             "并打包 Markdown 图片。"
         ),
         epilog=(
-            "进度默认保存在当前浏览器的本机本地存储中。需要携带进度时，可在手册页面导出 JSON，"
-            "再导入来源内容相同的手册。"
+            "勾选进度保存在此设备当前浏览器的本地存储中，不会写入 Markdown 或上传。"
+            "需要携带进度时，在手册页导出 JSON，再在另一浏览器或设备打开相同内容的手册并导入。"
         ),
     )
     checklist_handbook.add_argument("source", type=Path, help="包含任务清单的 Markdown 文件")
