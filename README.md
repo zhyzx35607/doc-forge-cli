@@ -25,15 +25,16 @@ uv run doc-forge merge examples/template_merge/invitation.md \
   --out dist/invitations --name-field 姓名
 ```
 
-生成前会检查模板引用的字段是否都在 CSV 表头中，以及文件名是否重复；有问题时会列出字段或对应的 CSV 行号并停止生成。可以先预览 CSV 中某条记录（行号按文件中的物理行计算，表头是第 1 行）：
+生成前会检查模板引用的字段是否都在 CSV 表头中，以及文件名是否重复。有问题时会列出字段或对应的 CSV 行号并停止生成。可以先预览 CSV 中某条记录，表头是第 1 行，记录按它在 CSV 文件中开始的物理行定位，多行单元格会占用后续行号：
 
 ```sh
 uv run doc-forge merge examples/template_merge/invitation.md \
-  examples/template_merge/attendees.csv --out dist/invitations \
-  --name-field 姓名 --preview 2
+  examples/template_merge/attendees.csv --name-field 姓名 --preview 2
 ```
 
-批量生成后，输出目录中每位参加者各有一份 Markdown 和可离线打开的 HTML，并附有 `index.html` 索引页。CSV 支持中文、带引号字段和多行单元格；字段值会按普通文本插入，不会再次解析其中的占位符或 Markdown。完整模板和名单见 [`examples/template_merge`](examples/template_merge)。
+批量生成后，输出目录中每位参加者各有一份 Markdown 和可离线打开的 HTML，并附有 `index.html` 索引页。直接打开 `dist/invitations/index.html`，点击姓名即可阅读文档。同一命令再次生成会更新同名文档和索引，输出路径命中模板或源 CSV 时会停止。
+
+CSV 支持中文、带引号字段和多行单元格。字段中的 `&`、`<东门>`、`*星号*` 和字面值 `{{姓名}}` 都会按普通文本显示，不会执行 HTML、Markdown 或再次替换占位符。多行内容会在 HTML 中换行显示。完整模板和名单见 [`examples/template_merge`](examples/template_merge)。
 
 ## 从 Markdown 生成离线幻灯片
 

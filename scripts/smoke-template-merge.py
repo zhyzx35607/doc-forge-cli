@@ -236,8 +236,8 @@ def main() -> int:
 
     try:
         preview_result = _command(
-            "merge", TEMPLATE, ROSTER, "--out", output / "预览不应生成",
-            "--name-field", "姓名", "--preview", str(line_numbers[0]),
+            "merge", TEMPLATE, ROSTER, "--name-field", "姓名",
+            "--preview", str(line_numbers[0]),
         )
         assert preview_result.returncode == 0, preview_result.stderr
         preview = preview_result.stdout
