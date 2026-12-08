@@ -227,6 +227,10 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
                 timeout=5000,
             )
             assert_summary(imported_page, 0, total)
+            imported_page.reload(wait_until="load")
+            if any(checked_items(imported_page)):
+                raise RuntimeError("清空后的进度在刷新后没有保留")
+            assert_summary(imported_page, 0, total)
 
             unexpected = [url for url in requests if not url.startswith(("file:", "data:"))]
             if unexpected:

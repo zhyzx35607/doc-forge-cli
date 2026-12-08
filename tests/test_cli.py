@@ -145,3 +145,44 @@ def test_release_notes_cli_passes_range_and_output(tmp_path: Path, monkeypatch) 
 
     assert result == 0
     assert calls == [(source.resolve(), "v1.0", "v1.1", output.resolve(), ["搜索更快", "构建更轻量"])]
+
+
+def test_merge_cli_previews_and_generates_offline_documents(tmp_path: Path, capsys) -> None:
+    template = tmp_path / "邀请.md"
+    source = tmp_path / "名单.csv"
+    output = tmp_path / "生成结果"
+    template.write_text("# {{姓名}}\n\n日期：{{日期}}\n\n{{内容}}\n", encoding="utf-8")
+    source.write_text(
+        '姓名,日期,内容\n林岚,2026-12-24,"请从东门签到。\n补充：带《邀请函》，字段 {{不存在}} 保持原样。"\n',
+        encoding="utf-8",
+    )
+
+    assert cli.main(["merge", str(template), str(source), "--preview", "2"]) == 0
+    preview = capsys.readouterr().out
+    assert "林岚" in preview and r"2026\-12\-24" in preview
+    assert "请从东门签到。" in preview and "补充：带《邀请函》" in preview
+    assert r"\{\{不存在\}\}" in preview
+
+    assert cli.main([
+        "merge", str(template), str(source), "--out", str(output), "--name-field", "姓名"
+    ]) == 0
+    result = capsys.readouterr().out
+    assert "已生成 1 份" in result
+    assert (output / "index.html").is_file()
+    markdown = (output / "doc-林岚.md").read_text(encoding="utf-8")
+    page = (output / "doc-林岚.html").read_text(encoding="utf-8")
+    index = (output / "index.html").read_text(encoding="utf-8")
+    assert r"2026\-12\-24" in markdown and "补充：带《邀请函》" in markdown
+    assert "林岚" in page and "补充：带《邀请函》" in page
+    assert 'href="doc-%E6%9E%97%E5%B2%9A.html"' in index
+
+    duplicate_source = tmp_path / "重名.csv"
+    duplicate_source.write_text("姓名,日期,内容\n林岚,2026-12-24,甲\n林岚,2026-12-25,乙\n", encoding="utf-8")
+    duplicate_output = tmp_path / "重复结果"
+    assert cli.main([
+        "merge", str(template), str(duplicate_source), "--out", str(duplicate_output),
+        "--name-field", "姓名",
+    ]) == 2
+    warning = capsys.readouterr().out
+    assert "文件名重复" in warning and "第 2、3 行" in warning
+    assert not duplicate_output.exists()

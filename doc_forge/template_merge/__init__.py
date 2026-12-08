@@ -17,6 +17,19 @@ _MARKDOWN_PUNCTUATION = set(r"\\\`*_{}[]<>()#+-.!|~$%&=:@^;,'\"/?")
 _FENCE_OPEN = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*?)(\r?\n)?$")
 
 
+@dataclass(frozen=True)
+class _CodeSegment:
+    start: int
+    end: int
+    kind: str
+    content_start: int
+    content_end: int
+    marker: str
+    marker_length: int
+    opening: tuple[int, int]
+    closing: tuple[int, int] | None = None
+
+
 @dataclass
 class MergePlan:
     """Validated source data and the filenames a merge would create."""

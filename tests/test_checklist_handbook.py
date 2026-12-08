@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -50,21 +52,54 @@ def test_nested_tasks_update_parent_chapter_and_code_is_not_a_task(tmp_path: Pat
     assert hashlib.sha256(source.read_bytes()).digest() == original
 
 
-def test_relative_local_image_above_source_directory_is_copied(tmp_path: Path) -> None:
+def test_cli_builds_offline_handbook_with_code_and_relative_image(tmp_path: Path) -> None:
     (tmp_path / "images").mkdir()
     image = tmp_path / "images" / "map.svg"
     image.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
     docs = tmp_path / "docs"
     docs.mkdir()
     source = docs / "guide.md"
-    source.write_text("# Guide\n\n- [ ] Review the map\n\n![Map](../images/map.svg)\n", encoding="utf-8")
+    source.write_text(
+        "# Guide\n\n- [ ] Review the map\n\n![Map](../images/map.svg)\n\n"
+        "```markdown\n- [ ] Example inside code\n```\n",
+        encoding="utf-8",
+    )
+    original = hashlib.sha256(source.read_bytes()).digest()
 
     output = tmp_path / "output"
-    page = build_checklist_handbook(source, output).read_text(encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "doc_forge.cli",
+            "checklist-handbook",
+            str(source),
+            "--out",
+            str(output),
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    page = (output / "index.html").read_text(encoding="utf-8")
     parsed = HandbookParser()
     parsed.feed(page)
 
+    assert len(parsed.tasks) == 1
+    assert "Example inside code" in page
+    assert "<pre" in page and "<code>" in page
     assert len(parsed.images) == 1
     asset_path = output / (parsed.images[0]["src"] or "")
     assert asset_path.is_file()
     assert asset_path.read_bytes() == image.read_bytes()
+    assert (output / "_docforge" / "checklist-handbook.js").is_file()
+    assert (output / "_docforge" / "checklist-handbook.css").is_file()
+    assert (output / "_docforge" / "code.css").is_file()
+    assert 'id="show-incomplete"' in page
+    assert 'id="clear-progress"' in page
+    assert 'id="export-progress"' in page
+    assert 'id="import-progress"' in page
+    assert 'id="print-handbook"' in page
+    assert hashlib.sha256(source.read_bytes()).digest() == original
