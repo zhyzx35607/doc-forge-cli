@@ -6,7 +6,6 @@ import csv
 import html
 import re
 import unicodedata
-from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -29,6 +28,7 @@ class MergePlan:
     row_numbers: list[int]
     output_names: list[str]
     missing_fields: list[str]
+    missing_field_lines: dict[str, list[int]]
     duplicate_names: dict[str, list[int]]
     name_field: str | None
 
@@ -39,10 +39,69 @@ def _markdown_text(value: str) -> str:
     return escaped.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "  \n")
 
 
+def _code_ranges(template: str) -> list[tuple[int, int]]:
+    """Find fenced and inline code regions so inserted text keeps its context."""
+    ranges: list[tuple[int, int]] = []
+    fenced_ranges: list[tuple[int, int]] = []
+    fence: tuple[str, int, int] | None = None
+    offset = 0
+    for line in template.splitlines(keepends=True):
+        match = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if fence is None and match:
+            marker = match.group(1)
+            fence = (marker[0], len(marker), offset)
+        elif fence is not None:
+            character, length, start = fence
+            closing = re.match(rf" {{0,3}}{re.escape(character)}{{{length},}}[ \t]*(?:\r?\n)?$", line)
+            if closing:
+                end = offset + len(line)
+                fenced_ranges.append((start, end))
+                ranges.append((start, end))
+                fence = None
+        offset += len(line)
+    if fence is not None:
+        unclosed_range = (fence[2], len(template))
+        fenced_ranges.append(unclosed_range)
+        ranges.append(unclosed_range)
+
+    excluded = sorted(fenced_ranges)
+    tick_runs = list(re.finditer(r"(?<!`)`+(?!`)", template))
+    index = 0
+    while index < len(tick_runs):
+        opening = tick_runs[index]
+        if any(start <= opening.start() < end for start, end in excluded):
+            index += 1
+            continue
+        closing_index = next(
+            (
+                candidate
+                for candidate in range(index + 1, len(tick_runs))
+                if tick_runs[candidate].group() == opening.group()
+                and not any(start <= tick_runs[candidate].start() < end for start, end in excluded)
+            ),
+            None,
+        )
+        if closing_index is None:
+            index += 1
+            continue
+        closing = tick_runs[closing_index]
+        ranges.append((opening.start(), closing.end()))
+        index = closing_index + 1
+    return sorted(ranges)
+
+
 def _render_row(template: str, row: dict[str, str]) -> str:
     # A single substitution pass means a CSV value containing {{...}} stays literal.
+    code_ranges = _code_ranges(template)
+
+    def replacement(match: re.Match[str]) -> str:
+        value = row.get(match.group(1).strip(), "")
+        if any(start <= match.start() < end for start, end in code_ranges):
+            return value.replace("\r\n", "\n").replace("\r", "\n")
+        return _markdown_text(value)
+
     return _PLACEHOLDER.sub(
-        lambda match: _markdown_text(row.get(match.group(1).strip(), "")), template
+        replacement, template
     )
 
 
@@ -50,10 +109,12 @@ def _filename_segment(value: str, row_number: int) -> str:
     normalized = unicodedata.normalize("NFKC", value).strip()
     # Keep readable Chinese and letters, but collapse path separators and punctuation.
     segment = re.sub(r"[^\w.-]+", "-", normalized, flags=re.UNICODE).strip(" .-")
-    segment = segment[:80].rstrip(" .-")
+    # Reserve room for the prefix and extension within common 255-byte limits.
+    segment = segment[:80].encode("utf-8")[:240].decode("utf-8", errors="ignore")
+    segment = segment.rstrip(" .-")
     if not segment or segment in {".", ".."}:
         segment = f"第{row_number}行"
-    if segment.upper() in {
+    if segment.split(".", 1)[0].upper() in {
         "CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
         *(f"LPT{i}" for i in range(1, 10)),
     }:
@@ -107,7 +168,7 @@ def prepare_merge(
     except UnicodeDecodeError as error:
         raise ValueError(f"CSV 必须使用 UTF-8 编码：{csv_path}") from error
     except csv.Error as error:
-        raise ValueError(f"CSV 格式错误：{error}") from error
+        raise ValueError(f"CSV 第 {reader.line_num} 行附近格式错误：{error}") from error
 
     if not rows:
         raise ValueError("CSV 中没有可生成的名单行")
@@ -116,18 +177,27 @@ def prepare_merge(
 
     template_fields = {match.group(1).strip() for match in _PLACEHOLDER.finditer(template_text)}
     missing_fields = sorted(template_fields - set(headers))
+    missing_field_lines: dict[str, list[int]] = {field: [] for field in missing_fields}
+    for match in _PLACEHOLDER.finditer(template_text):
+        field = match.group(1).strip()
+        if field in missing_field_lines:
+            line_number = template_text.count("\n", 0, match.start()) + 1
+            missing_field_lines[field].append(line_number)
 
     output_names: list[str] = []
-    name_rows: dict[str, list[int]] = defaultdict(list)
+    name_rows: dict[str, tuple[str, list[int]]] = {}
     for row, row_number in zip(rows, row_numbers, strict=True):
         value = row[name_field] if name_field else f"第{row_number}行"
         segment = _filename_segment(value, row_number)
         # Prefixing the document files reserves index.html for the clickable index.
         output_name = f"doc-{segment}"
         output_names.append(output_name)
-        name_rows[output_name].append(row_number)
+        collision_key = unicodedata.normalize("NFKC", output_name).casefold()
+        if collision_key not in name_rows:
+            name_rows[collision_key] = (output_name, [])
+        name_rows[collision_key][1].append(row_number)
     duplicate_names = {
-        name: lines for name, lines in name_rows.items() if len(lines) > 1
+        name: lines for name, lines in name_rows.values() if len(lines) > 1
     }
 
     return MergePlan(
@@ -139,6 +209,7 @@ def prepare_merge(
         row_numbers=row_numbers,
         output_names=output_names,
         missing_fields=missing_fields,
+        missing_field_lines=missing_field_lines,
         duplicate_names=duplicate_names,
         name_field=name_field,
     )
@@ -209,22 +280,29 @@ def generate_documents(plan: MergePlan, output: Path) -> Path:
     for target in targets:
         if target.resolve() in input_paths:
             raise ValueError(f"输出文件会覆盖输入文件，已停止：{target}")
+        if target.exists() and any(target.samefile(source) for source in input_paths):
+            raise ValueError(f"输出文件与输入文件指向同一文件，已停止：{target}")
+        if target.is_symlink():
+            raise ValueError(f"输出文件是符号链接，为避免写入其他位置已停止：{target}")
+        if target.exists() and not target.is_file():
+            raise ValueError(f"输出文件路径被目录或其他文件类型占用，已停止：{target}")
 
     output.mkdir(parents=True, exist_ok=True)
-    entries: list[tuple[int, str]] = []
-    for name, row_number, markdown in zip(
-        plan.output_names, plan.row_numbers, rendered, strict=True
+    entries: list[tuple[int, str, str]] = []
+    for name, row_number, row, markdown in zip(
+        plan.output_names, plan.row_numbers, plan.rows, rendered, strict=True
     ):
         markdown_path = output / f"{name}.md"
         html_path = output / f"{name}.html"
         markdown_path.write_text(markdown, encoding="utf-8")
         html_path.write_text(_html_document(name, markdown), encoding="utf-8")
-        entries.append((row_number, name))
+        label = row[plan.name_field].strip() if plan.name_field else ""
+        entries.append((row_number, name, label or f"第 {row_number} 行"))
 
     links = "\n".join(
-        f'<li>CSV 第 {row_number} 行：<a href="{quote(name + ".html", safe="")}">{html.escape(name)}（HTML）</a>'
+        f'<li>CSV 第 {row_number} 行：<a href="{quote(name + ".html", safe="")}">{html.escape(label)}（HTML）</a>'
         f' · <a href="{quote(name + ".md", safe="")}">Markdown</a></li>'
-        for row_number, name in entries
+        for row_number, name, label in entries
     )
     index = f"""<!doctype html>
 <html lang="zh-CN">
