@@ -81,13 +81,6 @@ def _build(args: argparse.Namespace) -> int:
     return 0
 
 
-def _slides(args: argparse.Namespace) -> int:
-    count = build_slides(args.source, args.out, args.title)
-    print(f"已生成 {count} 页幻灯片：{args.out.resolve() / 'index.html'}")
-    print("直接打开 index.html 即可离线演示；使用浏览器打印可保存为 PDF。")
-    return 0
-
-
 def _read_author(source: Path) -> str:
     config_path = source / "doc-forge.toml"
     if not config_path.is_file():

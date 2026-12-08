@@ -49,7 +49,13 @@ def _images(tokens: list, source: Path, assets: dict[str, bytes]) -> None:
             continue
         if parsed.scheme or parsed.netloc:
             raise ValueError(f"离线幻灯片需要本地图片，请先下载并使用相对路径：{href}")
-        image = (source.parent / unquote(parsed.path)).resolve()
+        image_path = unquote(parsed.path).lstrip("/") if parsed.path.startswith("/") else unquote(parsed.path)
+        source_root = source.parent.resolve()
+        image = (source_root / image_path).resolve()
+        try:
+            image.relative_to(source_root)
+        except ValueError as error:
+            raise ValueError(f"幻灯片图片路径必须位于讲稿目录内：{href}") from error
         if not parsed.path or not image.is_file():
             raise ValueError(f"找不到幻灯片图片：{href}")
         content = image.read_bytes()

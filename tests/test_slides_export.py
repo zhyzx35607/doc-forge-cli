@@ -30,7 +30,9 @@ def test_cli_exports_offline_slides_with_page_content_and_local_image(tmp_path: 
     assert 'href="#slide-2"' in page
     assert '<pre class="codehilite"><code>' in page
     assert "<table>" in page and "就绪" in page
-    assert 'src="assets/images/assets/diagram.svg"' in page
-    assert (output / "assets" / "images" / "assets" / "diagram.svg").is_file()
-    assert (output / "assets" / "player.css").is_file()
-    assert (output / "assets" / "player.js").is_file()
+    copied_images = list((output / "assets").glob("*.svg"))
+    assert len(copied_images) == 1
+    assert f'src="assets/{copied_images[0].name}"' in page
+    assert copied_images[0].read_bytes() == image.read_bytes()
+    assert (output / "_docforge" / "slides.css").is_file()
+    assert (output / "_docforge" / "slides.js").is_file()
