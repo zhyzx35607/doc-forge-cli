@@ -1,6 +1,13 @@
 # Doc Forge
 
-Doc Forge 可以将 Markdown 文件夹构建为可搜索的离线手册，也能从 OpenAPI 3.0 或 3.1 文件直接生成接口手册，或把 Markdown 讲稿导出为离线 HTML 幻灯片。生成的手册带有本地资源，不依赖在线 CDN，也不会请求真实接口。
+Doc Forge 是一套本地运行的文档工具。它可以构建可搜索的离线手册、从 OpenAPI 3.0 或 3.1 文件生成接口文档、导出离线 HTML 幻灯片，也可以用一份 Markdown 模板和一张 CSV 名单批量生成个性化文档。生成过程不需要模型服务，离线页面使用本地资源，不依赖在线 CDN。
+
+## 功能亮点
+
+- 用 `{{字段名}}` 将 CSV 列填入 Markdown 模板，预览指定行后可批量生成独立 Markdown、离线 HTML 和可点击索引。
+- 构建可搜索的离线 Markdown 手册，支持本地全文搜索、目录导航和 ZIP 下载。
+- 从 OpenAPI 文档生成接口手册，或将 Markdown 讲稿导出为离线幻灯片。
+- 提供 EPUB、PDF、版本差异和 Git 发布说明等文档工作流。
 
 ## 安装与快速开始
 
@@ -12,6 +19,21 @@ uv run doc-forge build examples/handbook --out dist/handbook --serve
 ```
 
 命令会构建手册、启动本机服务并打开浏览器。按 Ctrl-C 停止服务。也可以不使用 `--serve`，然后直接打开 `dist/handbook/index.html`。
+
+## 用 CSV 批量生成个性化文档
+
+示例目录包含一份原创活动邀请模板和十位参与者名单。先预览第一行，再生成每位参与者的 Markdown 和离线 HTML：
+
+```sh
+uv run doc-forge merge examples/template_merge/invitation.md \
+  --csv examples/template_merge/participants.csv \
+  --out dist/invitations --name-field 姓名 --preview 1
+uv run doc-forge merge examples/template_merge/invitation.md \
+  --csv examples/template_merge/participants.csv \
+  --out dist/invitations --name-field 姓名
+```
+
+模板中的 `{{姓名}}`、`{{活动日期}}` 等占位符会按列名替换。生成前会报告模板缺少的字段和重名文件，并标出对应行号。输出目录包含每人的 `.md`、`.html` 文件和 `index.html` 索引，可断网打开。源模板和 CSV 保持原样。完整示例见 [`examples/template_merge`](examples/template_merge)。
 
 ## 从 Markdown 生成离线幻灯片
 
