@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """真实生成离线清单手册，并用 Chromium 验收本地进度交互。"""
 
 from __future__ import annotations
@@ -11,7 +10,6 @@ import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
-
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = Path(__file__).resolve().parent
@@ -165,6 +163,15 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             page.reload(wait_until="load")
             if checked_items(page) != expected:
                 raise RuntimeError("刷新后本机进度没有恢复")
+            assert_summary(page, COMPLETED_COUNT, total)
+
+            page.close()
+            page = first_context.new_page()
+            page.on("request", lambda request: requests.append(request.url))
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(index.as_uri(), wait_until="load")
+            if checked_items(page) != expected:
+                raise RuntimeError("关闭并重新打开手册后本机进度没有恢复")
             assert_summary(page, COMPLETED_COUNT, total)
 
             with page.expect_download() as download:
