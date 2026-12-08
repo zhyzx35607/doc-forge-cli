@@ -15,6 +15,7 @@ from functools import partial
 from pathlib import Path, PurePosixPath
 
 from doc_forge.api_reference import generate_reference
+from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.epub_export import export_epub
 from doc_forge.openapi_handbook import generate_handbook
@@ -133,6 +134,12 @@ def _slides(args: argparse.Namespace) -> int:
     output = args.out.resolve()
     index = export_slides(source, output, args.title)
     print(f"已生成离线幻灯片：{index}")
+    return 0
+
+
+def _checklist_handbook(args: argparse.Namespace) -> int:
+    index = build_checklist_handbook(args.source.resolve(), args.out.resolve(), args.title)
+    print(f"已生成离线清单手册：{index}")
     return 0
 
 
@@ -404,6 +411,25 @@ def make_parser() -> argparse.ArgumentParser:
     slides.add_argument("--out", required=True, type=Path, help="幻灯片输出目录")
     slides.add_argument("--title", help="演示标题，默认使用讲稿文件名")
     slides.set_defaults(handler=_slides)
+
+    checklist_handbook = commands.add_parser(
+        "checklist-handbook",
+        help="将 Markdown 清单导出为可勾选的离线操作手册",
+        description=(
+            "将含有 - [ ] 或 - [x] 任务项的 Markdown 文件生成无需联网即可打开的交互式 HTML，"
+            "并打包 Markdown 图片。"
+        ),
+        epilog=(
+            "进度默认保存在当前浏览器的本机本地存储中。需要携带进度时，可在手册页面导出 JSON，"
+            "再导入来源内容相同的手册。"
+        ),
+    )
+    checklist_handbook.add_argument("source", type=Path, help="包含任务清单的 Markdown 文件")
+    checklist_handbook.add_argument("--out", required=True, type=Path, help="离线手册输出目录")
+    checklist_handbook.add_argument(
+        "--title", help="手册标题，默认使用首个一级标题；没有一级标题时使用文件名"
+    )
+    checklist_handbook.set_defaults(handler=_checklist_handbook)
 
     merge = commands.add_parser("merge", help="用 CSV 名单批量生成个性化文档")
     merge.add_argument("template", type=Path, help="包含 {{字段名}} 占位符的 Markdown 模板")

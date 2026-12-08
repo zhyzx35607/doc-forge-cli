@@ -1,0 +1,158 @@
+(() => {
+  "use strict";
+
+  const handbook = document.querySelector("#checklist-handbook");
+  if (!handbook) return;
+
+  const boxes = Array.from(handbook.querySelectorAll("input.task-checkbox[data-task-id]"));
+  const summary = document.querySelector("#progress-summary");
+  const progress = document.querySelector("#overall-progress");
+  const status = document.querySelector("#progress-status");
+  const filterButton = document.querySelector("#show-incomplete");
+  const storageKey = `doc-forge.checklist.v1:${handbook.dataset.handbookId}`;
+  const format = "doc-forge-checklist-progress";
+  let onlyIncomplete = false;
+  let storageAvailable = true;
+
+  function announce(message, kind = "") {
+    if (!status) return;
+    status.textContent = message;
+    status.dataset.kind = kind;
+  }
+
+  function checkedItems() {
+    return Object.fromEntries(boxes.map((box) => [box.dataset.taskId, box.checked]));
+  }
+
+  function progressFile() {
+    return {
+      format,
+      version: 1,
+      handbook: handbook.dataset.handbookId,
+      completed: checkedItems(),
+    };
+  }
+
+  function save() {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(progressFile()));
+      storageAvailable = true;
+    } catch (_error) {
+      storageAvailable = false;
+      announce("浏览器未允许本地存储；关闭页面后进度可能无法保留，请导出 JSON 备份。", "error");
+    }
+  }
+
+  function updateView() {
+    const done = boxes.filter((box) => box.checked).length;
+    const total = boxes.length;
+    const percent = total ? Math.round((done / total) * 100) : 0;
+    if (summary) summary.textContent = `已完成 ${done} / ${total} 项（${percent}%）`;
+    if (progress) progress.value = done;
+
+    const counts = new Map();
+    for (const box of boxes) {
+      const ids = JSON.parse(box.dataset.sectionIds || '["unsectioned"]');
+      for (const id of ids) {
+        const current = counts.get(id) || { done: 0, total: 0 };
+        current.total += 1;
+        if (box.checked) current.done += 1;
+        counts.set(id, current);
+      }
+
+      const item = box.closest("li[data-task-row]");
+      const label = box.closest("[data-task-label]");
+      const itemBoxes = item ? Array.from(item.querySelectorAll("input.task-checkbox")) : [box];
+      if (label) label.hidden = onlyIncomplete && box.checked;
+      if (item) item.hidden = onlyIncomplete && itemBoxes.every((child) => child.checked);
+    }
+
+    for (const badge of document.querySelectorAll("[data-section-progress]")) {
+      const section = counts.get(badge.dataset.sectionProgress);
+      if (!section) continue;
+      const sectionPercent = Math.round((section.done / section.total) * 100);
+      const isUnsectioned = badge.dataset.sectionProgress === "unsectioned";
+      const label = isUnsectioned ? (badge.dataset.sectionLabel || "未分章清单") : "本章";
+      badge.textContent = `${label} ${section.done} / ${section.total} 项（${sectionPercent}%）`;
+      badge.setAttribute("aria-label", `${label}完成 ${section.done} / ${section.total} 项，${sectionPercent}%`);
+    }
+
+    if (filterButton) {
+      filterButton.setAttribute("aria-pressed", String(onlyIncomplete));
+      filterButton.textContent = onlyIncomplete ? "显示全部任务" : "只看未完成";
+    }
+  }
+
+  function restore() {
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      if (!saved) return;
+      const data = JSON.parse(saved);
+      if (data.format !== format || data.version !== 1 || data.handbook !== handbook.dataset.handbookId) return;
+      const completed = data.completed || {};
+      for (const box of boxes) box.checked = completed[box.dataset.taskId] === true;
+    } catch (_error) {
+      storageAvailable = false;
+      announce("浏览器未允许读取本地进度；当前勾选仍可使用，关闭页面后可能无法保留。", "error");
+    }
+  }
+
+  function saveAndRefresh(message, kind = "") {
+    updateView();
+    save();
+    if (message && storageAvailable) announce(message, kind);
+  }
+
+  for (const box of boxes) {
+    box.addEventListener("change", () => saveAndRefresh("进度已保存在本机此浏览器中。"));
+  }
+
+  document.querySelector("#clear-progress")?.addEventListener("click", () => {
+    for (const box of boxes) box.checked = false;
+    saveAndRefresh("已清空本份手册的勾选进度。", "success");
+  });
+
+  filterButton?.addEventListener("click", () => {
+    onlyIncomplete = !onlyIncomplete;
+    updateView();
+  });
+
+  document.querySelector("#export-progress")?.addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(progressFile(), null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `checklist-progress-${handbook.dataset.handbookId.slice(0, 8)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    announce("进度 JSON 已导出，可在另一份相同手册中导入。", "success");
+  });
+
+  document.querySelector("#import-progress")?.addEventListener("change", async (event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.format !== format || data.version !== 1 || data.handbook !== handbook.dataset.handbookId) {
+        throw new Error("这份进度文件不属于当前版本的手册。");
+      }
+      if (!data.completed || typeof data.completed !== "object" || Array.isArray(data.completed)) {
+        throw new Error("进度文件格式不正确。");
+      }
+      for (const box of boxes) box.checked = data.completed[box.dataset.taskId] === true;
+      saveAndRefresh("进度已导入并保存在本机。", "success");
+    } catch (error) {
+      announce(error.message || "无法读取进度文件。", "error");
+    } finally {
+      input.value = "";
+    }
+  });
+
+  document.querySelector("#print-handbook")?.addEventListener("click", () => window.print());
+
+  restore();
+  updateView();
+})();

@@ -29,6 +29,7 @@ include = ["doc_forge*"]
 [tool.setuptools.package-data]
 "doc_forge.reader_notes" = ["*.js", "*.css"]
 "doc_forge.slide_decks" = ["*.js", "*.css"]
+"doc_forge.checklist_handbook" = ["*.js", "*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

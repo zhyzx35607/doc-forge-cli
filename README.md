@@ -1,6 +1,6 @@
 # Doc Forge
 
-Doc Forge 可以将 Markdown 文件夹构建为可搜索的离线手册，也能从 OpenAPI 3.0 或 3.1 文件直接生成接口手册，或把 Markdown 讲稿导出为离线 HTML 幻灯片。生成的手册带有本地资源，不依赖在线 CDN，也不会请求真实接口。
+Doc Forge 可以将 Markdown 文件夹构建为可搜索的离线手册，也能从 OpenAPI 3.0 或 3.1 文件直接生成接口手册、把 Markdown 讲稿导出为离线 HTML 幻灯片，或把任务清单变成可勾选并记住进度的操作手册。生成的手册带有本地资源，不依赖在线 CDN，也不会请求真实接口。
 
 它也可以把一份 Markdown 模板与 CSV 名单合并，批量生成个性化的通知、回执和邀请函。所有功能都在本机运行，不需要模型服务。
 
@@ -93,6 +93,23 @@ nav_order = ["index.md", "setup/installation.md", "reference/commands.md"]
 ```
 
 未设置配置时，标题取自文件夹名称，页面按路径排序。生成的链接使用相对路径，手册可以移动到不同 URL 路径下。部分浏览器也允许直接通过 `file://` 打开；需要稳定的搜索和浏览器存储功能时，建议使用 `--serve` 或其他静态文件服务。
+
+## 生成可勾选的离线操作清单
+
+将一份包含 Markdown 任务清单的文件导出为带章节目录和完成进度的独立离线手册：
+
+```sh
+uv run doc-forge checklist-handbook examples/checklist_handbook/设备安装.md \
+  --out dist/office-checklist --title "办公室路由器安装"
+```
+
+直接打开 `dist/office-checklist/index.html` 即可使用，断网后仍可操作。清单支持 `- [ ] 待办任务` 和 `- [x] 已完成任务`，并保留原有代码块、本地图片。命令生成所需的本地样式、脚本及图片，不会改写原始 Markdown。示例是一份小型办公室 Wi-Fi 路由器安装与交接清单，包含设备连线图、配置检查、连通性验收和交接步骤。
+
+每个章节会显示完成进度。可以只看未完成项、清空当前进度、导出 JSON 进度文件，或导入此前导出的文件。勾选状态保存在本机当前浏览器的本地存储中，不会写回 Markdown，也不会上传到账号或云端。要在同一设备上继续操作，请使用同一浏览器配置和手册打开位置；更换浏览器、清除浏览数据或移动到新的浏览器地址后，使用导出的 JSON 文件导入进度。直接打开文件时，本地存储行为由浏览器决定；页面若提示无法保存，请先导出进度再关闭。
+
+交接时，将整个手册目录和导出的 JSON 文件一同携带，到目标设备打开手册后点击“导入进度”。进度文件只适用于同一份未修改的 Markdown；修改清单内容后请重新生成手册，并从新版本开始记录。
+
+打印视图会保留当前勾选状态，并隐藏屏幕操作控件，便于现场携带纸质清单。示例和本地图片见 [`examples/checklist_handbook`](examples/checklist_handbook)。
 
 ## 生成离线 OpenAPI 接口手册
 
@@ -193,6 +210,7 @@ uv run pytest
 uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
 uv run python scripts/smoke-api-reference.py
 uv run python scripts/smoke-epub-export.py
+uv run python examples/checklist_handbook/smoke.py
 uv build
 ```
 
