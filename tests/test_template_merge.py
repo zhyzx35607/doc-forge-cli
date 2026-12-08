@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
 

@@ -63,8 +63,11 @@
       const item = box.closest("li[data-task-row]");
       const label = box.closest("[data-task-label]");
       const itemBoxes = item ? Array.from(item.querySelectorAll("input.task-checkbox")) : [box];
-      if (label) label.hidden = onlyIncomplete && box.checked;
-      if (item) item.hidden = onlyIncomplete && itemBoxes.every((child) => child.checked);
+      const hasIncompleteTask = itemBoxes.some((child) => !child.checked);
+      // Keep a completed parent task visible as context when one of its nested
+      // tasks is still outstanding; otherwise the child appears detached.
+      if (label) label.hidden = onlyIncomplete && box.checked && !hasIncompleteTask;
+      if (item) item.hidden = onlyIncomplete && !hasIncompleteTask;
     }
 
     for (const badge of document.querySelectorAll("[data-section-progress]")) {
