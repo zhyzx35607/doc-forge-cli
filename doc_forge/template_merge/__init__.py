@@ -14,6 +14,7 @@ from markdown_it import MarkdownIt
 
 _PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
 _MARKDOWN_PUNCTUATION = set(r"\\\`*_{}[]<>()#+-.!|~$%&=:@^;,'\"/?")
+_FENCE_OPEN = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*?)(\r?\n)?$")
 
 
 @dataclass
@@ -39,70 +40,186 @@ def _markdown_text(value: str) -> str:
     return escaped.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "  \n")
 
 
-def _code_ranges(template: str) -> list[tuple[int, int]]:
-    """Find fenced and inline code regions so inserted text keeps its context."""
-    ranges: list[tuple[int, int]] = []
-    fenced_ranges: list[tuple[int, int]] = []
-    fence: tuple[str, int, int] | None = None
-    offset = 0
-    for line in template.splitlines(keepends=True):
-        match = re.match(r" {0,3}(`{3,}|~{3,})", line)
-        if fence is None and match:
-            marker = match.group(1)
-            fence = (marker[0], len(marker), offset)
-        elif fence is not None:
-            character, length, start = fence
-            closing = re.match(rf" {{0,3}}{re.escape(character)}{{{length},}}[ \t]*(?:\r?\n)?$", line)
-            if closing:
-                end = offset + len(line)
-                fenced_ranges.append((start, end))
-                ranges.append((start, end))
-                fence = None
-        offset += len(line)
-    if fence is not None:
-        unclosed_range = (fence[2], len(template))
-        fenced_ranges.append(unclosed_range)
-        ranges.append(unclosed_range)
+def _replace_fields(
+    text: str, row: dict[str, str], *, escape_markdown: bool, flatten_newlines: bool = False
+) -> str:
+    def replacement(match: re.Match[str]) -> str:
+        value = row.get(match.group(1).strip(), "")
+        value = value.replace("\r\n", "\n").replace("\r", "\n")
+        if flatten_newlines:
+            value = value.replace("\n", " ")
+        return _markdown_text(value) if escape_markdown else value
 
-    excluded = sorted(fenced_ranges)
-    tick_runs = list(re.finditer(r"(?<!`)`+(?!`)", template))
+    # One pass keeps placeholder-looking text in a CSV value literal.
+    return _PLACEHOLDER.sub(replacement, text)
+
+
+def _render_inline_code(text: str, row: dict[str, str]) -> str:
+    tick_runs: list[re.Match[str]] = []
+    for match in re.finditer(r"(?<!`)`+(?!`)", text):
+        preceding = match.start() - 1
+        backslashes = 0
+        while preceding >= 0 and text[preceding] == "\\":
+            backslashes += 1
+            preceding -= 1
+        if backslashes % 2 == 0:
+            tick_runs.append(match)
+    rendered: list[str] = []
+    source_position = 0
     index = 0
     while index < len(tick_runs):
         opening = tick_runs[index]
-        if any(start <= opening.start() < end for start, end in excluded):
-            index += 1
-            continue
-        closing_index = next(
-            (
-                candidate
-                for candidate in range(index + 1, len(tick_runs))
-                if tick_runs[candidate].group() == opening.group()
-                and not any(start <= tick_runs[candidate].start() < end for start, end in excluded)
-            ),
-            None,
-        )
+        closing_index = None
+        for candidate in range(index + 1, len(tick_runs)):
+            closing = tick_runs[candidate]
+            if re.search(r"\n[ \t]*\n", text[opening.end():closing.start()]):
+                break
+            if closing.group() == opening.group():
+                closing_index = candidate
+                break
         if closing_index is None:
             index += 1
             continue
+
         closing = tick_runs[closing_index]
-        ranges.append((opening.start(), closing.end()))
+        rendered.append(_replace_fields(
+            text[source_position:opening.start()], row, escape_markdown=True
+        ))
+        code = text[opening.end():closing.start()]
+        if _PLACEHOLDER.search(code):
+            code = _replace_fields(
+                code, row, escape_markdown=False, flatten_newlines=True
+            )
+            if not code:
+                source_position = closing.end()
+                index = closing_index + 1
+                continue
+            if code.startswith("`") or code.endswith("`") or (
+                code.startswith(" ") and code.endswith(" ") and code.strip(" ")
+            ):
+                # Padding separates boundary backticks from the delimiter. CommonMark
+                # removes one edge space in pairs, preserving the inserted value.
+                code = f" {code} "
+            longest_run = max(
+                (len(match.group()) for match in re.finditer(r"`+", code)), default=0
+            )
+            delimiter = "`" * max(len(opening.group()), longest_run + 1)
+        else:
+            delimiter = opening.group()
+        rendered.extend((delimiter, code, delimiter))
+        source_position = closing.end()
         index = closing_index + 1
-    return sorted(ranges)
+
+    rendered.append(_replace_fields(
+        text[source_position:], row, escape_markdown=True
+    ))
+    return "".join(rendered)
+
+
+def _fence_opening(line: str) -> re.Match[str] | None:
+    match = _FENCE_OPEN.match(line)
+    if match and match.group(2).startswith("`") and "`" in match.group(3):
+        return None
+    return match
+
+
+def _fence_closing(line: str, marker: str) -> re.Match[str] | None:
+    return re.match(
+        rf"^( {{0,3}})({re.escape(marker[0])}{{{len(marker)},}})([ \t]*)(\r?\n)?$",
+        line,
+    )
+
+
+def _render_fence_opening(line: str, row: dict[str, str]) -> str:
+    match = _fence_opening(line)
+    assert match is not None
+
+    def safe_info_value(field: re.Match[str]) -> str:
+        value = row.get(field.group(1).strip(), "")
+        value = re.sub(r"[\r\n]+", " ", value)
+        if match.group(2).startswith("`"):
+            value = value.replace("`", "")
+        return value
+
+    info = _PLACEHOLDER.sub(safe_info_value, match.group(3))
+    return match.group(1) + match.group(2) + info + (match.group(4) or "")
+
+
+def _render_fenced_code(
+    lines: list[str], start: int, row: dict[str, str]
+) -> tuple[str, int]:
+    opening = _fence_opening(lines[start])
+    assert opening is not None
+    marker = opening.group(2)
+    closing_index = next(
+        (index for index in range(start + 1, len(lines)) if _fence_closing(lines[index], marker)),
+        None,
+    )
+    body_end = closing_index if closing_index is not None else len(lines)
+    body = _replace_fields(
+        "".join(lines[start + 1:body_end]), row, escape_markdown=False
+    )
+    conflicting_fences = [
+        len(match.group(2))
+        for line in body.splitlines(keepends=True)
+        if (match := _fence_closing(line, marker)) is not None
+    ]
+    rendered_opening = _render_fence_opening(lines[start], row)
+    if not conflicting_fences:
+        rendered = rendered_opening + body
+        if closing_index is not None:
+            rendered += lines[closing_index]
+    else:
+        original_closing = (
+            _fence_closing(lines[closing_index], marker)
+            if closing_index is not None
+            else None
+        )
+        fence_length = max(
+            len(marker),
+            len(original_closing.group(2)) if original_closing else 0,
+            max(conflicting_fences) + 1,
+        )
+        rendered_open = _fence_opening(rendered_opening)
+        assert rendered_open is not None
+        rendered = (
+            rendered_open.group(1)
+            + marker[0] * fence_length
+            + rendered_open.group(3)
+            + (rendered_open.group(4) or "")
+            + body
+        )
+        if closing_index is not None:
+            rendered_close = _fence_closing(lines[closing_index], marker)
+            assert rendered_close is not None
+            rendered += (
+                rendered_close.group(1)
+                + marker[0] * fence_length
+                + rendered_close.group(3)
+                + (rendered_close.group(4) or "")
+            )
+    next_index = closing_index + 1 if closing_index is not None else len(lines)
+    return rendered, next_index
 
 
 def _render_row(template: str, row: dict[str, str]) -> str:
-    # A single substitution pass means a CSV value containing {{...}} stays literal.
-    code_ranges = _code_ranges(template)
-
-    def replacement(match: re.Match[str]) -> str:
-        value = row.get(match.group(1).strip(), "")
-        if any(start <= match.start() < end for start, end in code_ranges):
-            return value.replace("\r\n", "\n").replace("\r", "\n")
-        return _markdown_text(value)
-
-    return _PLACEHOLDER.sub(
-        replacement, template
-    )
+    lines = template.splitlines(keepends=True)
+    rendered: list[str] = []
+    outside_code: list[str] = []
+    index = 0
+    while index < len(lines):
+        if _fence_opening(lines[index]) is None:
+            outside_code.append(lines[index])
+            index += 1
+            continue
+        if outside_code:
+            rendered.append(_render_inline_code("".join(outside_code), row))
+            outside_code.clear()
+        code, index = _render_fenced_code(lines, index, row)
+        rendered.append(code)
+    if outside_code:
+        rendered.append(_render_inline_code("".join(outside_code), row))
+    return "".join(rendered)
 
 
 def _filename_segment(value: str, row_number: int) -> str:

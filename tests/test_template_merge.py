@@ -217,6 +217,71 @@ def test_merge_keeps_values_plain_inside_inline_and_fenced_code(tmp_path: Path, 
     assert "```text\na_b & <新> {{字段}}\n```" in preview
 
 
+def test_merge_keeps_escaped_ticks_literal_and_serializes_backtick_values(
+    tmp_path: Path,
+) -> None:
+    template = tmp_path / "模板.md"
+    template.write_text(
+        r"字面：\`{{字面}}\`；代码：`{{单个}}`、`{{开头}}`、`{{结尾}}`、`{{首尾}}`、`{{空}}`",
+        encoding="utf-8",
+    )
+    roster = tmp_path / "名单.csv"
+    with roster.open("w", encoding="utf-8", newline="") as csv_file:
+        writer = csv.DictWriter(
+            csv_file, fieldnames=["字面", "单个", "开头", "结尾", "首尾", "空"]
+        )
+        writer.writeheader()
+        writer.writerow({
+            "字面": "说明 **加粗** [链接](https://example.test)",
+            "单个": "`",
+            "开头": "`开头",
+            "结尾": "结尾`",
+            "首尾": "`首尾`",
+            "空": "",
+        })
+    output = tmp_path / "生成结果"
+
+    assert cli.main([
+        "merge", str(template), str(roster), "--out", str(output),
+    ]) == 0
+
+    html = (output / "doc-第2行.html").read_text(encoding="utf-8")
+    assert "`说明 **加粗** [链接](https://example.test)`" in html
+    assert "<strong>" not in html
+    assert "<a " not in html
+    assert "<code>`</code>" in html
+    assert "<code>`开头</code>" in html
+    assert "<code>结尾`</code>" in html
+    assert "<code>`首尾`</code>" in html
+    assert "<code></code>" not in html
+
+
+def test_merge_keeps_fenced_multiline_values_as_plain_text(tmp_path: Path, capsys) -> None:
+    template = tmp_path / "模板.md"
+    template.write_text("# {{姓名}}\n\n```text\n{{内容}}\n```\n", encoding="utf-8")
+    roster = tmp_path / "名单.csv"
+    with roster.open("w", encoding="utf-8-sig", newline="") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=["姓名", "内容"])
+        writer.writeheader()
+        writer.writerow({
+            "姓名": "林青",
+            "内容": "说明\n```\n[点击链接](https://example.test)\n```\n结束",
+        })
+    output = tmp_path / "生成结果"
+
+    assert cli.main(["merge", str(template), str(roster), "--preview", "2"]) == 0
+    preview = capsys.readouterr().out
+    assert "````text" in preview
+    assert "[点击链接](https://example.test)" in preview
+
+    assert cli.main([
+        "merge", str(template), str(roster), "--out", str(output), "--name-field", "姓名",
+    ]) == 0
+    html = (output / "doc-林青.html").read_text(encoding="utf-8")
+    assert "[点击链接](https://example.test)" in html
+    assert "<a " not in html
+
+
 def test_merge_help_is_available_in_chinese(capsys) -> None:
     with pytest.raises(SystemExit) as error:
         cli.main(["merge", "--help"])
