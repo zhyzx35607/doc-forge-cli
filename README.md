@@ -48,6 +48,8 @@ uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
 
 打开 `dist/slides/index.html` 即可播放。图片相对讲稿路径解析，并随演示一同复制。播放器提供中文目录、当前页码、键盘翻页和打印；打印时会逐页输出并隐藏播放控件。完整示例讲稿和图片见 [`examples/slides_export`](examples/slides_export)。
 
+CLI 入口通过 `slides_export.export_slides` 保留导出接口，实际页面渲染及播放器资源由 `slide_decks.build_slides` 统一提供。样式和脚本随 Python 包一同打包。
+
 ## 构建 Markdown 手册
 
 把 Markdown 页面、图片和其他资源放在同一个文件夹中：
