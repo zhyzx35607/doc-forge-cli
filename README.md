@@ -28,6 +28,7 @@ uv run doc-forge merge examples/template_merge/invitation.md \
 生成前会检查模板引用的字段是否都在 CSV 表头中，以及文件名是否重复。有问题时会列出字段或对应的 CSV 行号并停止生成。可以先预览 CSV 中某条记录，表头是第 1 行，记录按它在 CSV 文件中开始的物理行定位，多行单元格会占用后续行号：
 
 ```sh
+uv run doc-forge merge --help
 uv run doc-forge merge examples/template_merge/invitation.md \
   examples/template_merge/attendees.csv --name-field 姓名 --preview 2
 ```
@@ -277,6 +278,7 @@ export PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=180000
 uv run playwright install chromium
 uv run pytest
 uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
+uv run python scripts/smoke-template-merge.py
 uv run python scripts/smoke-api-reference.py
 uv run python scripts/smoke-epub-export.py
 uv run python examples/checklist_handbook/smoke.py
