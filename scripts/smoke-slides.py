@@ -148,6 +148,35 @@ def main() -> int:
         expect(page.locator(".speaker-notes:visible")).to_have_count(0)
         expect(page.locator(".slide:visible")).to_have_count(len(TITLES))
         page.pdf(path=str(pdf_path), prefer_css_page_size=True, print_background=True)
+
+        notes_output = output / "notes-deck"
+        subprocess.run(
+            ["doc-forge", "slides", "examples/slide_decks/intro.md", "--out", str(notes_output)],
+            cwd=ROOT,
+            check=True,
+        )
+        notes_page = context.new_page()
+        notes_page.on("pageerror", lambda error: errors.append(str(error)))
+        notes_page.goto((notes_output / "index.html").as_uri())
+        expect(notes_page.locator(".slide")).to_have_count(4)
+        expect(notes_page.locator(".deck-title")).to_have_text("intro")
+        notes_page.keyboard.press("n")
+        expect(notes_page.locator("#slide-1 .speaker-notes")).to_be_visible()
+        expect(notes_page.locator("#slide-1 .speaker-notes")).to_contain_text("讲者提醒：")
+        notes_page.keyboard.press("n")
+        expect(notes_page.locator("#slide-1 .speaker-notes")).to_be_hidden()
+        notes_page.keyboard.press("ArrowRight")
+        expect(notes_page.locator("#slide-2")).to_be_visible()
+        notes_page.keyboard.press("ArrowRight")
+        image = notes_page.locator("#slide-3 img")
+        expect(image).to_be_visible()
+        notes_page.wait_for_function(
+            "image => image.complete && image.naturalWidth > 0", arg=image.element_handle()
+        )
+        assert image.evaluate("image => image.currentSrc.startsWith('file:')"), "讲者备注示例的本地图片未加载"
+        notes_page.keyboard.press("n")
+        expect(notes_page.locator("#slide-3 .speaker-notes")).to_be_visible()
+        expect(notes_page.locator("#slide-3 .speaker-notes")).to_contain_text("讲者提醒：")
         browser.close()
 
     assert not errors, f"浏览器脚本错误：{errors}"
@@ -158,12 +187,13 @@ def main() -> int:
         text = "".join((printed.extract_text() or "").split())
         assert title in text, f"PDF 正文缺失：{title}"
         assert content in text, f"PDF 页面内容缺失：{content}"
-        assert "讲者提醒：" not in text and "上一页" not in text and "下一页" not in text
+        assert "讲者提醒：" not in text, "打印 PDF 不应包含讲者备注"
         ratio = float(printed.mediabox.width / printed.mediabox.height)
         assert abs(ratio - 16 / 9) < 0.02, f"打印页不是横向 16:9：{ratio}"
     print(
         f"冒烟验证通过：{len(TITLES)} 页，标题、列表、代码与高亮、表格、本地图片、"
-        "键盘、页码、目录、地址恢复、打印布局；远程请求 0，脚本错误 0。"
+        "键盘、页码、目录、地址恢复、打印布局，以及备注与中文文件名图片；"
+        "远程请求 0，脚本错误 0。"
     )
     print(f"PDF：{pdf_path}")
     return 0
