@@ -7,6 +7,7 @@ import http.server
 import json
 import re
 import socketserver
+import sys
 import tomllib
 import webbrowser
 from collections.abc import Sequence
@@ -346,6 +347,10 @@ class _ChineseParser(argparse.ArgumentParser):
 
     def format_usage(self) -> str:
         return super().format_usage().replace("usage: ", "用法：", 1)
+
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: 错误：{message}\n")
 
 
 def make_parser() -> argparse.ArgumentParser:
