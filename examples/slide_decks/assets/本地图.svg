@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="260" viewBox="0 0 960 260" role="img" aria-labelledby="title desc">
+  <title id="title">从讲义到演示</title>
+  <desc id="desc">Markdown 讲义经过本地生成，得到可以离线打开的演示目录和打印 PDF。</desc>
+  <rect width="960" height="260" rx="24" fill="#eff5f4"/>
+  <g fill="#fff" stroke="#b6c8c3" stroke-width="2">
+    <rect x="30" y="60" width="240" height="140" rx="16"/>
+    <rect x="360" y="60" width="240" height="140" rx="16"/>
+    <rect x="690" y="60" width="240" height="140" rx="16"/>
+  </g>
+  <g fill="#18725c">
+    <path d="M290 124h40v-10l20 16-20 16v-10h-40z"/>
+    <path d="M620 124h40v-10l20 16-20 16v-10h-40z"/>
+  </g>
+  <g text-anchor="middle" font-family="sans-serif" fill="#17352e">
+    <g font-size="25" font-weight="700">
+      <text x="150" y="118">Markdown 讲义</text>
+      <text x="480" y="118">本地生成</text>
+      <text x="810" y="118">离线演示</text>
+    </g>
+    <g font-size="18" fill="#506b62">
+      <text x="150" y="156">标题 · 代码 · 图片</text>
+      <text x="480" y="156">复制图片与主题</text>
+      <text x="810" y="156">HTML · 打印 PDF</text>
+    </g>
+  </g>
+</svg>

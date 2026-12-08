@@ -81,6 +81,13 @@ def _build(args: argparse.Namespace) -> int:
     return 0
 
 
+def _slides(args: argparse.Namespace) -> int:
+    count = build_slides(args.source, args.out, args.title)
+    print(f"已生成 {count} 页幻灯片：{args.out.resolve() / 'index.html'}")
+    print("直接打开 index.html 即可离线演示；使用浏览器打印可保存为 PDF。")
+    return 0
+
+
 def _read_author(source: Path) -> str:
     config_path = source / "doc-forge.toml"
     if not config_path.is_file():
@@ -254,16 +261,16 @@ def _api_reference(args: argparse.Namespace) -> int:
 def _release_notes(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     if not source.is_dir():
-        raise ValueError(f"Markdown source directory does not exist: {source}")
+        raise ValueError(f"手册目录不存在：{source}")
 
     draft = create_release_notes(
         source,
         args.from_ref,
         args.to_ref,
-        hide_housekeeping=args.hide_housekeeping,
+        args.output.resolve(),
         highlights=args.highlight,
     )
-    print(f"Wrote release notes draft to {draft}")
+    print(f"已生成发布说明草稿：{draft}")
     return 0
 
 
@@ -292,6 +299,24 @@ def _openapi(args: argparse.Namespace) -> int:
 
     print(f"Generated editable API handbook in {output}")
     return 0
+
+
+class _ChineseParser(argparse.ArgumentParser):
+    """统一命令及子命令的中文帮助标题。"""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._positionals.title = "位置参数"
+        self._optionals.title = "选项"
+        for action in self._actions:
+            if action.dest == "help":
+                action.help = "显示此帮助信息并退出"
+
+    def format_help(self) -> str:
+        return super().format_help().replace("usage: ", "用法：", 1)
+
+    def format_usage(self) -> str:
+        return super().format_usage().replace("usage: ", "用法：", 1)
 
 
 def make_parser() -> argparse.ArgumentParser:

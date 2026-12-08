@@ -154,6 +154,8 @@ EPUB 包含目录、章节链接、本地图片和代码块。桌面设备可用
 
 ```sh
 uv sync --extra test
+export PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST="https://npmmirror.com/mirrors/playwright"
+export PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=180000
 uv run playwright install chromium
 uv run pytest
 uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
@@ -161,3 +163,5 @@ uv run python scripts/smoke-api-reference.py
 uv run python scripts/smoke-epub-export.py
 uv build
 ```
+
+运行 `python scripts/create_release_notes_demo.py` 可在临时目录创建带有两个标签和多类中文提交的 Git 示例仓库。

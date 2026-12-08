@@ -1,0 +1,191 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  color: #172a42;
+  background: #edf0f4;
+  --accent: #2659c9;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { font: inherit; }
+a { color: var(--accent); text-underline-offset: .15em; }
+button:focus-visible, a:focus-visible {
+  outline: 3px solid #6b97f4;
+  outline-offset: 4px;
+}
+
+.deck-layout {
+  min-height: 100svh;
+  padding: 1.25rem 1.5rem .75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+.deck-header {
+  width: min(1200px, 100%);
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  color: #48566c;
+  font-size: .9rem;
+}
+.deck-header::before {
+  content: "";
+  width: .5rem;
+  height: 1.5rem;
+  border-radius: .2rem;
+  background: var(--accent);
+  flex: none;
+}
+.deck-header h1, .deck-title { margin: 0; font-size: 1rem; font-weight: 650; }
+#slides { width: 100%; display: grid; place-items: center; flex: 1; min-height: 0; }
+.slide {
+  position: relative;
+  width: min(1200px, 100%, calc((100svh - 11rem) * 1.77778));
+  aspect-ratio: 16 / 9;
+  padding: 4.2% 5.2%;
+  border: 1px solid #dce2eb;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 42px #23344c12;
+  container-type: inline-size;
+  font-size: clamp(.85rem, 2.2vw, 1.8rem);
+}
+.slide::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 5.2%;
+  width: 7%;
+  height: 4px;
+  background: var(--accent);
+}
+.slide-content {
+  height: 100%;
+  overflow: auto;
+  font-size: clamp(.85rem, 2.8cqw, 1.875rem);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.slide-content > :first-child { margin-top: 0; }
+.slide-content > :last-child { margin-bottom: 0; }
+.slide h1, .slide h2, .slide h3 { line-height: 1.18; letter-spacing: -.025em; color: #142a4a; }
+.slide h1 { font-size: 2.25em; margin: 0 0 .55em; }
+.slide h2 { font-size: 1.65em; margin: 0 0 .6em; }
+.slide h3 { font-size: 1.2em; margin: .9em 0 .4em; }
+.slide p { margin: .65em 0; }
+.slide ul, .slide ol { padding-left: 1.35em; margin: .65em 0; }
+.slide li + li { margin-top: .3em; }
+.slide li::marker { color: var(--accent); }
+.slide img { display: block; max-width: 100%; max-height: 13em; object-fit: contain; margin: .7em auto; }
+.slide code { font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace; font-size: .82em; }
+.slide :not(pre) > code { background: #eef2f8; padding: .12em .3em; border-radius: .2em; }
+.slide pre.codehilite {
+  margin: .7em 0;
+  padding: .85em 1em;
+  border: 1px solid #dce4ef;
+  border-radius: .35em;
+  background: #f5f7fb;
+  overflow: auto;
+  line-height: 1.45;
+  font-size: .82em;
+}
+.slide pre code { font-size: 1em; }
+.slide blockquote { margin: .8em 0; padding: .05em .8em; border-left: .15em solid var(--accent); color: #4a5d77; }
+.slide table { border-collapse: collapse; width: 100%; font-size: .8em; }
+.slide th, .slide td { border-bottom: 1px solid #dce2eb; text-align: left; padding: .35em .6em; }
+.speaker-notes {
+  position: absolute;
+  z-index: 2;
+  inset: auto 1rem 1rem;
+  max-height: 45%;
+  overflow: auto;
+  padding: .75rem 1rem;
+  border: 1px solid #b9c9e5;
+  border-radius: .5rem;
+  background: #f4f7ff;
+  box-shadow: 0 4px 20px #1d365e26;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.speaker-notes::before { content: "讲者备注"; display: block; color: var(--accent); font-size: .8rem; font-weight: 700; }
+.speaker-notes > :first-child { margin-top: .35rem; }
+.speaker-notes > :last-child { margin-bottom: 0; }
+.deck-controls { display: flex; align-items: center; justify-content: center; gap: .5rem; flex-wrap: wrap; }
+.deck-controls button {
+  padding: .55rem .85rem;
+  border: 1px solid #ccd5e2;
+  border-radius: .45rem;
+  color: #29405f;
+  background: #fff;
+  cursor: pointer;
+  font-size: .85rem;
+}
+.deck-controls button:hover:not(:disabled) { background: #e6edfb; border-color: #9ab0d9; }
+.deck-controls button:disabled { opacity: .4; cursor: default; }
+.deck-controls button[aria-pressed=true], .deck-controls button[aria-expanded=true] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+#slide-counter { min-width: 4.5rem; text-align: center; color: #52627a; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.keyboard-help { margin: -.25rem 0 0; font-size: .75rem; color: #5c6b80; text-align: center; }
+#slide-toc {
+  position: fixed;
+  z-index: 5;
+  right: 1.5rem;
+  bottom: 6rem;
+  width: min(26rem, calc(100vw - 3rem));
+  max-height: 65svh;
+  overflow: auto;
+  padding: .75rem;
+  border: 1px solid #cbd6e7;
+  border-radius: .7rem;
+  background: #fff;
+  box-shadow: 0 8px 40px #17345129;
+  font-size: .95rem;
+}
+#slide-toc ol { margin: 0; padding: 0; list-style: none; }
+#slide-toc a { display: block; padding: .7rem; border-radius: .35rem; text-decoration: none; }
+#slide-toc a:hover, #slide-toc a[aria-current=page] { background: #eaf0fc; }
+#slide-toc a[aria-current=page] { font-weight: 700; }
+
+@media (max-width: 600px) {
+  .deck-layout { padding: .8rem .6rem; gap: .75rem; }
+  .slide { border-radius: 7px; padding: 5%; }
+  .deck-controls { gap: .35rem; }
+  .deck-controls button { padding: .5rem .6rem; font-size: .8rem; }
+  .keyboard-help { font-size: .7rem; }
+}
+
+@page { size: 320mm 180mm; margin: 0; }
+@media print {
+  :root { background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; width: 320mm; }
+  .deck-layout { display: block; min-height: 0; padding: 0; }
+  .deck-header, .deck-controls, .keyboard-help, #slide-toc, .speaker-notes { display: none !important; }
+  #slides { display: block; width: 320mm; }
+  .slide, .slide[hidden] {
+    display: block !important;
+    width: 320mm;
+    height: 180mm;
+    aspect-ratio: auto;
+    margin: 0;
+    padding: 14mm 18mm;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    break-inside: avoid;
+    break-after: page;
+    page-break-after: always;
+  }
+  .slide:last-of-type { break-after: auto; page-break-after: auto; }
+  .slide::before { left: 18mm; width: 24mm; height: 1mm; }
+  .slide-content { overflow: visible; font-size: 21pt; }
+  .slide pre.codehilite { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .slide img { max-height: 96mm; }
+}

@@ -1,5 +1,5 @@
-# Release history
+# 版本更新
 
-Editable release pages can live alongside a handbook's other Markdown pages. Add each release to this page to keep the history easy to find.
+可将经过编辑的版本说明页与手册中的其他 Markdown 页面一起发布。每次发布后，把页面链接加入此处，方便读者查看更新记录。
 
-- [Version 1.2.0](2026-12-04-v1-2-0.md)
+- [版本 1.2.0](2026-12-04-v1-2-0.md)
