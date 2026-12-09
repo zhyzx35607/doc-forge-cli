@@ -126,7 +126,7 @@ def import_progress(page, progress_file: Path) -> None:
         chooser.value.set_files(progress_file)
 
 
-def exercise_browser(site: Path, progress_file: Path) -> None:
+def exercise_browser(site: Path, progress_file: Path) -> int:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as error:
@@ -135,13 +135,17 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
         ) from error
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            headless=True, args=["--allow-file-access-from-files"]
+        profile = progress_file.parent / "browser-profile"
+        browser = None
+        first_context = playwright.chromium.launch_persistent_context(
+            profile,
+            headless=True,
+            args=["--allow-file-access-from-files"],
+            accept_downloads=True,
         )
         try:
-            first_context = browser.new_context(accept_downloads=True)
             first_context.set_offline(True)
-            page = first_context.new_page()
+            page = first_context.pages[0]
             requests: list[str] = []
             errors: list[str] = []
             page.on("request", lambda request: requests.append(request.url))
@@ -162,8 +166,10 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
                 task = expected_labels[index_in_list]
                 if boxes.nth(index_in_list).get_attribute("aria-label") != task:
                     raise RuntimeError(f"生成页面中的任务标签与源 Markdown 不一致：{task}")
-            if not page.locator("#checklist-handbook pre code").count():
-                raise RuntimeError("手册没有保留示例中的代码块")
+            code = "\n".join(page.locator("#checklist-handbook pre code").all_text_contents())
+            for command in ("ip address", "ip route", "ipconfig /all"):
+                if command not in code:
+                    raise RuntimeError(f"手册没有保留示例代码块中的命令：{command}")
             if not page.locator("#checklist-handbook img").evaluate_all(
                 "images => images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0)"
             ):
@@ -195,13 +201,20 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             assert_summary(page, COMPLETED_COUNT, total)
             assert_section_progress(page)
 
-            page.close()
-            page = first_context.new_page()
+            first_context.close()
+            first_context = playwright.chromium.launch_persistent_context(
+                profile,
+                headless=True,
+                args=["--allow-file-access-from-files"],
+                accept_downloads=True,
+            )
+            first_context.set_offline(True)
+            page = first_context.pages[0]
             page.on("request", lambda request: requests.append(request.url))
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(index.as_uri(), wait_until="load")
             if checked_items(page) != expected:
-                raise RuntimeError("关闭并重新打开手册后本机进度没有恢复")
+                raise RuntimeError("完整关闭浏览器并使用原资料目录重启后，本机进度没有恢复")
             assert_summary(page, COMPLETED_COUNT, total)
             assert_section_progress(page)
 
@@ -211,6 +224,10 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             if not progress_file.is_file() or progress_file.stat().st_size == 0:
                 raise RuntimeError("导出的进度文件为空或未生成")
 
+            first_context.close()
+            browser = playwright.chromium.launch(
+                headless=True, args=["--allow-file-access-from-files"]
+            )
             second_context = browser.new_context()
             second_context.set_offline(True)
             imported_page = second_context.new_page()
@@ -287,9 +304,11 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             if errors:
                 raise RuntimeError(f"手册交互出现浏览器错误：{errors}")
             second_context.close()
-            first_context.close()
         finally:
-            browser.close()
+            first_context.close()
+            if browser is not None:
+                browser.close()
+        return total
 
 
 def main() -> int:
@@ -311,11 +330,15 @@ def main() -> int:
         base = Path(temp_dir)
         site = base / "handbook"
         build_handbook(cli, site)
-        exercise_browser(site, base / "progress.json")
+        total = exercise_browser(site, base / "progress.json")
     if hashlib.sha256(SOURCE.read_bytes()).hexdigest() != original:
         raise RuntimeError("生成手册或浏览器验收改写了源 Markdown")
 
-    print("清单手册冒烟检查通过：真实 CLI 构建、离线勾选持久化、进度导入导出和打印状态。")
+    print(
+        f"清单手册冒烟检查通过：真实 CLI 构建，{total} 项任务；"
+        "断网本地图片与代码块、刷新与浏览器重启后的进度恢复、未完成筛选、"
+        "进度导入导出、清空和打印勾选状态；远程请求 0，页面错误 0，源 Markdown SHA-256 未改变。"
+    )
     return 0
 
 

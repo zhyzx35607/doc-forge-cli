@@ -10,7 +10,7 @@ python3 -m pytest -q tests/test_template_merge.py
 
 ```sh
 python3 -m doc_forge.cli merge examples/template_merge/invitation.md examples/template_merge/attendees.csv --name-field 姓名 --preview 2
-python3 -m doc_forge.cli merge examples/template_merge/invitation.md examples/template_merge/attendees.csv --name-field 姓名 --out /data/factory-tmp/auto-20270501-docforge-csv-template-merge/docforge-merge-r2-k5hs0pb8/out
+python3 -m doc_forge.cli merge examples/template_merge/invitation.md examples/template_merge/attendees.csv --name-field 姓名 --out "$PWD/.tmp/template-merge-round2-check"
 ```
 
 完整验收运行 `scripts/smoke-template-merge.py`。系统 Python 没有 Playwright，因此复用了已有的 Playwright/Chromium 环境，执行命令如下：
@@ -32,7 +32,7 @@ PY
 ## 脱敏与敏感信息扫描
 
 ```sh
-python3 /opt/goal-runner/goal-cards/scripts/desensitize_check.py "$PWD"
+python3 "$(find /opt -path '*/goal-cards/scripts/desensitize_check.py' -print -quit)" "$PWD"
 gitleaks detect --no-git --source . --redact --no-banner
 gitleaks detect --source . --redact --no-banner
 ```
