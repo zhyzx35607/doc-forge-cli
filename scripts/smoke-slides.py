@@ -71,6 +71,10 @@ def main() -> int:
         expect(page.locator("#slide-1 .speaker-notes")).to_be_hidden()
         page.keyboard.press("ArrowRight")
         current(2)
+        page.keyboard.press("ArrowLeft")
+        current(1)
+        page.locator("#next-slide").click()
+        current(2)
         page.keyboard.press("Space")
         current(3)
         expect(page.locator("#slide-3 pre.codehilite")).to_contain_text("def make_slide")
@@ -78,6 +82,7 @@ def main() -> int:
         jump.fill("4")
         jump.press("Enter")
         current(4)
+        expect(page.locator("#slide-4 .speaker-notes")).to_be_hidden()
 
         image = page.locator("#slide-4 img")
         expect(image).to_be_visible()
@@ -98,6 +103,7 @@ def main() -> int:
         jump.fill("5")
         jump.press("Enter")
         current(5)
+        expect(page.locator("#slide-5 .speaker-notes")).to_be_visible()
 
         page.emulate_media(media="print")
         expect(page.locator(".slide:visible")).to_have_count(len(TITLES))
