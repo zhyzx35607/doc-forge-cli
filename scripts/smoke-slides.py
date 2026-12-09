@@ -82,6 +82,9 @@ def main() -> int:
         jump.fill("4")
         jump.press("Enter")
         current(4)
+        jump.fill("4.5")
+        jump.press("Tab")
+        current(4)
         expect(page.locator("#slide-4 .speaker-notes")).to_be_hidden()
 
         image = page.locator("#slide-4 img")

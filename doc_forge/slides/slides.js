@@ -46,7 +46,7 @@
     const match = /^#slide-(\d+)$/.exec(window.location.hash);
     show(match ? Number(match[1]) - 1 : 0);
     const hash = `#slide-${current + 1}`;
-    if (window.location.hash !== hash) history.replaceState(null, "", hash);
+    if (window.location.hash !== hash) history.replaceState(history.state, "", hash);
   }
 
   function go(index) {
@@ -64,7 +64,7 @@
   previous.addEventListener("click", () => go(current - 1));
   next.addEventListener("click", () => go(current + 1));
   jump.addEventListener("change", () => {
-    const requested = Number.parseInt(jump.value, 10);
+    const requested = Number(jump.value);
     if (Number.isInteger(requested)) go(requested - 1);
     else jump.value = String(current + 1);
   });

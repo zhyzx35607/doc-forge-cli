@@ -15,13 +15,15 @@ from doc_forge.render import _inline_text, _make_markdown
 
 _NOTES = re.compile(r"<!--\s*notes:\s*(.*?)-->", re.DOTALL | re.IGNORECASE)
 _MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdown"}
+_FRONT_MATTER = re.compile(r"\A---[ \t]*\r?\n.*?^---[ \t]*(?:\r?\n|\Z)", re.DOTALL | re.MULTILINE)
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(`+|~+)[ \t]*(?:\r?\n)?$")
 _PAGE_MARKER = re.compile(r"^ {0,3}---[ \t]*(?:\r?\n)?$")
 
 
 def _markdown_with_page_markers(text: str) -> str:
-    """让独占一行的 `---` 始终分页，同时保留代码围栏中的内容。"""
+    """让独占一行的 `---` 始终分页，同时保留代码围栏和 YAML 前置信息。"""
+    text = _FRONT_MATTER.sub("", text, count=1)
     lines = text.splitlines(keepends=True)
     normalized: list[str] = []
     fence_char: str | None = None
