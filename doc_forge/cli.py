@@ -446,7 +446,20 @@ def make_parser() -> argparse.ArgumentParser:
     )
     checklist_handbook.set_defaults(handler=_checklist_handbook)
 
-    merge = commands.add_parser("merge", help="用 CSV 名单批量生成个性化文档")
+    merge = commands.add_parser(
+        "merge",
+        help="用 CSV 名单批量生成个性化文档",
+        description=(
+            "把 UTF-8 CSV 表头对应的字段填入 Markdown 模板。模板使用 {{姓名}} 形式的占位符；"
+            "CSV 字段按普通文本处理。预览参数使用 CSV 物理行号，首行表头计为第 1 行。"
+        ),
+        epilog=(
+            "示例：\n"
+            "  doc-forge merge 邀请函.md 名单.csv --preview 2\n"
+            "  doc-forge merge 邀请函.md 名单.csv --name-field 姓名 --out 生成结果"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     merge.add_argument("template", type=Path, help="包含 {{字段名}} 占位符的 Markdown 模板")
     merge.add_argument("csv", type=Path, help="UTF-8 CSV 名单文件")
     merge.add_argument("--out", type=Path, help="批量生成时使用的文档输出目录")
