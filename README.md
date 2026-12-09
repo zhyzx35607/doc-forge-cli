@@ -130,13 +130,19 @@ uv run doc-forge merge examples/template_merge/invitation.md \
 uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
 ```
 
-打开 `dist/slides/index.html` 即可演示，也可以先查看完整参数：
+打开 `dist/slides/index.html` 即可演示。需要指定演示标题时添加 `--title "社区资料离线演示"`，也可以先查看完整参数：
 
 ```sh
 uv run doc-forge slides --help
 ```
 
-播放器支持方向键、空格和 PageUp / PageDown 翻页，Home / End 跳到首尾页；页面显示当前页码。点击“目录”可跳到指定幻灯片，也可使用 `#slide-3` 直接定位。讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看；备注不会出现在打印结果中。点击“打印 / PDF”会按每页一张的横向版式打开浏览器打印，可另存为 PDF。讲稿中的图片按相对路径解析并复制到输出目录，演示和打印都不依赖 CDN。完整讲稿、代码、原创 SVG 图示与备注见 [`examples/slides`](examples/slides)。
+播放器支持方向键、空格和 PageUp / PageDown 翻页，Home / End 跳到首尾页。页面显示当前页码，在页码输入框输入数字并按回车可直接跳转。点击“目录”也可选择幻灯片，或使用 `#slide-3` 直接定位。讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看，打印结果会隐藏备注。点击“打印 / PDF”会按每页一张的横向版式打开浏览器打印，可另存为 PDF。讲稿中的图片按相对路径解析并复制到输出目录，演示和打印都不依赖 CDN。完整讲稿、代码、原创 SVG 图示与备注见 [`examples/slides`](examples/slides)。
+
+安装下文的测试依赖和 Chromium 后，可以用真实 CLI 生成示例，断网验证浏览器翻页、页码跳转与备注切换，并检查打印 PDF 的页数、中文、代码和图片。
+
+```sh
+uv run python scripts/smoke-slides.py
+```
 
 ## 构建 Markdown 手册
 
@@ -296,6 +302,7 @@ uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
 uv run python scripts/smoke-template-merge.py
 uv run python scripts/smoke-api-reference.py
 uv run python scripts/smoke-epub-export.py
+uv run python scripts/smoke-slides.py
 uv run python examples/checklist_handbook/smoke.py
 uv build
 ```

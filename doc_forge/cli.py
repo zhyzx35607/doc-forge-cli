@@ -382,7 +382,8 @@ def make_parser() -> argparse.ArgumentParser:
         prog="doc-forge",
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
-            "生成可保存勾选进度的离线清单手册，或用 CSV 名单批量生成个性化文档。"
+            "将 Markdown 讲稿导出为离线幻灯片，生成可保存勾选进度的离线清单手册，"
+            "或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -422,7 +423,9 @@ def make_parser() -> argparse.ArgumentParser:
         epilog=(
             "独占一行的 --- 用于分页，本地图片会自动打包。"
             "\n备注语法：<!-- notes: 讲者备注 -->（浏览时按 N 查看）。\n\n"
-            "示例：doc-forge slides 演讲.md --out 演示稿"
+            "示例：doc-forge slides 演讲.md --out 演示稿 --title 离线分享\n"
+            "生成后直接打开“演示稿/index.html”，用方向键或空格翻页，输入页码跳转。\n"
+            "点击“打印 / PDF”可导出每页一张的 PDF，讲者备注在打印时自动隐藏。"
         ),
     )
     slides.add_argument("source", type=Path, help="Markdown 讲稿文件；独占一行的 --- 用于分页")

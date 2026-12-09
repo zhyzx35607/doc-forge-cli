@@ -26,16 +26,21 @@ TITLES = [
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--out", type=Path, default=ROOT / "dist" / "slides-smoke", help="演示与 PDF 输出目录"
+        "--out",
+        type=Path,
+        default=ROOT / "dist" / "slides-smoke",
+        help="演示与 PDF 输出目录",
     )
     output = parser.parse_args().out.resolve()
     output.mkdir(parents=True, exist_ok=True)
 
     executable = shutil.which("doc-forge")
-    command = [executable, "slides"] if executable else [sys.executable, "-m", "doc_forge.cli", "slides"]
-    subprocess.run(
-        [*command, str(SOURCE), "--out", str(output)], cwd=ROOT, check=True
+    command = (
+        [executable, "slides"]
+        if executable
+        else [sys.executable, "-m", "doc_forge.cli", "slides"]
     )
+    subprocess.run([*command, str(SOURCE), "--out", str(output)], cwd=ROOT, check=True)
 
     index = output / "index.html"
     pdf_path = output / "slides.pdf"
@@ -51,9 +56,11 @@ def main() -> int:
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on(
             "request",
-            lambda request: remote_requests.append(request.url)
-            if request.url.startswith(("http:", "https:"))
-            else None,
+            lambda request: (
+                remote_requests.append(request.url)
+                if request.url.startswith(("http:", "https:"))
+                else None
+            ),
         )
         page.goto(page_url)
         expect(page.locator(".slide")).to_have_count(len(TITLES))
@@ -61,7 +68,9 @@ def main() -> int:
         def current(number: int) -> None:
             expect(page.locator(".slide:visible")).to_have_count(1)
             expect(page.locator(f"#slide-{number}")).to_be_visible()
-            expect(page.locator("#slide-counter")).to_have_text(f"{number} / {len(TITLES)}")
+            expect(page.locator("#slide-counter")).to_have_text(
+                f"{number} / {len(TITLES)}"
+            )
             expect(page).to_have_url(f"{page_url}#slide-{number}")
             expect(page.locator(f"#slide-{number} :is(h1, h2)").first).to_have_text(
                 TITLES[number - 1]
@@ -73,11 +82,26 @@ def main() -> int:
         current(2)
         page.keyboard.press("ArrowLeft")
         current(1)
+        page.keyboard.press("End")
+        current(5)
+        expect(page.locator("#next-slide")).to_be_disabled()
+        page.keyboard.press("Home")
+        current(1)
+        expect(page.locator("#prev-slide")).to_be_disabled()
+        page.keyboard.press("t")
+        expect(page.locator("#slide-toc")).to_be_visible()
+        page.locator('#slide-toc a[href="#slide-2"]').click()
+        current(2)
+        expect(page.locator("#slide-toc")).to_be_hidden()
+        page.locator("#prev-slide").click()
+        current(1)
         page.locator("#next-slide").click()
         current(2)
         page.keyboard.press("Space")
         current(3)
-        expect(page.locator("#slide-3 pre.codehilite")).to_contain_text("def make_slide")
+        expect(page.locator("#slide-3 pre.codehilite")).to_contain_text(
+            "def make_slide"
+        )
         jump = page.locator("#slide-jump")
         jump.fill("4")
         jump.press("Enter")
@@ -90,9 +114,12 @@ def main() -> int:
         image = page.locator("#slide-4 img")
         expect(image).to_be_visible()
         page.wait_for_function(
-            "image => image.complete && image.naturalWidth > 0", arg=image.element_handle()
+            "image => image.complete && image.naturalWidth > 0",
+            arg=image.element_handle(),
         )
-        assert image.evaluate("image => image.currentSrc.startsWith('file:')"), "图片没有从本地加载"
+        assert image.evaluate("image => image.currentSrc.startsWith('file:')"), (
+            "图片没有从本地加载"
+        )
 
         page.keyboard.press("n")
         notes = page.locator("#slide-4 .speaker-notes")
@@ -111,6 +138,7 @@ def main() -> int:
         page.emulate_media(media="print")
         expect(page.locator(".slide:visible")).to_have_count(len(TITLES))
         expect(page.locator(".speaker-notes:visible")).to_have_count(0)
+        expect(page.locator(".deck-controls")).to_be_hidden()
         assert image.evaluate(
             "image => getComputedStyle(image).display !== 'none' && image.getBoundingClientRect().width > 0"
         ), "打印样式没有保留本地图片"
@@ -129,10 +157,15 @@ def main() -> int:
         assert abs(ratio - 16 / 9) < 0.02, f"PDF 不是横向 16:9：{ratio}"
     code_text = "".join((pdf.pages[2].extract_text() or "").split())
     assert "make_slide" in code_text, "PDF 缺少代码正文"
+    assert "将正文和离线标记一起保存" in code_text, "PDF 缺少中文代码注释"
     image_text = "".join((pdf.pages[3].extract_text() or "").split())
-    assert all(label in image_text for label in ("本机生成", "离线演示")), "PDF 缺少本地图示内容"
+    assert all(label in image_text for label in ("本机生成", "离线演示")), (
+        "PDF 缺少本地图示内容"
+    )
 
-    print(f"冒烟验证通过：断网播放、键盘翻页、页码定位、备注切换与 {len(pdf.pages)} 页 PDF。")
+    print(
+        f"冒烟验证通过：断网播放、键盘翻页、页码定位、备注切换与 {len(pdf.pages)} 页 PDF。"
+    )
     print(f"PDF：{pdf_path}")
     return 0
 

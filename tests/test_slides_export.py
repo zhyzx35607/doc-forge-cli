@@ -47,3 +47,21 @@ def test_cli_exports_offline_slides_with_page_content_and_local_image(tmp_path: 
     assert copied_images[0].read_bytes() == image.read_bytes()
     assert (output / "_docforge" / "slides.css").is_file()
     assert (output / "_docforge" / "slides.js").is_file()
+
+
+def test_leading_page_marker_preserves_first_slide(tmp_path: Path) -> None:
+    source = tmp_path / "talk.md"
+    source.write_text("---\n# 第一页\n\n---\n\n# 第二页\n", encoding="utf-8")
+    output = tmp_path / "presentation"
+    result = subprocess.run(
+        [sys.executable, "-m", "doc_forge.cli", "slides", str(source), "--out", str(output)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    page = (output / "index.html").read_text(encoding="utf-8")
+    assert page.count('class="slide"') == 2
+    assert "<h1>第一页</h1>" in page
+    assert "<h1>第二页</h1>" in page

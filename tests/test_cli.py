@@ -199,3 +199,16 @@ def test_merge_help_is_in_chinese(capsys) -> None:
     assert "用法：doc-forge merge" in help_text
     assert "CSV 字段按普通文本处理" in help_text
     assert "--preview CSV行号" in help_text
+
+
+def test_slides_help_explains_offline_presenting_and_printing(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["slides", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge slides" in help_text
+    assert "<!-- notes: 讲者备注 -->" in help_text
+    assert "演示稿/index.html" in help_text
+    assert "输入页码跳转" in help_text
+    assert "讲者备注在打印时自动隐藏" in help_text
