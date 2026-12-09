@@ -40,7 +40,7 @@ def main() -> int:
     if not executable:
         parser.error("找不到已安装的 doc-forge 命令；请先运行 uv sync --extra test")
     subprocess.run(
-        [executable, "slides", "--help"], cwd=ROOT, check=True, capture_output=True
+        [executable, "slides", "--help"], cwd=output.parent, check=True, capture_output=True
     )
     subprocess.run(
         [
@@ -52,7 +52,7 @@ def main() -> int:
             "--title",
             "离线演示冒烟检查",
         ],
-        cwd=ROOT,
+        cwd=output.parent,
         check=True,
     )
 
@@ -108,6 +108,20 @@ def main() -> int:
             )
 
         current(1)
+        page.goto(f"{page_url}#slide-4")
+        current(4)
+        expect(page.locator("#slide-4 .speaker-notes")).to_be_hidden()
+        jump = page.locator("#slide-jump")
+        jump.fill("2")
+        jump.press("Enter")
+        current(2)
+        page.go_back()
+        current(4)
+        page.go_forward()
+        current(2)
+        page.goto(page_url)
+        current(1)
+
         expect(page.locator("#slide-1 .speaker-notes")).to_be_hidden()
         page.keyboard.press("ArrowRight")
         current(2)
@@ -161,6 +175,10 @@ def main() -> int:
         notes = page.locator("#slide-4 .speaker-notes")
         expect(notes).to_be_visible()
         expect(notes).to_contain_text("断网模式")
+        page.keyboard.press("Escape")
+        expect(notes).to_be_hidden()
+        page.keyboard.press("n")
+        expect(notes).to_be_visible()
         page.locator("#notes-toggle").click()
         expect(notes).to_be_hidden()
         page.locator("#notes-toggle").click()

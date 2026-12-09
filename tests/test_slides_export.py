@@ -55,6 +55,39 @@ def test_cli_exports_offline_slides_with_page_content_and_local_image(tmp_path: 
     assert (output / "_docforge" / "slides.js").is_file()
 
 
+def test_cli_packages_shared_local_images(tmp_path: Path) -> None:
+    talk_dir = tmp_path / "讲稿 与 素材"
+    asset_dir = tmp_path / "共享图片"
+    talk_dir.mkdir()
+    asset_dir.mkdir()
+    source = talk_dir / "离线分享.md"
+    image = asset_dir / "架构 图.svg"
+    image.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" aria-label="本地架构图"/>',
+        encoding="utf-8",
+    )
+    source.write_text(
+        "# 本地资源\n\n![架构图](<../共享图片/架构 图.svg>)\n\n"
+        f"![绝对路径图](<{image.as_posix()}>)\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "离线输出"
+
+    result = subprocess.run(
+        [sys.executable, "-m", "doc_forge.cli", "slides", str(source), "--out", str(output)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    page = (output / "index.html").read_text(encoding="utf-8")
+    copied_images = list((output / "assets").glob("*.svg"))
+    assert len(copied_images) == 1
+    assert page.count(f'src="assets/{copied_images[0].name}"') == 2
+    assert copied_images[0].read_bytes() == image.read_bytes()
+
+
 def test_leading_page_marker_preserves_first_slide(tmp_path: Path) -> None:
     source = tmp_path / "talk.md"
     source.write_text("---\n# 第一页\n\n---\n\n# 第二页\n", encoding="utf-8")

@@ -123,13 +123,8 @@ def _local_image_url(href: str, source: Path, assets: dict[str, bytes]) -> str:
         return href
     if parsed.scheme or parsed.netloc:
         raise ValueError(f"离线幻灯片需要本地图片，请先下载并使用相对路径：{href}")
-    image_path = unquote(parsed.path).lstrip("/") if parsed.path.startswith("/") else unquote(parsed.path)
-    source_root = source.parent.resolve()
-    image = (source_root / image_path).resolve()
-    try:
-        image.relative_to(source_root)
-    except ValueError as error:
-        raise ValueError(f"幻灯片图片路径必须位于讲稿目录内：{href}") from error
+    # 图片路径遵循本地 Markdown 的用法，允许复用 ../assets 等共享素材。
+    image = (source.parent / unquote(parsed.path)).resolve()
     if not parsed.path or not image.is_file():
         raise ValueError(f"找不到幻灯片图片：{href}")
     content = image.read_bytes()
@@ -244,7 +239,7 @@ def build_slides(source: Path, output: Path, title: str | None = None) -> int:
     <button id="notes-toggle" type="button" aria-pressed="false">讲者备注</button>
     <button id="print-slides" type="button">打印 / PDF</button>
   </nav>
-  <p class="keyboard-help">← → / 空格 翻页 · Home / End 首尾页 · 输入页码跳转 · T 目录 · N 讲者备注 · Esc 关闭目录</p>
+  <p class="keyboard-help">← → / 空格 翻页 · Home / End 首尾页 · 输入页码跳转 · T 目录 · N 讲者备注 · Esc 收起目录或备注</p>
   <aside id="slide-toc" aria-label="幻灯片目录" hidden><h2>幻灯片目录</h2><ol>{"".join(contents)}</ol></aside>
 </body>
 </html>

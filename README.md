@@ -1,116 +1,36 @@
 # Doc Forge
 
-Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，或将任务清单制作为可勾选并记住进度的操作手册。
+Doc Forge 把 Markdown 变成可直接交付的本地文档：离线幻灯片、可搜索手册、操作清单，以及 PDF 和 EPUB。生成的网页自带样式、脚本与本地图片，不依赖 CDN，也不需要模型服务。
 
-使用 CSV 名单和 Markdown 模板，还能批量生成个性化通知、回执和邀请函。生成结果带有本地资源，不依赖在线 CDN，也不需要模型服务。
+- **离线演示：** 用 `---` 分页，键盘翻页、输入页码、查看讲者备注，浏览器按每页一张打印为 PDF。
+- **文档交付：** 从 Markdown 文件夹构建可搜索手册，打包本地资源，导出 HTML、PDF 和 EPUB。
+- **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，比较手册版本并起草发布说明。
 
 ## 安装与快速开始
 
-需要 Python 3.11 或更新版本。安装 [uv](https://docs.astral.sh/uv/)，然后在仓库中安装项目：
+需要 Python 3.11 或更新版本。在仓库根目录安装：
 
 ```sh
-uv sync
-uv run doc-forge build examples/handbook --out dist/handbook --serve
-```
-
-命令会构建手册、启动本机服务并打开浏览器。按 Ctrl-C 停止服务。也可以不使用 `--serve`，然后直接打开 `dist/handbook/index.html`。
-
-也可以用 `python3 -m pip install .` 安装到当前 Python 环境，安装后直接运行 `doc-forge`。例如，一条命令生成可离线演示的幻灯片：
-
-```sh
+python3 -m pip install .
 doc-forge slides examples/slides/讲稿.md --out dist/slides
 ```
 
-## 用 CSV 和模板批量生成文档
+在浏览器打开 `dist/slides/index.html`，即可演示包含代码、图片与讲者备注的 5 页中文示例。断网仍可使用；把整个 `dist/slides/` 目录复制到另一台电脑即可交付。
 
-准备一份 UTF-8 CSV 名单和一份 Markdown 模板，在模板中用 `{{字段名}}` 标出需要替换的位置。下面的示例是一份社区阅读交换会邀请函，包含十位虚构参加者：
-
-```sh
-uv run doc-forge merge examples/template_merge/invitation.md \
-  examples/template_merge/attendees.csv \
-  --out dist/invitations --name-field 姓名
-```
-
-生成前会检查模板引用的字段是否都在 CSV 表头中，以及文件名是否重复。有问题时会列出字段或对应的 CSV 行号并停止生成。可以先预览 CSV 中某条记录，表头是第 1 行，记录按它在 CSV 文件中开始的物理行定位，多行单元格会占用后续行号：
+也可以使用 [uv](https://docs.astral.sh/uv/) 安装和运行：
 
 ```sh
-uv run doc-forge merge --help
-uv run doc-forge merge examples/template_merge/invitation.md \
-  examples/template_merge/attendees.csv --name-field 姓名 --preview 2
+uv sync
+uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
 ```
 
-批量生成后，输出目录中每位参加者各有一份 Markdown 和可离线打开的 HTML，并附有 `index.html` 索引页。直接打开 `dist/invitations/index.html`，点击姓名即可阅读文档。同一命令再次生成会更新同名文档和索引，输出路径命中模板或源 CSV 时会停止。
-
-CSV 支持中文、带引号字段和多行单元格。字段中的 `&`、`<东门>`、`*星号*` 和字面值 `{{姓名}}` 都会按普通文本显示，不会执行 HTML、Markdown 或再次替换占位符。多行内容会在 HTML 中换行显示。下面展示完整原创邀请函和十人名单，仓库中的 UTF-8 文件见 [`examples/template_merge`](examples/template_merge)。
-
-邀请函模板使用 `{{字段名}}` 引用名单列：
-
-~~~markdown
-# {{活动名称}}｜邀请函
-
-**邀请对象：** {{姓名}}
-
-**日期：** {{日期}} · {{时间}}
-
-**地点：** {{地点}}
-
-## 邀请
-
-{{姓名}}，你好！
-
-我们想邀请你参加这场轻松的社区阅读交换会。带来一本愿意分享的书，也可以只带好奇心来逛逛。现场会有交换书架、短篇朗读和自由交流时间。
-
-## 给你的提醒
-
-{{备注}}
-
-期待在书页之间与你相见！
-
-社区阅读小组
-~~~
-
-名单中每一行对应一位参加者，特殊字符、引号、字面占位符和多行备注也有示例：
-
-~~~csv
-姓名,活动名称,日期,时间,地点,备注
-林溪,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,欢迎带一本适合交换的书。
-周屿,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,现场提供书签和便签纸。
-陈星,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,如有喜欢的短篇，也欢迎带来朗读。
-许岚,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,"带上你喜欢的“书”与 & 标记；展板位置在 <东门>。字面内容 {{姓名}} 和 *星号* 会原样显示；主持人说：""欢迎来玩！"""
-顾禾,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,我们会准备无咖啡因的热茶。
-沈知,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,请在入口处领取手写名牌。
-叶明,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,可以把想交换的书提前贴上小纸条。
-唐晓,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,活动中途可随时进出，不必担心迟到。
-苏乔,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,"""朗读环节""完全自愿，也可以安静地听。"
-白川,春日纸上漫游,2027年5月22日,14:00—16:30,云杉社区活动室（二层）,"入口在社区花园旁。
-到场后请看蓝色指示牌。"
-~~~
-
-在批量生成前，CLI 会检查模板字段和生成文件名。下面两个错误名单是可直接运行的检查示例，失败时不会创建输出目录。
+查看所有命令用 `doc-forge --help`；构建并预览现有手册示例用：
 
 ```sh
-uv run doc-forge merge examples/template_merge/invitation.md \
-  examples/template_merge/缺少备注.csv \
-  --out /tmp/邀请函缺字段 --name-field 姓名
+doc-forge build examples/handbook --out dist/handbook --serve
 ```
 
-```text
-模板使用了 CSV 表头中不存在的字段：
-  - 备注：模板第 17 行
-请修正模板或 CSV 后重新生成。
-```
-
-```sh
-uv run doc-forge merge examples/template_merge/invitation.md \
-  examples/template_merge/重复姓名.csv \
-  --out /tmp/邀请函重名 --name-field 姓名
-```
-
-```text
-以下文件名重复，请检查对应 CSV 行：
-  - doc-林溪：第 2、3 行
-请修正模板或 CSV 后重新生成。
-```
+`--serve` 会启动本机服务并打开浏览器，按 Ctrl-C 停止。下面的 `uv run doc-forge` 命令也可以直接改为已安装的 `doc-forge`。
 
 ## 从 Markdown 生成离线幻灯片
 
@@ -147,15 +67,37 @@ uv run doc-forge slides --help
 - 用方向键、空格或 PageUp / PageDown 翻页，Home / End 跳到首尾页。
 - 在控制栏输入页码并按回车跳转；点击“目录”或按 `T` 选页，地址中的 `#slide-3` 可直接定位第 3 页。
 - 讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看；再次操作即可收起。
-- 点击“打印 / PDF”，在浏览器打印窗口选择“另存为 PDF”。每张幻灯片对应一页横向打印稿，操作控件和讲者备注始终隐藏。
+- 点击“打印 / PDF”，在浏览器打印窗口选择“另存为 PDF”。每张幻灯片对应一页横向 16:9 打印稿，操作控件和讲者备注始终隐藏。打印时关闭浏览器页眉页脚，保留网页定义的页面尺寸。
 
-图片请使用讲稿所在目录内的相对路径 Markdown 语法引用；生成时会将图片复制到输出目录。导出的页面会阻止原始 HTML 中的联网资源；请将需要的图片等素材放在本地。为确保打印时每页内容完整，请控制单页文字、代码和图片的数量。完整原创讲稿、代码、SVG 图示与离线演示步骤见 [`examples/slides/README.md`](examples/slides/README.md)。
+图片请使用相对讲稿的本地路径通过 Markdown 语法引用；也可以使用 `../assets/图.png` 等共享本地资源路径，生成时会复制到输出目录。导出的页面会阻止原始 HTML 中的联网资源；请将需要的图片等素材放在本地。为确保打印时每页内容完整，请控制单页文字、代码和图片的数量。完整原创讲稿、代码、SVG 图示与离线演示步骤见 [`examples/slides/README.md`](examples/slides/README.md)。
 
 按下方“开发与验证”安装测试依赖和 Chromium 后，可用已安装的真实 CLI 生成示例，并在断网浏览器中验证翻页、页码跳转、备注切换和图片加载。脚本还会生成 PDF，检查每页分页、中文、代码、图示及备注隐藏效果：
 
 ```sh
 uv run python scripts/smoke-slides.py --out .tmp/slides-smoke
 ```
+
+## 用 CSV 和模板批量生成文档
+
+准备一份 UTF-8 CSV 名单和一份 Markdown 模板，在模板中用 `{{字段名}}` 标出需要替换的位置。下面的示例是一份社区阅读交换会邀请函，包含十位虚构参加者：
+
+```sh
+uv run doc-forge merge examples/template_merge/invitation.md \
+  examples/template_merge/attendees.csv \
+  --out dist/invitations --name-field 姓名
+```
+
+生成前会检查模板引用的字段是否都在 CSV 表头中，以及文件名是否重复。有问题时会列出字段或对应的 CSV 行号并停止生成。可以先预览 CSV 中某条记录，表头是第 1 行，记录按它在 CSV 文件中开始的物理行定位，多行单元格会占用后续行号：
+
+```sh
+uv run doc-forge merge --help
+uv run doc-forge merge examples/template_merge/invitation.md \
+  examples/template_merge/attendees.csv --name-field 姓名 --preview 2
+```
+
+批量生成后，输出目录中每位参加者各有一份 Markdown 和可离线打开的 HTML，并附有 `index.html` 索引页。直接打开 `dist/invitations/index.html`，点击姓名即可阅读文档。同一命令再次生成会更新同名文档和索引，输出路径命中模板或源 CSV 时会停止。
+
+CSV 支持中文、带引号字段和多行单元格。字段中的 `&`、`<东门>`、`*星号*` 和字面值 `{{姓名}}` 都会按普通文本显示，不会执行 HTML、Markdown 或再次替换占位符。多行内容会在 HTML 中换行显示。完整原创模板、十人名单以及缺少字段、重复姓名的错误输入见 [`examples/template_merge`](examples/template_merge)。
 
 ## 构建 Markdown 手册
 

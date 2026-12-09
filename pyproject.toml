@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "doc-forge-cli"
 version = "0.1.0"
-description = "Build searchable offline handbooks from Markdown folders"
+description = "将 Markdown 生成为可搜索的离线手册、演示幻灯片和电子书"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

@@ -52,8 +52,10 @@
 
   function go(index) {
     const position = Math.max(0, Math.min(slides.length - 1, index));
-    if (position !== current) window.location.hash = `slide-${position + 1}`;
-    else show(position);
+    show(position);
+    if (window.location.hash !== `#slide-${position + 1}`) {
+      window.location.hash = `slide-${position + 1}`;
+    }
   }
 
   function toggleNotes() {
@@ -75,6 +77,7 @@
     if (event.key !== "Enter") return;
     event.preventDefault();
     jumpToPage();
+    document.getElementById("slides").focus({ preventScroll: true });
   });
   contentsButton.addEventListener("click", () => setContents(contents.hidden));
   notesButton.addEventListener("click", toggleNotes);
@@ -107,14 +110,34 @@
       case "t":
       case "T": setContents(contents.hidden); break;
       case "Escape":
-        if (contents.hidden) return;
-        setContents(false);
-        contentsButton.focus();
+        if (!contents.hidden) {
+          setContents(false);
+          contentsButton.focus();
+        } else if (showNotes) {
+          toggleNotes();
+          notesButton.focus();
+        } else return;
         break;
       default: return;
     }
     event.preventDefault();
   });
+
+  // Keep each page intact when a code block or image makes a slide taller.
+  function fitForPrint() {
+    slides.forEach((slide) => {
+      const content = slide.querySelector(".slide-content");
+      const scale = Math.min(1, content.clientHeight / content.scrollHeight,
+        content.clientWidth / content.scrollWidth);
+      content.style.setProperty("--print-scale", String(scale));
+    });
+  }
+
+  const printMedia = window.matchMedia("print");
+  printMedia.addEventListener("change", (event) => {
+    if (event.matches) fitForPrint();
+  });
+  window.addEventListener("beforeprint", fitForPrint);
   window.addEventListener("hashchange", readAddress);
   readAddress();
 })();
