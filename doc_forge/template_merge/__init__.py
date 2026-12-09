@@ -388,7 +388,7 @@ def generate_documents(plan: MergePlan, output: Path) -> Path:
     if output.exists() and not output.is_dir():
         raise ValueError(f"输出路径不是文件夹：{output}")
 
-    rendered = [render_preview(plan, row_number) for row_number in plan.row_numbers]
+    rendered = [_render_row(plan.template_text, row) for row in plan.rows]
     targets = [
         target
         for name in plan.output_names

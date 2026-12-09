@@ -4,6 +4,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from doc_forge import cli
 
 
@@ -186,3 +188,14 @@ def test_merge_cli_previews_and_generates_offline_documents(tmp_path: Path, caps
     warning = capsys.readouterr().out
     assert "文件名重复" in warning and "第 2、3 行" in warning
     assert not duplicate_output.exists()
+
+
+def test_merge_help_is_in_chinese(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["merge", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge merge" in help_text
+    assert "CSV 字段按普通文本处理" in help_text
+    assert "--preview CSV行号" in help_text

@@ -90,6 +90,24 @@ def test_merge_reports_missing_fields_and_duplicate_names_before_writing(
     assert not output.exists()
 
 
+def test_merge_reports_names_colliding_after_filename_sanitizing(
+    tmp_path: Path, capsys
+) -> None:
+    template = tmp_path / "模板.md"
+    template.write_text("# {{姓名}}\n", encoding="utf-8")
+    roster = tmp_path / "名单.csv"
+    _write_csv(roster, [{"姓名": "林/溪"}, {"姓名": "林:溪"}], ["姓名"])
+    output = tmp_path / "输出"
+
+    assert cli.main([
+        "merge", str(template), str(roster), "--out", str(output), "--name-field", "姓名",
+    ]) == 2
+
+    message = capsys.readouterr().out
+    assert "doc-林-溪" in message and "第 2、3 行" in message
+    assert not output.exists()
+
+
 @pytest.mark.parametrize("input_kind", ["模板", "CSV"])
 def test_merge_never_overwrites_inputs(tmp_path: Path, input_kind: str) -> None:
     folder = tmp_path / input_kind

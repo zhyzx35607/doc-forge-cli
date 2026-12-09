@@ -5,16 +5,38 @@ from __future__ import annotations
 
 import argparse
 import csv
+from html.parser import HTMLParser
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote
 
+from markdown_it import MarkdownIt
+
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "template_merge"
 TEMPLATE = EXAMPLE / "invitation.md"
 ROSTER = EXAMPLE / "attendees.csv"
+
+
+class _TextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"br", "h1", "h2", "h3", "li", "p"}:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def _markdown_text(markdown: str) -> str:
+    parser = _TextExtractor()
+    parser.feed(MarkdownIt().render(markdown))
+    return " ".join("".join(parser.parts).split())
 
 
 def _command(*arguments: str | Path) -> subprocess.CompletedProcess[str]:
@@ -39,7 +61,9 @@ def _check_errors(directory: Path, rows: list[dict[str, str]]) -> None:
     _write_csv(missing, [{key: value for key, value in rows[0].items() if key != "备注"}])
     output = directory / "缺列输出"
     result = _command("merge", TEMPLATE, missing, "--out", output, "--name-field", "姓名")
-    assert result.returncode and "备注" in result.stdout + result.stderr
+    message = result.stdout + result.stderr
+    assert result.returncode and "备注" in message
+    assert "模板第 17 行" in message, "缺失字段提示应包含模板行号"
     assert not output.exists(), "缺列校验失败后不应创建输出"
 
     duplicate = directory / "重名.csv"
@@ -123,6 +147,7 @@ def main() -> int:
     preview = _command("merge", TEMPLATE, ROSTER, "--name-field", "姓名", "--preview", "2")
     assert preview.returncode == 0, preview.stderr
     assert rows[0]["姓名"] in preview.stdout and rows[0]["日期"] in preview.stdout
+    assert rows[0]["备注"] in preview.stdout
 
     if args.out:
         output = args.out.resolve()
@@ -143,7 +168,10 @@ def main() -> int:
         for row in rows:
             document = next(path for path in markdown_files if row["姓名"] in path.read_text(encoding="utf-8"))
             text = document.read_text(encoding="utf-8")
-            assert row["姓名"] in text and row["日期"] in text
+            rendered_text = _markdown_text(text)
+            formatted_note = " ".join(row["备注"].split())
+            assert row["姓名"] in rendered_text and row["日期"] in rendered_text
+            assert formatted_note in rendered_text
 
         _check_errors(output.parent, rows)
         _check_input_protection(output.parent)
