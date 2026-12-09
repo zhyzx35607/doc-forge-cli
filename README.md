@@ -190,6 +190,12 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/office-checklist
 
 打印视图会保留当前勾选状态，并隐藏屏幕操作控件，便于现场携带纸质清单。示例和本地图片见 [`examples/checklist_handbook`](examples/checklist_handbook)。
 
+在已安装 Playwright Chromium 的开发环境中，可以运行示例自带的真实浏览器冒烟检查。脚本会调用已安装的 `doc-forge` 命令生成这份清单，在本地离线浏览器中检查勾选、刷新、导入导出、打印和源文件未被改写：
+
+```sh
+uv run python examples/checklist_handbook/smoke.py
+```
+
 ## 生成离线 OpenAPI 接口手册
 
 提供 OpenAPI 3.0 或 3.1 的本地 JSON、YAML 文件，直接生成浏览器可打开的静态手册：

@@ -435,13 +435,14 @@ def make_parser() -> argparse.ArgumentParser:
         help="将 Markdown 清单导出为可勾选的离线操作手册",
         description=(
             "将含有 - [ ] 或 - [x] 任务项的 Markdown 文件生成无需联网即可打开的交互式 HTML，"
-            "并打包 Markdown 中引用的本地图片。"
+            "并打包 Markdown 中引用的本地图片。手册包含章节目录、完成进度、未完成筛选、进度导入导出和打印。"
         ),
         epilog=(
             "示例：doc-forge checklist-handbook 安装清单.md --out 安装手册\n\n"
-            "生成后打开“安装手册/index.html”。勾选进度保存在本机当前浏览器中，"
-            "不会写入 Markdown，也不会上传或同步。浏览器或设备更换后，在手册页导出进度 JSON，"
-            "再打开相同清单生成的手册并导入该文件。"
+            "生成后打开“安装手册/index.html”。勾选进度保存在本机当前浏览器配置中，"
+            "按原始 Markdown 内容区分；不会写入 Markdown，也不会上传或同步。"
+            "浏览器配置或设备更换后，在手册页导出 JSON，再打开由同一份 Markdown 生成的手册并导入该文件。"
+            "部分浏览器限制 file:// 页面的本地存储；如需稳定保存，请使用本机静态文件服务并始终从同一地址打开。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

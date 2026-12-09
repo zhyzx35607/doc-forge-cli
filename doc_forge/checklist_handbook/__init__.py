@@ -217,7 +217,11 @@ def build_checklist_handbook(source: Path, output: Path, title: str | None = Non
 
     md.renderer.rules["heading_close"] = render_heading_close
     body = md.renderer.render(tokens, md.options, {})
-    document_id = hashlib.sha256(source.read_bytes()).hexdigest()
+    # The identity represents the Markdown content, not its path or byte-level
+    # encoding. ``utf-8-sig`` and text-mode newline handling above normalize a
+    # BOM and CRLF/LF differences so copies of the same handbook can share
+    # progress files across common editors and operating systems.
+    document_id = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
     unsectioned_progress = (
         '<p class="unsectioned-progress" data-section-progress="unsectioned" '
         'data-section-label="未分章清单">未分章清单 0 / 0 项</p>'

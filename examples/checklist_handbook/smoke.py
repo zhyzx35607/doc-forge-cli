@@ -258,14 +258,12 @@ def exercise_browser(site: Path, progress_file: Path) -> int:
                 raise RuntimeError("打印视图未保留当前勾选状态")
             if imported_page.locator("#checklist-handbook input[type=checkbox]:visible").count() != total:
                 raise RuntimeError("打印视图未显示全部清单项")
-            print_marks = imported_page.locator(
-                "#checklist-handbook input[type=checkbox]"
-            ).evaluate_all(
-                "boxes => boxes.map(box => getComputedStyle(box, '::after').content)"
+            print_boxes = imported_page.locator("#checklist-handbook input[type=checkbox]")
+            print_appearance = print_boxes.evaluate_all(
+                "boxes => boxes.map(box => getComputedStyle(box).appearance)"
             )
-            expected_marks = ['"✓"'] * COMPLETED_COUNT + ["none"] * (total - COMPLETED_COUNT)
-            if print_marks != expected_marks:
-                raise RuntimeError("打印样式没有按当前勾选状态显示勾选符号")
+            if print_appearance != ["auto"] * total:
+                raise RuntimeError("打印视图没有保留浏览器原生复选框及其勾选状态")
             if not imported_page.pdf():
                 raise RuntimeError("浏览器未能生成打印预览 PDF")
             imported_page.emulate_media(media="screen")

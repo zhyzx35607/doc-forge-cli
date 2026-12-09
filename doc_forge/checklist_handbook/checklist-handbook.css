@@ -234,22 +234,13 @@ button:hover, .button-like:hover { background: var(--accent-soft); border-color:
   .task-label[hidden] { display: inline-flex !important; }
   li[data-task-row][hidden] { display: list-item !important; }
   .task-checkbox {
-    appearance: none;
+    appearance: auto;
     width: .95rem;
     height: .95rem;
-    border: 1px solid #222;
-    border-radius: .12rem;
-    background: #fff;
+    accent-color: #111;
     vertical-align: -.15rem;
-  }
-  .task-checkbox:checked::after {
-    content: "✓";
-    display: block;
-    color: #000;
-    font-size: .85rem;
-    font-weight: 800;
-    line-height: .85rem;
-    text-align: center;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
   .task-label { break-inside: avoid; }
   #checklist-handbook pre, #checklist-handbook img, #checklist-handbook table { break-inside: avoid; }

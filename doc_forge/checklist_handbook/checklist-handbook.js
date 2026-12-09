@@ -5,6 +5,7 @@
   if (!handbook) return;
 
   const boxes = Array.from(handbook.querySelectorAll("input.task-checkbox[data-task-id]"));
+  const taskIds = new Set(boxes.map((box) => box.dataset.taskId));
   const summary = document.querySelector("#progress-summary");
   const progress = document.querySelector("#overall-progress");
   const status = document.querySelector("#progress-status");
@@ -45,11 +46,16 @@
     if (!completed || typeof completed !== "object" || Array.isArray(completed)) {
       throw new Error("进度文件格式不正确。");
     }
-    for (const box of boxes) {
-      const taskId = box.dataset.taskId;
-      if (Object.prototype.hasOwnProperty.call(completed, taskId) && typeof completed[taskId] !== "boolean") {
+    for (const [taskId, value] of Object.entries(completed)) {
+      if (!taskIds.has(taskId)) {
+        throw new Error("进度文件包含当前手册中不存在的任务。");
+      }
+      if (typeof value !== "boolean") {
         throw new Error("进度文件中的任务状态必须是布尔值。");
       }
+    }
+    if (!allowMissingCompleted && Object.keys(completed).length !== taskIds.size) {
+      throw new Error("进度文件不完整，请选择从这份手册导出的 JSON 文件。");
     }
     return completed;
   }
@@ -137,6 +143,9 @@
   }
 
   document.querySelector("#clear-progress")?.addEventListener("click", () => {
+    if (boxes.some((box) => box.checked) && !window.confirm("要清空这份手册在本机保存的全部勾选进度吗？此操作无法撤销。")) {
+      return;
+    }
     for (const box of boxes) box.checked = false;
     saveAndRefresh("已清空本份手册的勾选进度。", "success");
   });
