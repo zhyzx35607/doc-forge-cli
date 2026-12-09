@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -88,6 +89,32 @@ def assert_summary(page, done: int, total: int) -> None:
         raise RuntimeError(f"进度显示不正确，应为 {done}/{total}，实际为：{summary!r}")
 
 
+def assert_section_progress(page) -> None:
+    expected: dict[str, list[int]] = {}
+    boxes = page.locator("#checklist-handbook input.task-checkbox")
+    for box in boxes.all():
+        for section_id in json.loads(box.get_attribute("data-section-ids") or "[]"):
+            counts = expected.setdefault(section_id, [0, 0])
+            counts[1] += 1
+            if box.is_checked():
+                counts[0] += 1
+
+    badges = page.locator("[data-section-progress]")
+    for badge in badges.all():
+        section_id = badge.get_attribute("data-section-progress") or ""
+        counts = expected.get(section_id)
+        if counts is None:
+            raise RuntimeError(f"手册显示了没有对应任务的章节进度：{section_id}")
+        numbers = [int(number) for number in re.findall(r"\d+", badge.inner_text())]
+        percent = round(counts[0] / counts[1] * 100)
+        if numbers[:3] != [counts[0], counts[1], percent]:
+            raise RuntimeError(
+                f"章节进度不正确，{section_id} 应为 {counts[0]}/{counts[1]}，实际为：{badge.inner_text()!r}"
+            )
+    if badges.count() != len(expected):
+        raise RuntimeError(f"章节进度标记数量不正确，应为 {len(expected)}，实际为 {badges.count()}")
+
+
 def import_progress(page, progress_file: Path) -> None:
     control = page.locator("#import-progress")
     tag = control.evaluate("element => element.tagName.toLowerCase()")
@@ -144,6 +171,7 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             if any(checked_items(page)):
                 raise RuntimeError("新生成的手册不应预先勾选清单项")
             assert_summary(page, 0, total)
+            assert_section_progress(page)
 
             for index_in_list in range(COMPLETED_COUNT):
                 boxes.nth(index_in_list).check()
@@ -151,6 +179,7 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             if checked_items(page) != expected:
                 raise RuntimeError("浏览器未能勾选预期的前三项")
             assert_summary(page, COMPLETED_COUNT, total)
+            assert_section_progress(page)
 
             page.locator("#show-incomplete").click()
             visible_boxes = page.locator("#checklist-handbook input[type=checkbox]:visible").count()
@@ -164,6 +193,7 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             if checked_items(page) != expected:
                 raise RuntimeError("刷新后本机进度没有恢复")
             assert_summary(page, COMPLETED_COUNT, total)
+            assert_section_progress(page)
 
             page.close()
             page = first_context.new_page()
@@ -173,6 +203,7 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             if checked_items(page) != expected:
                 raise RuntimeError("关闭并重新打开手册后本机进度没有恢复")
             assert_summary(page, COMPLETED_COUNT, total)
+            assert_section_progress(page)
 
             with page.expect_download() as download:
                 page.locator("#export-progress").click()
@@ -196,10 +227,12 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
             if checked_items(imported_page) != expected:
                 raise RuntimeError("导入进度后未恢复原来的勾选项")
             assert_summary(imported_page, COMPLETED_COUNT, total)
+            assert_section_progress(imported_page)
 
             imported_page.reload(wait_until="load")
             if checked_items(imported_page) != expected:
                 raise RuntimeError("导入的进度在刷新后没有保留")
+            assert_section_progress(imported_page)
             imported_page.locator("#show-incomplete").click()
             imported_page.emulate_media(media="print")
             if not imported_page.evaluate("() => matchMedia('print').matches"):
@@ -218,6 +251,20 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
                 raise RuntimeError("打印样式没有按当前勾选状态显示勾选符号")
             if not imported_page.pdf():
                 raise RuntimeError("浏览器未能生成打印预览 PDF")
+            imported_page.emulate_media(media="screen")
+            imported_page.evaluate(
+                """() => {
+                  const print = window.print.bind(window);
+                  window.__checklistPrintCalled = false;
+                  window.print = () => {
+                    window.__checklistPrintCalled = true;
+                    print();
+                  };
+                }"""
+            )
+            imported_page.locator("#print-handbook").click()
+            if not imported_page.evaluate("() => window.__checklistPrintCalled"):
+                raise RuntimeError("打印按钮没有调用浏览器打印功能")
 
             imported_page.emulate_media(media="screen")
             imported_page.on("dialog", lambda dialog: dialog.accept())
@@ -227,10 +274,12 @@ def exercise_browser(site: Path, progress_file: Path) -> None:
                 timeout=5000,
             )
             assert_summary(imported_page, 0, total)
+            assert_section_progress(imported_page)
             imported_page.reload(wait_until="load")
             if any(checked_items(imported_page)):
                 raise RuntimeError("清空后的进度在刷新后没有保留")
             assert_summary(imported_page, 0, total)
+            assert_section_progress(imported_page)
 
             unexpected = [url for url in requests if not url.startswith(("file:", "data:"))]
             if unexpected:

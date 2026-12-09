@@ -32,7 +32,9 @@ def test_nested_tasks_update_parent_chapter_and_code_is_not_a_task(tmp_path: Pat
     source.write_text(
         "# Guide\n\n## Setup\n\n- [ ] Parent task\n  - [x] Nested task\n\n"
         "### Details\n\n- [ ] Detail task\n\n## Finish\n\n- [x] Final task\n\n"
-        "```markdown\n- [ ] Example inside code\n```\n",
+        "- [ ]\n\n- \\[ ] Literal marker\n\n- Ordinary parent\n\n"
+        "  ```markdown\n  - [ ] Example inside code\n  ```\n\n"
+        "  [ ] Text after code\n\n```markdown\n- [ ] Example inside code\n```\n",
         encoding="utf-8",
     )
     original = hashlib.sha256(source.read_bytes()).digest()
@@ -41,11 +43,14 @@ def test_nested_tasks_update_parent_chapter_and_code_is_not_a_task(tmp_path: Pat
     parsed = HandbookParser()
     parsed.feed(page)
 
-    assert len(parsed.tasks) == 4
-    assert len(parsed.rows) == 4
+    assert len(parsed.tasks) == 5
+    assert len(parsed.rows) == 5
     memberships = [json.loads(task["data-section-ids"] or "[]") for task in parsed.tasks]
     assert memberships[0] == ["guide", "setup"]
     assert memberships[2] == ["guide", "setup", "details"]
+    assert parsed.tasks[4]["aria-label"] == "任务 5"
+    assert "Literal marker" in page
+    assert "Text after code" in page
     assert 'data-section-progress="guide"' in page
     assert 'data-section-progress="setup"' in page
     assert "Example inside code" in page

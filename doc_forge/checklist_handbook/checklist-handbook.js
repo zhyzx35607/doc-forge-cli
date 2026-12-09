@@ -33,6 +33,27 @@
     };
   }
 
+  function validateProgress(data, allowMissingCompleted = false) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("进度文件格式不正确。");
+    }
+    if (data.format !== format || data.version !== 1 || data.handbook !== handbook.dataset.handbookId) {
+      throw new Error("这份进度文件不属于当前版本的手册。");
+    }
+
+    const completed = data.completed === undefined && allowMissingCompleted ? {} : data.completed;
+    if (!completed || typeof completed !== "object" || Array.isArray(completed)) {
+      throw new Error("进度文件格式不正确。");
+    }
+    for (const box of boxes) {
+      const taskId = box.dataset.taskId;
+      if (Object.prototype.hasOwnProperty.call(completed, taskId) && typeof completed[taskId] !== "boolean") {
+        throw new Error("进度文件中的任务状态必须是布尔值。");
+      }
+    }
+    return completed;
+  }
+
   function save() {
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(progressFile()));
@@ -87,16 +108,21 @@
   }
 
   function restore() {
+    let saved;
     try {
-      const saved = window.localStorage.getItem(storageKey);
-      if (!saved) return;
-      const data = JSON.parse(saved);
-      if (data.format !== format || data.version !== 1 || data.handbook !== handbook.dataset.handbookId) return;
-      const completed = data.completed || {};
-      for (const box of boxes) box.checked = completed[box.dataset.taskId] === true;
+      saved = window.localStorage.getItem(storageKey);
     } catch (_error) {
       storageAvailable = false;
       announce("浏览器未允许读取本地进度；当前勾选仍可使用，关闭页面后可能无法保留。", "error");
+      return;
+    }
+    if (!saved) return;
+
+    try {
+      const completed = validateProgress(JSON.parse(saved), true);
+      for (const box of boxes) box.checked = completed[box.dataset.taskId] === true;
+    } catch (_error) {
+      announce("本机保存的进度格式无效，已忽略。", "error");
     }
   }
 
@@ -138,14 +164,14 @@
     const file = input.files?.[0];
     if (!file) return;
     try {
-      const data = JSON.parse(await file.text());
-      if (data.format !== format || data.version !== 1 || data.handbook !== handbook.dataset.handbookId) {
-        throw new Error("这份进度文件不属于当前版本的手册。");
+      let data;
+      try {
+        data = JSON.parse(await file.text());
+      } catch (_error) {
+        throw new Error("无法读取进度文件，请选择有效的 JSON 文件。");
       }
-      if (!data.completed || typeof data.completed !== "object" || Array.isArray(data.completed)) {
-        throw new Error("进度文件格式不正确。");
-      }
-      for (const box of boxes) box.checked = data.completed[box.dataset.taskId] === true;
+      const completed = validateProgress(data);
+      for (const box of boxes) box.checked = completed[box.dataset.taskId] === true;
       saveAndRefresh("进度已导入并保存在本机。", "success");
     } catch (error) {
       announce(error.message || "无法读取进度文件。", "error");

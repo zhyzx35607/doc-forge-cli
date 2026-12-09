@@ -382,7 +382,7 @@ def make_parser() -> argparse.ArgumentParser:
         prog="doc-forge",
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
-            "或用 CSV 名单批量生成个性化文档。"
+            "生成可保存勾选进度的离线清单手册，或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -435,12 +435,15 @@ def make_parser() -> argparse.ArgumentParser:
         help="将 Markdown 清单导出为可勾选的离线操作手册",
         description=(
             "将含有 - [ ] 或 - [x] 任务项的 Markdown 文件生成无需联网即可打开的交互式 HTML，"
-            "并打包 Markdown 图片。"
+            "并打包 Markdown 中引用的本地图片。"
         ),
         epilog=(
-            "勾选进度保存在此设备当前浏览器的本地存储中，不会写入 Markdown 或上传。"
-            "需要携带进度时，在手册页导出 JSON，再在另一浏览器或设备打开相同内容的手册并导入。"
+            "示例：doc-forge checklist-handbook 安装清单.md --out 安装手册\n\n"
+            "生成后打开“安装手册/index.html”。勾选进度保存在本机当前浏览器中，"
+            "不会写入 Markdown，也不会上传或同步。浏览器或设备更换后，在手册页导出进度 JSON，"
+            "再打开相同清单生成的手册并导入该文件。"
         ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     checklist_handbook.add_argument("source", type=Path, help="包含任务清单的 Markdown 文件")
     checklist_handbook.add_argument("--out", required=True, type=Path, help="离线手册输出目录")

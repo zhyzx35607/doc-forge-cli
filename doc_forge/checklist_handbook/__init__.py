@@ -15,36 +15,44 @@ from pygments.formatters import HtmlFormatter
 
 from doc_forge.render import _inline_text, _make_markdown, _set_heading_ids
 
-_TASK_MARKER = re.compile(r"^\s*\[([ xX])\]\s+")
+_TASK_MARKER = re.compile(r"^\s*\[([ xX])\](?:\s+|$)")
 
 
 def _task_text(inline: Token) -> str:
     if not inline.children:
-        return inline.content
+        return ""
     return " ".join(
         child.content.strip()
         for child in inline.children
-        if child.type in {"text", "code_inline"} and child.content.strip()
+        if child.type in {"text", "code_inline", "image"} and child.content.strip()
     )
 
 
 def _add_tasks(tokens: list[Token]) -> tuple[int, dict[str, str]]:
     """Turn Markdown checkbox markers into labeled inputs and return counts."""
-    heading_stack: list[tuple[int, str]] = []
+    heading_stack: list[tuple[int, int, str]] = []
     all_sections: dict[str, str] = {"unsectioned": "未分章清单"}
     used_sections: set[str] = set()
     task_number = 0
 
     for index, token in enumerate(tokens):
+        # Heading scopes end when the Markdown container that held them ends.
+        # Token levels expose this for blockquotes, lists, and other nesting.
+        while heading_stack and heading_stack[-1][0] > token.level:
+            heading_stack.pop()
         if token.type == "heading_open":
             level = int(token.tag[1:])
-            while heading_stack and heading_stack[-1][0] >= level:
+            while (
+                heading_stack
+                and heading_stack[-1][0] == token.level
+                and heading_stack[-1][1] >= level
+            ):
                 heading_stack.pop()
             slug = token.meta.get("slug", "section")
             following = tokens[index + 1] if index + 1 < len(tokens) else None
             if following and following.type == "inline":
                 all_sections[slug] = _inline_text(following) or "章节"
-            heading_stack.append((level, slug))
+            heading_stack.append((token.level, level, slug))
             continue
 
         if token.type != "list_item_open":
@@ -53,30 +61,36 @@ def _add_tasks(tokens: list[Token]) -> tuple[int, dict[str, str]]:
         # Only inspect this list item's own first paragraph. Otherwise a task
         # nested under an ordinary parent item could be mistaken for the parent.
         inline = None
-        for candidate in tokens[index + 1 :]:
+        for candidate_index in range(index + 1, len(tokens)):
+            candidate = tokens[candidate_index]
             if candidate.type == "list_item_close" and candidate.level == token.level:
                 break
-            if candidate.type == "list_item_open" and candidate.level > token.level:
-                break
-            if candidate.type == "inline" and candidate.level == token.level + 2:
-                inline = candidate
-                break
+            if candidate.level != token.level + 1:
+                continue
+            if candidate.type == "paragraph_open":
+                following = tokens[candidate_index + 1] if candidate_index + 1 < len(tokens) else None
+                if following and following.type == "inline" and following.level == token.level + 2:
+                    inline = following
+            # A list item's first paragraph contains its task marker. Later
+            # blocks and paragraphs are content, even when they start with one.
+            break
         if inline is None or not inline.children:
             continue
 
         first = inline.children[0]
-        if first.type != "text":
+        match = _TASK_MARKER.match(inline.content)
+        if first.type != "text" or not match:
             continue
-        match = _TASK_MARKER.match(first.content)
-        if not match:
+        text_match = _TASK_MARKER.match(first.content)
+        if not text_match:
             continue
 
-        first.content = first.content[match.end() :]
+        first.content = first.content[text_match.end() :]
         if not first.content:
             inline.children.pop(0)
         task_number += 1
         task_id = f"task-{task_number:06d}"
-        section_ids = [slug for _, slug in heading_stack] or ["unsectioned"]
+        section_ids = [slug for _, _, slug in heading_stack] or ["unsectioned"]
         used_sections.update(section_ids)
         token.meta["checklist-sections"] = section_ids
         checked = " checked" if match.group(1).lower() == "x" else ""
