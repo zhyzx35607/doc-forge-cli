@@ -430,7 +430,7 @@ def make_parser() -> argparse.ArgumentParser:
     )
     slides.add_argument("source", type=Path, help="Markdown 讲稿文件；独占一行的 --- 用于分页")
     slides.add_argument("--out", required=True, type=Path, help="幻灯片输出目录")
-    slides.add_argument("--title", help="演示标题，默认使用讲稿文件名")
+    slides.add_argument("--title", help="演示标题，默认使用第一页标题")
     slides.set_defaults(handler=_slides)
 
     checklist_handbook = commands.add_parser(

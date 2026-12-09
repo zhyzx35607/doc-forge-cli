@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -27,7 +27,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--out",
+        "--output",
         type=Path,
+        dest="out",
         default=ROOT / "dist" / "slides-smoke",
         help="演示与 PDF 输出目录",
     )
@@ -35,15 +37,27 @@ def main() -> int:
     output.mkdir(parents=True, exist_ok=True)
 
     executable = shutil.which("doc-forge")
-    command = (
-        [executable, "slides"]
-        if executable
-        else [sys.executable, "-m", "doc_forge.cli", "slides"]
+    if not executable:
+        parser.error("找不到已安装的 doc-forge 命令；请先运行 uv sync --extra test")
+    subprocess.run(
+        [executable, "slides", "--help"], cwd=ROOT, check=True, capture_output=True
     )
-    subprocess.run([*command, str(SOURCE), "--out", str(output)], cwd=ROOT, check=True)
+    subprocess.run(
+        [executable, "slides", str(SOURCE), "--out", str(output)], cwd=ROOT, check=True
+    )
 
     index = output / "index.html"
     pdf_path = output / "slides.pdf"
+    pdf_path.unlink(missing_ok=True)
+    resources = (
+        output / "_docforge" / "slides.css",
+        output / "_docforge" / "slides.js",
+        output / "_docforge" / "code.css",
+    )
+    for path in resources:
+        assert path.is_file(), f"离线演示缺少本地资源：{path.relative_to(output)}"
+    images = tuple((output / "assets").glob("*"))
+    assert images, "离线演示没有打包示例图片"
     errors: list[str] = []
     remote_requests: list[str] = []
     page_url = index.as_uri()
@@ -113,6 +127,7 @@ def main() -> int:
 
         image = page.locator("#slide-4 img")
         expect(image).to_be_visible()
+        assert image.get_attribute("src", timeout=5000).startswith("assets/")
         page.wait_for_function(
             "image => image.complete && image.naturalWidth > 0",
             arg=image.element_handle(),
@@ -160,8 +175,18 @@ def main() -> int:
     assert "将正文和离线标记一起保存" in code_text, "PDF 缺少中文代码注释"
     image_text = "".join((pdf.pages[3].extract_text() or "").split())
     assert all(label in image_text for label in ("本机生成", "离线演示")), (
-        "PDF 缺少本地图示内容"
+        "PDF 缺少已打包的本地图示"
     )
+    pdf_text = "".join((printed.extract_text() or "") for printed in pdf.pages)
+    printed_text = "".join(pdf_text.split())
+    notes = re.findall(
+        r"<!--\s*notes:(.*?)-->",
+        SOURCE.read_text(encoding="utf-8"),
+        re.DOTALL | re.IGNORECASE,
+    )
+    for note in notes:
+        note_text = re.sub(r"<[^>]+>", "", note)
+        assert "".join(note_text.split()) not in printed_text, "打印 PDF 包含讲者备注"
 
     print(
         f"冒烟验证通过：断网播放、键盘翻页、页码定位、备注切换与 {len(pdf.pages)} 页 PDF。"

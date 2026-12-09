@@ -20,6 +20,7 @@ _FRONT_MATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.DO
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(`+|~+)[ \t]*(?:\r?\n)?$")
 _PAGE_MARKER = re.compile(r"^ {0,3}---[ \t]*(?:\r?\n)?$")
+_PAGE_BREAK = "<!-- doc-forge-page-break -->"
 
 
 def _markdown_with_page_markers(text: str) -> str:
@@ -36,6 +37,7 @@ def _markdown_with_page_markers(text: str) -> str:
     normalized: list[str] = []
     fence_char: str | None = None
     fence_size = 0
+    in_html_comment = False
     for index, line in enumerate(lines):
         opening = _FENCE_OPEN.match(line)
         if fence_char is not None:
@@ -50,14 +52,15 @@ def _markdown_with_page_markers(text: str) -> str:
             fence_size = len(opening.group(1))
             normalized.append(line)
             continue
-        if _PAGE_MARKER.fullmatch(line):
+        if _PAGE_MARKER.fullmatch(line) and not in_html_comment:
             if normalized and normalized[-1].strip():
                 normalized.append("\n")
-            normalized.append("---\n")
+            normalized.append(f"{_PAGE_BREAK}\n")
             if index + 1 < len(lines) and lines[index + 1].strip():
                 normalized.append("\n")
         else:
             normalized.append(line)
+        in_html_comment = int(in_html_comment) + line.count("<!--") > line.count("-->")
     return "".join(normalized)
 
 
@@ -66,7 +69,7 @@ def _pages(tokens: list) -> list[tuple[list, str]]:
     body = []
     notes: list[str] = []
     for token in tokens:
-        if token.type == "hr" and token.level == 0:
+        if token.type == "html_block" and token.content.strip() == _PAGE_BREAK:
             if body:
                 pages.append((body, "\n\n".join(notes)))
             body, notes = [], []
@@ -166,6 +169,7 @@ def build_slides(source: Path, output: Path, title: str | None = None) -> int:
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{safe_title}</title>
   <link rel="stylesheet" href="_docforge/slides.css">
@@ -210,8 +214,7 @@ def export_slides(source: Path, output: Path, title: str | None = None) -> Path:
     output = Path(output).resolve()
     if not source.is_file() or source.suffix.lower() not in _MARKDOWN_SUFFIXES:
         raise ValueError(f"讲稿必须是存在的 Markdown 文件：{source}")
-    deck_title = title.strip() if title is not None else source.stem.replace("-", " ").replace("_", " ")
-    build_slides(source, output, deck_title)
+    build_slides(source, output, title)
     return output / "index.html"
 
 

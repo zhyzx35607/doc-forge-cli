@@ -108,7 +108,7 @@ uv run doc-forge merge examples/template_merge/invitation.md \
 
 ## 从 Markdown 生成离线幻灯片
 
-用单独一行的 `---` 分隔幻灯片。每页可写标题、列表、表格、代码块和本地图片；代码围栏里的分隔线不会分页。讲者备注用 HTML 注释标出，例如：
+用独占一行的 `---` 分页。每页可写标题、列表、表格、代码块和图片；代码围栏里的 `---` 只是代码，不会分页。讲者备注写在 `<!-- notes: ... -->` 注释中，内容仍可使用 Markdown：
 
 ~~~markdown
 ## 方案
@@ -124,24 +124,24 @@ uv run doc-forge merge examples/template_merge/invitation.md \
 ## 下一页
 ~~~
 
-运行一条命令生成自带样式、脚本和图片的离线演示目录：
+在仓库中运行 `uv sync` 安装后，执行一条命令即可生成自带网页、样式、脚本和图片的演示目录：
 
 ```sh
 uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
 ```
 
-打开 `dist/slides/index.html` 即可演示。需要指定演示标题时添加 `--title "社区资料离线演示"`，也可以先查看完整参数：
+需要指定演示标题时添加 `--title "社区资料离线演示"`，也可以先查看完整参数：
 
 ```sh
 uv run doc-forge slides --help
 ```
 
-播放器支持方向键、空格和 PageUp / PageDown 翻页，Home / End 跳到首尾页。页面显示当前页码，在页码输入框输入数字并按回车可直接跳转。点击“目录”也可选择幻灯片，或使用 `#slide-3` 直接定位。讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看，打印结果会隐藏备注。点击“打印 / PDF”会按每页一张的横向版式打开浏览器打印，可另存为 PDF。讲稿中的图片按相对路径解析并复制到输出目录，演示和打印都不依赖 CDN。完整讲稿、代码、原创 SVG 图示与备注见 [`examples/slides`](examples/slides)。
+打开 `dist/slides/index.html` 即可播放，也可以把整个 `dist/slides` 目录复制到另一台电脑离线演示。播放器支持方向键、空格和 PageUp / PageDown 翻页，Home / End 跳到首尾页；控制栏显示页码，可在输入框键入页码并按回车跳转。点击“目录”或按 `T` 可选页，`#slide-3` 可直接定位。讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看；无论屏幕上是否展开，打印时都会隐藏备注。点击“打印 / PDF”按每页一张的横向版式打开浏览器打印，可另存为 PDF。图片请使用讲稿所在目录内的相对路径 Markdown 语法引用；生成时会将图片复制到输出目录。导出的页面会阻止原始 HTML 中的联网资源；请将需要的图片等素材放在本地。为确保打印时每页内容完整，请控制单页文字、代码和图片的数量。完整讲稿、代码、原创 SVG 图示与备注见 [`examples/slides`](examples/slides)。
 
-安装下文的测试依赖和 Chromium 后，可以用真实 CLI 生成示例，断网验证浏览器翻页、页码跳转与备注切换，并检查打印 PDF 的页数、中文、代码和图片。
+按下方“开发与验证”安装测试依赖和 Chromium 后，可用已安装的真实 CLI 生成示例，并在断网浏览器中验证翻页、页码跳转、备注切换和图片加载。脚本还会生成 PDF，检查每页分页、中文、代码、图示及备注隐藏效果：
 
 ```sh
-uv run python scripts/smoke-slides.py
+uv run python scripts/smoke-slides.py --out .tmp/slides-smoke
 ```
 
 ## 构建 Markdown 手册

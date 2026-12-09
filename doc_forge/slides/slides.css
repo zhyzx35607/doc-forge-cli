@@ -47,7 +47,6 @@ button:focus-visible, a:focus-visible {
   position: relative;
   width: min(1200px, 100%, calc((100svh - 11rem) * 1.77778));
   aspect-ratio: 16 / 9;
-  padding: 4.2% 5.2%;
   border: 1px solid #dce2eb;
   border-radius: 12px;
   background: #fff;
@@ -65,6 +64,7 @@ button:focus-visible, a:focus-visible {
 }
 .slide-content {
   height: 100%;
+  padding: 4.2% 5.2%;
   overflow: auto;
   font-size: clamp(.85rem, 2.8cqw, 1.875rem);
   line-height: 1.55;
@@ -81,7 +81,7 @@ button:focus-visible, a:focus-visible {
 .slide li + li { margin-top: .3em; }
 .slide li::marker { color: var(--accent); }
 .slide img { display: block; max-width: 100%; max-height: 13em; object-fit: contain; margin: .7em auto; }
-.slide code { font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace; font-size: .82em; }
+.slide code { font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Noto Sans Mono CJK SC", monospace; font-size: .82em; }
 .slide :not(pre) > code { background: #eef2f8; padding: .12em .3em; border-radius: .2em; }
 .slide pre.codehilite {
   margin: .7em 0;
@@ -167,7 +167,8 @@ button:focus-visible, a:focus-visible {
 
 @media (max-width: 600px) {
   .deck-layout { padding: .8rem .6rem; gap: .75rem; }
-  .slide { border-radius: 7px; padding: 5%; }
+  .slide { border-radius: 7px; }
+  .slide-content { padding: 5%; }
   .deck-controls { gap: .35rem; }
   .deck-controls button { padding: .5rem .6rem; font-size: .8rem; }
   .keyboard-help { font-size: .7rem; }
@@ -186,7 +187,7 @@ button:focus-visible, a:focus-visible {
     height: 180mm;
     aspect-ratio: auto;
     margin: 0;
-    padding: 14mm 18mm;
+    padding: 0;
     border: 0;
     border-radius: 0;
     box-shadow: none;
@@ -197,7 +198,7 @@ button:focus-visible, a:focus-visible {
   }
   .slide:last-of-type { break-after: auto; page-break-after: auto; }
   .slide::before { left: 18mm; width: 24mm; height: 1mm; }
-  .slide-content { overflow: visible; font-size: 21pt; }
+  .slide-content { padding: 14mm 18mm; overflow: visible; font-size: 21pt; }
   .slide pre.codehilite { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
   .slide img { max-height: 96mm; }
 }

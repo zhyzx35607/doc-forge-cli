@@ -61,12 +61,19 @@
     show(current);
   }
 
-  previous.addEventListener("click", () => go(current - 1));
-  next.addEventListener("click", () => go(current + 1));
-  jump.addEventListener("change", () => {
-    const requested = Number(jump.value);
+  function jumpToPage() {
+    const requested = jump.valueAsNumber;
     if (Number.isInteger(requested)) go(requested - 1);
     else jump.value = String(current + 1);
+  }
+
+  previous.addEventListener("click", () => go(current - 1));
+  next.addEventListener("click", () => go(current + 1));
+  jump.addEventListener("change", jumpToPage);
+  jump.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    jumpToPage();
   });
   contentsButton.addEventListener("click", () => setContents(contents.hidden));
   notesButton.addEventListener("click", toggleNotes);
