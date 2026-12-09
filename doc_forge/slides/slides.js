@@ -4,6 +4,7 @@
   const slides = [...document.querySelectorAll(".slide")];
   const previous = document.getElementById("prev-slide");
   const next = document.getElementById("next-slide");
+  const jump = document.getElementById("slide-jump");
   const counter = document.getElementById("slide-counter");
   const contents = document.getElementById("slide-toc");
   const contentsButton = document.getElementById("toc-toggle");
@@ -30,6 +31,7 @@
     });
     previous.disabled = current === 0;
     next.disabled = current === slides.length - 1;
+    jump.value = String(current + 1);
     counter.textContent = `${current + 1} / ${slides.length}`;
     contentsLinks.forEach((link, position) => {
       if (position === current) link.setAttribute("aria-current", "page");
@@ -50,6 +52,7 @@
   function go(index) {
     const position = Math.max(0, Math.min(slides.length - 1, index));
     if (position !== current) window.location.hash = `slide-${position + 1}`;
+    else show(position);
   }
 
   function toggleNotes() {
@@ -60,6 +63,11 @@
 
   previous.addEventListener("click", () => go(current - 1));
   next.addEventListener("click", () => go(current + 1));
+  jump.addEventListener("change", () => {
+    const requested = Number.parseInt(jump.value, 10);
+    if (Number.isInteger(requested)) go(requested - 1);
+    else jump.value = String(current + 1);
+  });
   contentsButton.addEventListener("click", () => setContents(contents.hidden));
   notesButton.addEventListener("click", toggleNotes);
   document.getElementById("print-slides").addEventListener("click", () => window.print());

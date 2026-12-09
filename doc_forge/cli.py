@@ -22,7 +22,7 @@ from doc_forge.openapi_handbook import generate_handbook
 from doc_forge.publish import publish
 from doc_forge.release_notes import create_release_notes
 from doc_forge.render import build_site
-from doc_forge.slides_export import export_slides
+from doc_forge.slides import export_slides
 from doc_forge.template_merge import MergePlan, generate_documents, prepare_merge, render_preview
 
 _API_MANIFEST = ".doc-forge-api-reference.json"
@@ -406,8 +406,18 @@ def make_parser() -> argparse.ArgumentParser:
     epub.add_argument("--author", help="作者，默认读取 doc-forge.toml")
     epub.set_defaults(handler=_epub)
 
-    slides = commands.add_parser("slides", help="将 Markdown 讲稿导出为离线 HTML 幻灯片")
-    slides.add_argument("source", type=Path, help="Markdown 讲稿文件，使用 --- 分隔页面")
+    slides = commands.add_parser(
+        "slides",
+        help="将 Markdown 讲稿导出为离线 HTML 幻灯片",
+        description="将 Markdown 讲稿生成为可离线演示的幻灯片目录。",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "独占一行的 --- 用于分页，本地图片会自动打包。"
+            "\n备注语法：<!-- notes: 讲者备注 -->（浏览时按 N 查看）。\n\n"
+            "示例：doc-forge slides 演讲.md --out 演示稿"
+        ),
+    )
+    slides.add_argument("source", type=Path, help="Markdown 讲稿文件；独占一行的 --- 用于分页")
     slides.add_argument("--out", required=True, type=Path, help="幻灯片输出目录")
     slides.add_argument("--title", help="演示标题，默认使用讲稿文件名")
     slides.set_defaults(handler=_slides)

@@ -108,40 +108,35 @@ uv run doc-forge merge examples/template_merge/invitation.md \
 
 ## 从 Markdown 生成离线幻灯片
 
-用单独一行的 `---` 分隔幻灯片；每页可以写标题、列表、代码块、普通表格和本地图片：
+用单独一行的 `---` 分隔幻灯片。每页可写标题、列表、表格、代码块和本地图片；代码围栏里的分隔线不会分页。讲者备注用 HTML 注释标出，例如：
 
-````markdown
-# 服务架构
+~~~markdown
+## 方案
 
-这一页介绍请求流向。
+- 所有资源都放在本机
 
----
-
-## 处理流程
-
-- 接收请求
-- 验证输入
-- 返回结果
+<!-- notes:
+讲者提示：这里补充给演讲者的背景，不显示给观众。
+-->
 
 ---
 
-## 示例代码
+## 下一页
+~~~
 
-```python
-def greet(name):
-    return f"你好，{name}！"
-```
-````
-
-一条命令生成可直接离线打开的演示文件夹：
+运行一条命令生成自带样式、脚本和图片的离线演示目录：
 
 ```sh
-uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
+uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
 ```
 
-打开 `dist/slides/index.html` 即可播放。图片相对讲稿路径解析，并随演示一同复制。播放器提供中文目录、当前页码、键盘翻页和打印；打印时会逐页输出并隐藏播放控件。完整示例讲稿和图片见 [`examples/slides_export`](examples/slides_export)。
+打开 `dist/slides/index.html` 即可演示，也可以先查看完整参数：
 
-CLI 入口通过 `slides_export.export_slides` 保留导出接口，实际页面渲染及播放器资源由 `slide_decks.build_slides` 统一提供。样式和脚本随 Python 包一同打包。
+```sh
+uv run doc-forge slides --help
+```
+
+播放器支持方向键、空格和 PageUp / PageDown 翻页，Home / End 跳到首尾页；页面显示当前页码。点击“目录”可跳到指定幻灯片，也可使用 `#slide-3` 直接定位。讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看；备注不会出现在打印结果中。点击“打印 / PDF”会按每页一张的横向版式打开浏览器打印，可另存为 PDF。讲稿中的图片按相对路径解析并复制到输出目录，演示和打印都不依赖 CDN。完整讲稿、代码、原创 SVG 图示与备注见 [`examples/slides`](examples/slides)。
 
 ## 构建 Markdown 手册
 

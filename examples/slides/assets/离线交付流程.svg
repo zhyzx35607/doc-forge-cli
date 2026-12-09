@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="340" viewBox="0 0 1080 340" role="img" aria-labelledby="title desc">
+  <title id="title">离线资料交付流程</title>
+  <desc id="desc">Markdown 讲稿和本地图片通过本机生成，成为离线网页和打印稿。</desc>
+  <rect width="1080" height="340" rx="28" fill="#f1f5fa"/>
+  <g fill="#fff" stroke="#bdcbe0" stroke-width="3">
+    <rect x="45" y="88" width="260" height="164" rx="20"/>
+    <rect x="410" y="88" width="260" height="164" rx="20"/>
+    <rect x="775" y="88" width="260" height="164" rx="20"/>
+  </g>
+  <g fill="#426bc2">
+    <path d="M322 158h55v-16l28 28-28 28v-16h-55z"/>
+    <path d="M687 158h55v-16l28 28-28 28v-16h-55z"/>
+  </g>
+  <g text-anchor="middle" font-family="sans-serif" fill="#203451">
+    <g font-size="28" font-weight="700">
+      <text x="175" y="157">Markdown 讲稿</text>
+      <text x="540" y="157">本机生成</text>
+      <text x="905" y="157">离线演示</text>
+    </g>
+    <g font-size="20" fill="#5a6e8a">
+      <text x="175" y="202">文字 · 代码 · 图片</text>
+      <text x="540" y="202">复制本地资源</text>
+      <text x="905" y="202">网页 · 打印稿</text>
+    </g>
+  </g>
+</svg>

@@ -115,6 +115,18 @@ button:focus-visible, a:focus-visible {
 .speaker-notes > :first-child { margin-top: .35rem; }
 .speaker-notes > :last-child { margin-bottom: 0; }
 .deck-controls { display: flex; align-items: center; justify-content: center; gap: .5rem; flex-wrap: wrap; }
+.page-jump { color: #52627a; font-size: .85rem; }
+.page-jump input {
+  width: 3.5rem;
+  padding: .45rem .35rem;
+  border: 1px solid #ccd5e2;
+  border-radius: .4rem;
+  color: #29405f;
+  font: inherit;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.page-jump input:focus-visible { outline: 3px solid #6b97f4; outline-offset: 2px; }
 .deck-controls button {
   padding: .55rem .85rem;
   border: 1px solid #ccd5e2;
