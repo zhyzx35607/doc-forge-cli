@@ -83,7 +83,7 @@ button:focus-visible, a:focus-visible {
 .slide img { display: block; max-width: 100%; max-height: 13em; object-fit: contain; margin: .7em auto; }
 .slide code { font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Noto Sans Mono CJK SC", monospace; font-size: .82em; }
 .slide :not(pre) > code { background: #eef2f8; padding: .12em .3em; border-radius: .2em; }
-.slide pre.codehilite {
+.slide pre {
   margin: .7em 0;
   padding: .85em 1em;
   border: 1px solid #dce4ef;
@@ -198,7 +198,13 @@ button:focus-visible, a:focus-visible {
   }
   .slide:last-of-type { break-after: auto; page-break-after: auto; }
   .slide::before { left: 18mm; width: 24mm; height: 1mm; }
-  .slide-content { padding: 14mm 18mm; overflow: visible; font-size: 21pt; }
-  .slide pre.codehilite { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .slide-content {
+    padding: 14mm 18mm;
+    overflow: visible;
+    font-size: 21pt;
+    transform: scale(var(--print-scale, 1));
+    transform-origin: top left;
+  }
+  .slide pre { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
   .slide img { max-height: 96mm; }
 }

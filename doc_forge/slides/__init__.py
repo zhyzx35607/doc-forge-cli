@@ -21,6 +21,8 @@ _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _FENCE_CLOSE = re.compile(r"^ {0,3}(`+|~+)[ \t]*(?:\r?\n)?$")
 _PAGE_MARKER = re.compile(r"^ {0,3}---[ \t]*(?:\r?\n)?$")
 _PAGE_BREAK = "<!-- doc-forge-page-break -->"
+_HTML_IMG = re.compile(r"<!--.*?-->|<img\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>", re.IGNORECASE | re.DOTALL)
+_HTML_ATTRIBUTE = re.compile(r"([^\s=/>]+)(?:\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+)))?")
 
 
 def _markdown_with_page_markers(text: str) -> str:
@@ -47,6 +49,10 @@ def _markdown_with_page_markers(text: str) -> str:
                 fence_size = 0
             normalized.append(line)
             continue
+        if in_html_comment:
+            normalized.append(line)
+            in_html_comment = _html_comment_open(line, in_html_comment)
+            continue
         if opening:
             fence_char = opening.group(1)[0]
             fence_size = len(opening.group(1))
@@ -60,8 +66,20 @@ def _markdown_with_page_markers(text: str) -> str:
                 normalized.append("\n")
         else:
             normalized.append(line)
-        in_html_comment = int(in_html_comment) + line.count("<!--") > line.count("-->")
+        in_html_comment = _html_comment_open(line, in_html_comment)
     return "".join(normalized)
+
+
+def _html_comment_open(line: str, in_comment: bool) -> bool:
+    """Track multiline HTML comments without treating their contents as Markdown syntax."""
+    position = 0
+    while True:
+        marker = "-->" if in_comment else "<!--"
+        found = line.find(marker, position)
+        if found < 0:
+            return in_comment
+        in_comment = not in_comment
+        position = found + len(marker)
 
 
 def _pages(tokens: list) -> list[tuple[list, str]]:
@@ -79,43 +97,76 @@ def _pages(tokens: list) -> list[tuple[list, str]]:
             token.content = _NOTES.sub("", token.content)
             if not token.content.strip():
                 continue
+        elif token.children:
+            notes.extend(_extract_inline_notes(token.children))
         body.append(token)
     if body:
         pages.append((body, "\n\n".join(notes)))
     return pages
 
 
+def _extract_inline_notes(tokens: list) -> list[str]:
+    """Move notes written inside headings or paragraphs out of audience content."""
+    notes: list[str] = []
+    for token in tokens:
+        if token.children:
+            notes.extend(_extract_inline_notes(token.children))
+        if token.type == "html_inline":
+            notes.extend(match.group(1).strip() for match in _NOTES.finditer(token.content))
+            token.content = _NOTES.sub("", token.content)
+    return notes
+
+
+def _local_image_url(href: str, source: Path, assets: dict[str, bytes]) -> str:
+    parsed = urlsplit(href)
+    if parsed.scheme == "data":
+        return href
+    if parsed.scheme or parsed.netloc:
+        raise ValueError(f"离线幻灯片需要本地图片，请先下载并使用相对路径：{href}")
+    # 图片路径遵循本地 Markdown 的用法，允许复用 ../assets 等共享素材。
+    image = (source.parent / unquote(parsed.path)).resolve()
+    if not parsed.path or not image.is_file():
+        raise ValueError(f"找不到幻灯片图片：{href}")
+    content = image.read_bytes()
+    name = hashlib.sha256(content).hexdigest()[:20] + image.suffix.lower()
+    assets[name] = content
+    return urlunsplit(("", "", quote(f"assets/{name}"), "", parsed.fragment))
+
+
 def _images(tokens: list, source: Path, assets: dict[str, bytes]) -> None:
     for token in tokens:
         if token.children:
             _images(token.children, source, assets)
+        if token.type in {"html_block", "html_inline"} and "<img" in token.content.lower():
+            token.content = _package_html_images(token.content, source, assets)
         if token.type != "image":
             continue
         href = token.attrGet("src") or ""
-        parsed = urlsplit(href)
-        if parsed.scheme == "data":
-            continue
-        if parsed.scheme or parsed.netloc:
-            raise ValueError(f"离线幻灯片需要本地图片，请先下载并使用相对路径：{href}")
-        image_path = unquote(parsed.path).lstrip("/") if parsed.path.startswith("/") else unquote(parsed.path)
-        source_root = source.parent.resolve()
-        image = (source_root / image_path).resolve()
-        try:
-            image.relative_to(source_root)
-        except ValueError as error:
-            raise ValueError(f"幻灯片图片路径必须位于讲稿目录内：{href}") from error
-        if not parsed.path or not image.is_file():
-            raise ValueError(f"找不到幻灯片图片：{href}")
-        content = image.read_bytes()
-        name = hashlib.sha256(content).hexdigest()[:20] + image.suffix.lower()
-        assets[name] = content
-        token.attrSet("src", urlunsplit(("", "", quote(f"assets/{name}"), "", parsed.fragment)))
+        token.attrSet("src", _local_image_url(href, source, assets))
+
+
+def _package_html_images(content: str, source: Path, assets: dict[str, bytes]) -> str:
+    def replace_image(match: re.Match[str]) -> str:
+        tag = match.group()
+        if tag.startswith("<!--"):
+            return tag
+        attributes = list(_HTML_ATTRIBUTE.finditer(tag, 4))
+        if any(attribute.group(1).lower() == "srcset" for attribute in attributes):
+            raise ValueError("HTML 图片的 srcset 请改用 Markdown 图片语法，以便打包为离线资源")
+        src = next((attribute for attribute in attributes if attribute.group(1).lower() == "src"), None)
+        if not src:
+            return tag
+        href = next((value for value in src.groups()[1:] if value is not None), "")
+        packaged = html.escape(_local_image_url(html.unescape(href), source, assets), quote=True)
+        return tag[:src.start()] + f'src="{packaged}"' + tag[src.end():]
+
+    return _HTML_IMG.sub(replace_image, content)
 
 
 def _page_title(tokens: list, number: int) -> str:
     for index, token in enumerate(tokens[:-1]):
         if token.type == "heading_open" and tokens[index + 1].type == "inline":
-            return _inline_text(tokens[index + 1]) or f"第 {number} 页"
+            return _inline_text(tokens[index + 1]).strip() or f"第 {number} 页"
     return f"第 {number} 页"
 
 
@@ -188,7 +239,7 @@ def build_slides(source: Path, output: Path, title: str | None = None) -> int:
     <button id="notes-toggle" type="button" aria-pressed="false">讲者备注</button>
     <button id="print-slides" type="button">打印 / PDF</button>
   </nav>
-  <p class="keyboard-help">← → / 空格 翻页 · Home / End 首尾页 · 输入页码跳转 · T 目录 · N 讲者备注 · Esc 关闭目录</p>
+  <p class="keyboard-help">← → / 空格 翻页 · Home / End 首尾页 · 输入页码跳转 · T 目录 · N 讲者备注 · Esc 收起目录或备注</p>
   <aside id="slide-toc" aria-label="幻灯片目录" hidden><h2>幻灯片目录</h2><ol>{"".join(contents)}</ol></aside>
 </body>
 </html>
