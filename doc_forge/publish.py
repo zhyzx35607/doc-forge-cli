@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from urllib.parse import unquote, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from pygments.formatters import HtmlFormatter
 
@@ -49,10 +49,17 @@ _MEDIA_TYPES = {
 }
 
 
-def _load_publication_config(source: Path) -> tuple[list[str] | None, str | None]:
+def _epub_href(path: str) -> str:
+    """Encode a package-relative EPUB path as a valid URI reference."""
+    return quote(path, safe="/@:+-._~")
+
+
+def _load_publication_config(
+    source: Path,
+) -> tuple[list[str] | None, str | None, str | None]:
     config_path = source / "doc-forge.toml"
     if not config_path.is_file():
-        return None, None
+        return None, None, None
     with config_path.open("rb") as config_file:
         config = tomllib.load(config_file)
     nav_order = config.get("nav_order")
@@ -63,7 +70,42 @@ def _load_publication_config(source: Path) -> tuple[list[str] | None, str | None
     version = config.get("version")
     if version is not None and (not isinstance(version, str) or not version.strip()):
         raise ValueError(f"{config_path}: version must be a non-empty string")
-    return nav_order, version.strip() if version else None
+    language = config.get("language")
+    if language is not None and (not isinstance(language, str) or not language.strip()):
+        raise ValueError(f"{config_path}: language must be a non-empty string")
+    return (
+        nav_order,
+        version.strip() if version else None,
+        language.strip() if language else None,
+    )
+
+
+def _epub_language(language: str | None) -> str:
+    normalized = (language or "en").strip().replace("_", "-")
+    if normalized.casefold() == "zh":
+        return "zh-CN"
+    return normalized
+
+
+def _epub_labels(language: str) -> dict[str, str]:
+    return _EPUB_TEXT["zh-CN" if language.casefold().split("-")[0] == "zh" else "en"]
+
+
+_EPUB_TEXT = {
+    "en": {
+        "embed_notice": "Interactive content is unavailable in this EPUB. "
+        "Open the handbook in a web browser to use it.",
+        "contents": "Contents",
+        "cover": "Cover for",
+        "source": "Source version",
+    },
+    "zh-CN": {
+        "embed_notice": "此 EPUB 无法显示交互式内容。请在网页浏览器中打开手册以使用该功能。",
+        "contents": "目录",
+        "cover": "封面：",
+        "source": "源版本",
+    },
+}
 
 
 def _project_version() -> str:
@@ -208,9 +250,18 @@ class _EpubSerializer(_MarkupSerializer):
 
     _EMBED_TAGS = frozenset({"embed", "iframe", "object", "script"})
 
-    def __init__(self, transform: Callable[[str, str, str], str | None] | None = None) -> None:
+    def __init__(
+        self,
+        transform: Callable[[str, str, str], str | None] | None = None,
+        language: str = "en",
+    ) -> None:
         super().__init__(transform)
         self._skipped: list[str] = []
+        self.language = _epub_language(language)
+
+    def _embed_notice(self) -> None:
+        notice = _epub_labels(self.language)["embed_notice"]
+        self.parts.append(f'<aside class="embed-notice"><p>{html.escape(notice)}</p></aside>')
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self._skipped:
@@ -218,10 +269,7 @@ class _EpubSerializer(_MarkupSerializer):
                 self._skipped.append(tag)
             return
         if tag in self._EMBED_TAGS:
-            self.parts.append(
-                '<aside class="embed-notice"><p>Interactive content is unavailable in this EPUB. '
-                "Open the handbook in a web browser to use it.</p></aside>"
-            )
+            self._embed_notice()
             if tag not in _VOID_TAGS:
                 self._skipped.append(tag)
             return
@@ -231,10 +279,7 @@ class _EpubSerializer(_MarkupSerializer):
         if self._skipped:
             return
         if tag in self._EMBED_TAGS:
-            self.parts.append(
-                '<aside class="embed-notice"><p>Interactive content is unavailable in this EPUB. '
-                "Open the handbook in a web browser to use it.</p></aside>"
-            )
+            self._embed_notice()
             return
         super().handle_startendtag(tag, attrs)
 
@@ -412,48 +457,73 @@ def _xhtml_for_page(
     built_at: str,
     source_version: str,
     package_version: str,
+    language: str = "en",
 ) -> str:
+    language = _epub_language(language)
+    xml_language = html.escape(language, quote=True)
+
     def transform(_tag: str, name: str, value: str) -> str:
         if name != "href":
             return value
         parsed = urlsplit(value)
-        if parsed.scheme or parsed.netloc or not parsed.path or not parsed.path.lower().endswith(".html"):
+        if parsed.scheme or parsed.netloc:
             return value
-        path = parsed.path[:-5] + ".xhtml"
-        return urlunsplit(("", "", path, parsed.query, parsed.fragment))
+        path = unquote(parsed.path)
+        if path.lower().endswith(".html"):
+            path = path[:-5] + ".xhtml"
+        fragment = quote(unquote(parsed.fragment), safe="!$&'()*+,;=:@/?-._~")
+        return urlunsplit(("", "", _epub_href(path), parsed.query, fragment))
 
-    parser = _EpubSerializer(transform)
+    parser = _EpubSerializer(transform, language)
     parser.feed(body)
     parser.close()
     content = "".join(parser.parts)
     styles_path = posixpath.relpath("docforge.css", start=posixpath.dirname(relative) or ".")
+    if language.casefold().split("-")[0] == "zh":
+        metadata = (
+            f"由 Doc Forge {html.escape(package_version)} 于 {html.escape(built_at)} 构建，"
+            f"源版本 {html.escape(source_version)}。"
+        )
+    else:
+        metadata = (
+            f"Built with Doc Forge {html.escape(package_version)} on "
+            f"{html.escape(built_at)}. Source version {html.escape(source_version)}."
+        )
     return f'''<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{xml_language}" lang="{xml_language}">
 <head><meta charset="utf-8" /><title>{html.escape(title)}</title>
 <meta name="author" content="{html.escape(author, quote=True)}" /><meta name="generator" content="Doc Forge {html.escape(package_version, quote=True)}" />
 <meta name="dcterms.modified" content="{html.escape(built_at, quote=True)}" />
 <meta name="docforge:source-version" content="{html.escape(source_version, quote=True)}" />
 <link rel="stylesheet" type="text/css" href="{html.escape(styles_path, quote=True)}" /></head>
-<body><main>{content}</main><footer class="build-metadata"><p>Built with Doc Forge {html.escape(package_version)} on {html.escape(built_at)}. Source version {html.escape(source_version)}.</p></footer></body></html>'''
+<body><main>{content}</main><footer class="build-metadata"><p>{metadata}</p></footer></body></html>'''
 
 
-def _nav_xhtml(pages: list[tuple[str, str, str, list[tuple[int, str, str]]]], title: str) -> str:
+def _nav_xhtml(
+    pages: list[tuple[str, str, str, list[tuple[int, str, str]]]],
+    title: str,
+    language: str = "en",
+) -> str:
+    language = _epub_language(language)
+    xml_language = html.escape(language, quote=True)
+    contents = _epub_labels(language)["contents"]
     entries = []
     for relative, _, page_title, headings in pages:
-        entries.append(f'<li><a href="{html.escape(relative, quote=True)}">{html.escape(page_title)}</a>')
+        page_href = _epub_href(relative)
+        entries.append(f'<li><a href="{html.escape(page_href, quote=True)}">{html.escape(page_title)}</a>')
         nested = [(level, ident, heading) for level, ident, heading in headings if level > 1]
         if nested:
             entries.append("<ol>")
             entries.extend(
-                f'<li><a href="{html.escape(relative, quote=True)}#{html.escape(ident, quote=True)}">{html.escape(heading)}</a></li>'
+                f'<li><a href="{html.escape(page_href, quote=True)}#{html.escape(_epub_href(ident), quote=True)}">{html.escape(heading)}</a></li>'
                 for _, ident, heading in nested
             )
             entries.append("</ol>")
         entries.append("</li>")
     return f'''<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
-<head><title>Contents</title><link rel="stylesheet" type="text/css" href="docforge.css" /></head>
-<body><nav epub:type="toc" id="toc"><h1>{html.escape(title)} contents</h1><ol>{''.join(entries)}</ol></nav></body></html>'''
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="{xml_language}" lang="{xml_language}">
+<head><title>{contents}</title><link rel="stylesheet" type="text/css" href="docforge.css" /></head>
+<body><nav epub:type="toc" id="toc"><h1>{html.escape(title)} {contents}</h1><ol>{''.join(entries)}</ol></nav></body></html>'''
 
 
 def _write_epub(
@@ -467,7 +537,11 @@ def _write_epub(
     built_at: str,
     source_version: str,
     package_version: str,
+    language: str = "en",
 ) -> None:
+    language = _epub_language(language)
+    xml_language = html.escape(language, quote=True)
+    labels = _epub_labels(language)
     if cover and cover.suffix.lower() not in {".gif", ".jpeg", ".jpg", ".png", ".svg"}:
         raise ValueError("EPUB covers must use PNG, JPEG, GIF, or SVG format")
 
@@ -521,19 +595,35 @@ def _write_epub(
         destination = oebps / xhtml_relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(
-            _xhtml_for_page(body, xhtml_relative, title_for_page, author, built_at, source_version, package_version),
+            _xhtml_for_page(
+                body,
+                xhtml_relative,
+                title_for_page,
+                author,
+                built_at,
+                source_version,
+                package_version,
+                language,
+            ),
             encoding="utf-8",
         )
         manifest.append((f"page-{index}", xhtml_relative, "application/xhtml+xml"))
 
-    (oebps / "nav.xhtml").write_text(_nav_xhtml(nav_pages, title), encoding="utf-8")
+    (oebps / "nav.xhtml").write_text(
+        _nav_xhtml(nav_pages, title, language), encoding="utf-8"
+    )
     manifest.append(("styles", "docforge.css", "text/css"))
 
     for asset in sorted(site.rglob("*")):
         if not asset.is_file():
             continue
         relative = asset.relative_to(site).as_posix()
-        if relative in page_relatives or relative == "handbook.zip" or relative.startswith("_docforge/"):
+        if (
+            relative in page_relatives
+            or relative == "index.html"
+            or relative == "handbook.zip"
+            or relative.startswith("_docforge/")
+        ):
             continue
         destination = oebps / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -551,9 +641,9 @@ def _write_epub(
         cover_type = _MEDIA_TYPES.get(cover.suffix.lower(), "application/octet-stream")
         manifest.append(("cover-image", cover_relative, cover_type))
         cover_page = f'''<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en"><head><title>{html.escape(title)}</title>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{xml_language}" lang="{xml_language}"><head><title>{html.escape(title)}</title>
 <link rel="stylesheet" type="text/css" href="docforge.css" /></head><body><main class="cover-page">
-<img src="{html.escape(cover_relative, quote=True)}" alt="Cover for {html.escape(title, quote=True)}" />
+<img src="{html.escape(cover_relative, quote=True)}" alt="{html.escape(labels['cover'], quote=True)} {html.escape(title, quote=True)}" />
 <h1>{html.escape(title)}</h1><p>{html.escape(author)}</p></main></body></html>'''
         (oebps / "cover.xhtml").write_text(cover_page, encoding="utf-8")
         manifest.append(("cover-page", "cover.xhtml", "application/xhtml+xml"))
@@ -567,15 +657,15 @@ def _write_epub(
             "cover-image": ' properties="cover-image"',
         }.get(ident, "")
         manifest_items.append(
-            f'<item id="{html.escape(ident, quote=True)}" href="{html.escape(href, quote=True)}" '
+            f'<item id="{html.escape(ident, quote=True)}" href="{html.escape(_epub_href(href), quote=True)}" '
             f'media-type="{media_type}"{properties} />'
         )
     manifest_xml = "".join(manifest_items)
     opf = f'''<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="en">
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="{xml_language}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="book-id">urn:uuid:{identifier}</dc:identifier><dc:title>{html.escape(title)}</dc:title>
-<dc:creator>{html.escape(author)}</dc:creator><dc:language>en</dc:language><dc:source>Source version {html.escape(source_version)}</dc:source>
+<dc:creator>{html.escape(author)}</dc:creator><dc:language>{xml_language}</dc:language><dc:source>{html.escape(labels['source'])} {html.escape(source_version)}</dc:source>
 <dc:date>{built_at[:10]}</dc:date><meta property="dcterms:modified">{built_at}</meta>
 </metadata><manifest>{manifest_xml}</manifest><spine>{''.join(spine)}</spine></package>'''
     (oebps / "content.opf").write_text(opf, encoding="utf-8")
@@ -618,7 +708,11 @@ def publish(
     cover: Path | None,
     page_size: str,
 ) -> list[str]:
-    """Build requested formats and return warnings and generated output paths."""
+    """Build requested formats and return warnings and generated output paths.
+
+    EPUB language defaults to English for compatibility and can be configured
+    with ``language`` in ``doc-forge.toml``.
+    """
     source = Path(source).resolve()
     output = Path(output).resolve()
     selected = list(dict.fromkeys(item.lower() for item in formats))
@@ -638,7 +732,8 @@ def publish(
         raise ValueError(f"Cover image does not exist: {cover_path}")
 
     output.mkdir(parents=True, exist_ok=True)
-    nav_order, configured_version = _load_publication_config(source)
+    nav_order, configured_version, configured_language = _load_publication_config(source)
+    selected_epub_language = configured_language or "en"
     source_version = configured_version or _project_version()
     package_version = _project_version()
     built_at = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -705,6 +800,7 @@ def publish(
                 built_at,
                 source_version,
                 package_version,
+                selected_epub_language,
             )
             epub_output = output / f"{slug}.epub"
             staged_outputs.append(

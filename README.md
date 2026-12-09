@@ -1,6 +1,6 @@
 # Doc Forge
 
-Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，或将任务清单制作为可勾选并记住进度的操作手册。
+Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，或将任务清单制作为可勾选并记住进度的操作手册。
 
 使用 CSV 名单和 Markdown 模板，还能批量生成个性化通知、回执和邀请函。生成结果带有本地资源，不依赖在线 CDN，也不需要模型服务。
 
@@ -279,14 +279,13 @@ uv run doc-forge publish examples/handbook --format all --out dist/publication
 
 使用 `--title`、`--author` 和 `--cover` 设置发布信息及本地封面图片。PDF 页面尺寸可通过 `--page-size` 选择，例如 `A4` 或 `Letter`。工具会优先使用源文件夹 `doc-forge.toml` 中的标题、作者、版本和目录顺序。安装依赖后，生成过程不需要在线服务。
 
-也可以用 `epub` 将手册打包成单个 EPUB 3 文件：
+也可以用 `epub` 将手册打包成单个 EPUB 3 文件。仓库中的中文示例包含章节目录、相对图片、代码块和跨章节链接，可直接运行：
 
 ```sh
-uv run doc-forge epub ./my-handbook --out handbook.epub \
-  --title "运维手册" --author "技术团队"
+uv run doc-forge epub examples/epub_export/book --title 示例手册 --output dist/示例手册.epub
 ```
 
-EPUB 包含目录、章节链接、本地图片和代码块。桌面设备可用 Apple Books、Thorium Reader 或 Calibre 打开；手机和平板可从文件管理器导入阅读器。交互式嵌入会替换为提示，建议在需要交互功能时附上原始页面链接。示例和冒烟脚本见 [`examples/epub_export`](examples/epub_export) 与 [`scripts/smoke-epub-export.py`](scripts/smoke-epub-export.py)。
+`--title` 和 `--author` 可分别指定书名和作者，`--output` 指定 EPUB 文件路径；也可以在源目录的 `doc-forge.toml` 中设置书名、作者和章节顺序。相对 Markdown 链接会成为书内跳转，相对图片会随书打包，代码块保留为可读文本，外部链接仍可点击。EPUB 可用 Apple Books、Thorium Reader 或 Calibre 打开，也可导入手机和平板上的电子书阅读器。交互式嵌入会替换为提示，建议在需要交互功能时附上原始页面链接。完整示例和冒烟脚本见 [`examples/epub_export/book`](examples/epub_export/book) 与 [`scripts/smoke-epub-export.py`](scripts/smoke-epub-export.py)。
 
 ## 开发与验证
 

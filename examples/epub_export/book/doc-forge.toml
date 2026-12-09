@@ -1,0 +1,9 @@
+title = "山海之间的离线手册"
+author = "文档工坊示例组"
+language = "zh-CN"
+version = "1.0"
+nav_order = [
+  "index.md",
+  "chapters/prepare.md",
+  "chapters/read-offline.md",
+]

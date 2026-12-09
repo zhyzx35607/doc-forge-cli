@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 
 
@@ -13,16 +14,20 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
     (source / "chapters").mkdir(parents=True)
     (source / "assets").mkdir()
     (source / "doc-forge.toml").write_text(
-        'title = "Field Manual"\nnav_order = ["chapters/setup.md", "index.md"]\n',
+        'title = "示例手册"\nauthor = "林溪"\n'
+        'language = "zh-CN"\n'
+        'nav_order = ["chapters/setup.md", "index.md"]\n',
         encoding="utf-8",
     )
     (source / "index.md").write_text(
-        "# Welcome\n\nRead the [setup chapter](chapters/setup.md#install).\n",
+        "# 使用指南\n\n请先阅读[安装章节](chapters/setup.md#安装)，"
+        "也可以[回到首页](index.md#使用指南)，"
+        "也可访问[在线资料](https://example.org/guide)。\n",
         encoding="utf-8",
     )
     (source / "chapters" / "setup.md").write_text(
-        "# Setup\n\n## Install\n\n![Map](../assets/map.svg)\n\n"
-        "```python\nprint('ready')\n```\n\n<iframe src=\"https://example.org/map\"></iframe>\n",
+        "# 快速上手\n\n## 安装\n\n![路线图](../assets/map.svg)\n\n"
+        "```python\nprint('准备就绪')\n```\n\n<iframe src=\"https://example.org/map\"></iframe>\n",
         encoding="utf-8",
     )
     (source / "assets" / "map.svg").write_text(
@@ -37,12 +42,12 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
             "doc-forge",
             "epub",
             str(source),
-            "--out",
+            "--output",
             str(output),
             "--title",
-            "Reader Field Manual",
+            "离线运维手册",
             "--author",
-            "Documentation Team",
+            "林溪",
         ],
         text=True,
         capture_output=True,
@@ -62,14 +67,15 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
         assert nav.index('href="chapters/setup.xhtml"') < nav.index(
             'href="index.xhtml"'
         )
-        assert "Install" in nav
+        assert "安装" in nav and "使用指南" in nav
 
         package_path = next(name for name in names if name.endswith(".opf"))
         package = ElementTree.fromstring(epub.read(package_path))
         opf = "{http://www.idpf.org/2007/opf}"
         dc = "{http://purl.org/dc/elements/1.1/}"
-        assert package.find(f"{opf}metadata/{dc}title").text == "Reader Field Manual"
-        assert package.find(f"{opf}metadata/{dc}creator").text == "Documentation Team"
+        assert package.find(f"{opf}metadata/{dc}title").text == "离线运维手册"
+        assert package.find(f"{opf}metadata/{dc}creator").text == "林溪"
+        assert package.find(f"{opf}metadata/{dc}language").text == "zh-CN"
         nav_item = package.find(f"{opf}manifest/{opf}item[@id='nav']")
         assert nav_item is not None and nav_item.get("properties") == "nav"
         manifest = {
@@ -86,10 +92,123 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
         for name in names:
             if name.endswith(".xhtml"):
                 ElementTree.fromstring(epub.read(name))
-        assert 'href="chapters/setup.xhtml#install"' in index
-        assert 'id="install"' in setup
+        index_links = [
+            urlsplit(link.get("href"))
+            for link in ElementTree.fromstring(index).iter()
+            if link.tag.endswith("}a") and link.get("href")
+        ]
+        assert any(
+            target.path == "chapters/setup.xhtml" and unquote(target.fragment) == "安装"
+            for target in index_links
+        )
+        assert any(
+            target.path == "index.xhtml" and unquote(target.fragment) == "使用指南"
+            for target in index_links
+        )
+        assert 'href="https://example.org/guide"' in index
+        assert 'id="安装"' in setup
         assert 'src="../assets/map.svg"' in setup
         assert 'class="codehilite"' in setup
-        assert "print" in setup and "ready" in setup
-        assert "Interactive content is unavailable in this EPUB" in setup
+        assert "快速上手" in setup and "print" in setup and "准备就绪" in setup
+        assert "此 EPUB 无法显示交互式内容" in setup
         assert "OEBPS/assets/map.svg" in names
+
+
+def test_epub_encodes_unicode_resource_uris_and_omits_generated_redirect(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "示例 手册"
+    chapters = source / "章节"
+    chapters.mkdir(parents=True)
+    assets = source / "图片 空间"
+    assets.mkdir()
+    (chapters / "第一 章.md").write_text(
+        "# 第一章\n\n[继续阅读](<第二 章.md#继续>)\n\n"
+        "![路线图](<../图片 空间/路线 图.svg>)\n",
+        encoding="utf-8",
+    )
+    (chapters / "第二 章.md").write_text("# 第二章\n\n## 继续\n", encoding="utf-8")
+    (assets / "路线 图.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
+        '<circle cx="8" cy="8" r="6"/></svg>',
+        encoding="utf-8",
+    )
+    output = tmp_path / "输出" / "阅读手册.epub"
+
+    result = subprocess.run(
+        [
+            "doc-forge",
+            "epub",
+            str(source),
+            "--output",
+            str(output),
+            "--title",
+            "离线阅读",
+            "--author",
+            "文档团队",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    with zipfile.ZipFile(output) as epub:
+        names = epub.namelist()
+        assert "OEBPS/index.html" not in names
+        assert "OEBPS/章节/第一 章.xhtml" in names
+        assert "OEBPS/章节/第二 章.xhtml" in names
+        assert "OEBPS/图片 空间/路线 图.svg" in names
+
+        package_path = next(name for name in names if name.endswith(".opf"))
+        package = ElementTree.fromstring(epub.read(package_path))
+        opf = "{http://www.idpf.org/2007/opf}"
+        manifest_hrefs = [
+            item.get("href")
+            for item in package.findall(f"{opf}manifest/{opf}item")
+        ]
+        assert all(href and href.isascii() for href in manifest_hrefs)
+        assert {
+            unquote(href) for href in manifest_hrefs if href is not None
+        } >= {
+            "章节/第一 章.xhtml",
+            "章节/第二 章.xhtml",
+            "图片 空间/路线 图.svg",
+        }
+        for href in manifest_hrefs:
+            assert href is not None
+            assert f"OEBPS/{unquote(href)}" in names
+
+        nav_path = next(name for name in names if name.endswith("nav.xhtml"))
+        nav = ElementTree.fromstring(epub.read(nav_path))
+        nav_hrefs = [
+            element.get("href")
+            for element in nav.iter()
+            if element.tag.endswith("}a") and element.get("href")
+        ]
+        assert any(
+            unquote(urlsplit(href).path) == "章节/第一 章.xhtml"
+            and "%" in urlsplit(href).path
+            for href in nav_hrefs
+        )
+
+        first_chapter = ElementTree.fromstring(epub.read("OEBPS/章节/第一 章.xhtml"))
+        local_links = [
+            urlsplit(element.get("href"))
+            for element in first_chapter.iter()
+            if element.tag.endswith("}a") and element.get("href")
+        ]
+        assert any(
+            unquote(link.path) == "第二 章.xhtml"
+            and unquote(link.fragment) == "继续"
+            and "%" in link.path
+            for link in local_links
+        )
+        image = next(
+            element
+            for element in first_chapter.iter()
+            if element.tag.endswith("}img")
+        )
+        image_uri = urlsplit(image.get("src"))
+        assert unquote(image_uri.path) == "../图片 空间/路线 图.svg"
+        assert "%" in image_uri.path

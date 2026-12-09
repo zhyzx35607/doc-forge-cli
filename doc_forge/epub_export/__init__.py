@@ -15,13 +15,13 @@ def export_epub(
     source = Path(source).resolve()
     output = Path(output).resolve()
     if not source.is_dir():
-        raise ValueError(f"Markdown source directory does not exist: {source}")
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
     if output.suffix.lower() != ".epub":
-        raise ValueError("EPUB output path must end in .epub")
+        raise ValueError("EPUB 输出路径必须以 .epub 结尾")
     if source == output or source in output.parents or output in source.parents:
-        raise ValueError("EPUB output file must be outside the source handbook")
+        raise ValueError("EPUB 输出文件必须位于文档源目录之外")
     if not title.strip() or not author.strip():
-        raise ValueError("Publication title and author must be non-empty")
+        raise ValueError("书名和作者不能为空")
 
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(

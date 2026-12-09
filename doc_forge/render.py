@@ -68,9 +68,20 @@ def _plain_text(markup: str) -> str:
 
 
 def _slug(text: str) -> str:
-    value = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    value = re.sub(r"[^a-z0-9]+", "-", value).strip("-")
-    return value or "section"
+    # Preserve headings written in scripts without an ASCII transliteration,
+    # including mixed-script headings such as ``第 1 章``. Decomposable Latin
+    # letters keep the existing ASCII slugs (for example, ``Résumé`` -> ``resume``).
+    value: list[str] = []
+    for character in unicodedata.normalize("NFKC", text).casefold():
+        decomposed = unicodedata.normalize("NFKD", character)
+        ascii_character = decomposed.encode("ascii", "ignore").decode()
+        if ascii_character and ascii_character.isalnum():
+            value.append(ascii_character)
+        elif unicodedata.category(character)[0] in {"L", "N"}:
+            value.append(character)
+        else:
+            value.append("-")
+    return re.sub(r"-+", "-", "".join(value)).strip("-") or "section"
 
 
 def _inline_text(token) -> str:

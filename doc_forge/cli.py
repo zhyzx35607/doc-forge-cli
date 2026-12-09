@@ -122,15 +122,15 @@ def _publish(args: argparse.Namespace) -> int:
 def _epub(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     if not source.is_dir():
-        raise ValueError(f"Markdown source directory does not exist: {source}")
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
 
     configured_title, _ = _read_config(source)
     title = args.title.strip() if args.title is not None else configured_title
     author = args.author.strip() if args.author is not None else _read_author(source)
     output, warnings = export_epub(source, args.out, title, author)
     for warning in warnings:
-        print(f"Warning: {warning}")
-    print(f"Built portable EPUB in {output}")
+        print(f"警告：{warning}")
+    print(f"已生成 EPUB 电子书：{output}")
     return 0
 
 
@@ -382,8 +382,8 @@ def make_parser() -> argparse.ArgumentParser:
         prog="doc-forge",
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
-            "将 Markdown 讲稿导出为离线幻灯片，生成可保存勾选进度的离线清单手册，"
-            "或用 CSV 名单批量生成个性化文档。"
+            "将 Markdown 文档导出为 EPUB 电子书或讲稿导出为离线幻灯片，"
+            "生成可保存勾选进度的离线清单手册，或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -408,9 +408,17 @@ def make_parser() -> argparse.ArgumentParser:
     publication.add_argument("--page-size", default="A4", help="PDF 页面尺寸，例如 A4 或 Letter")
     publication.set_defaults(handler=_publish)
 
-    epub = commands.add_parser("epub", help="将手册导出为 EPUB 3 电子书")
+    epub = commands.add_parser(
+        "epub",
+        help="将 Markdown 文档目录导出为 EPUB 3 电子书",
+        description="复用手册解析结果生成可离线阅读的 EPUB 3 电子书，保留章节目录、图片和书内链接。",
+        epilog="示例：doc-forge epub 文档目录 --title 示例手册 --author 作者 --output 示例手册.epub",
+    )
     epub.add_argument("source", type=Path, help="包含 Markdown 页面的文件夹")
-    epub.add_argument("--out", required=True, type=Path, help="输出的 .epub 文件")
+    epub.add_argument(
+        "--output", "--out", dest="out", required=True, type=Path,
+        metavar="路径", help="输出的 .epub 文件路径",
+    )
     epub.add_argument("--title", help="书名，默认读取 doc-forge.toml")
     epub.add_argument("--author", help="作者，默认读取 doc-forge.toml")
     epub.set_defaults(handler=_epub)
