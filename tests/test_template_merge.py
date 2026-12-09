@@ -20,7 +20,7 @@ def test_merge_previews_and_generates_safe_offline_documents(tmp_path: Path, cap
     template = tmp_path / "邀请模板.md"
     template.write_text(
         "# {{姓名}}，欢迎参加\n\n日期：{{日期}}\n\n{{备注}}\n\n`{{备注}}`\n",
-        encoding="utf-8",
+        encoding="utf-8-sig",
     )
     rows = [
         {
@@ -39,6 +39,7 @@ def test_merge_previews_and_generates_safe_offline_documents(tmp_path: Path, cap
         "merge", str(template), str(roster), "--name-field", "姓名", "--preview", "2",
     ]) == 0
     preview = capsys.readouterr().out
+    assert preview.startswith("# 林溪"), "UTF-8 BOM 不应出现在预览内容开头"
     assert "林溪" in preview and "2027年5月20日" in preview
     assert r"\{\{姓名\}\}" in preview and "欢迎携伴参加。" in preview
 
@@ -71,7 +72,9 @@ def test_merge_reports_missing_fields_and_duplicate_names_before_writing(
     assert cli.main([
         "merge", str(template), str(missing_csv), "--out", str(output), "--name-field", "姓名",
     ]) == 2
-    assert "备注" in capsys.readouterr().out and not output.exists()
+    missing_message = capsys.readouterr().out
+    assert "备注" in missing_message and "模板第 3 行" in missing_message
+    assert not output.exists()
 
     duplicate_csv = tmp_path / "重名.csv"
     rows = [

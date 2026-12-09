@@ -380,7 +380,10 @@ class _ChineseParser(argparse.ArgumentParser):
 def make_parser() -> argparse.ArgumentParser:
     parser = _ChineseParser(
         prog="doc-forge",
-        description="构建可搜索的 Markdown 手册，或从 OpenAPI 文档生成离线接口手册。",
+        description=(
+            "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
+            "或用 CSV 名单批量生成个性化文档。"
+        ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build", help="构建静态手册")
@@ -456,7 +459,8 @@ def make_parser() -> argparse.ArgumentParser:
         epilog=(
             "示例：\n"
             "  doc-forge merge 邀请函.md 名单.csv --preview 2\n"
-            "  doc-forge merge 邀请函.md 名单.csv --name-field 姓名 --out 生成结果"
+            "  doc-forge merge 邀请函.md 名单.csv --name-field 姓名 --out 生成结果\n"
+            "输出目录包含每位名单成员的 .md、离线 .html 文件和可点击的 index.html。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -465,7 +469,7 @@ def make_parser() -> argparse.ArgumentParser:
     merge.add_argument("--out", type=Path, help="批量生成时使用的文档输出目录")
     merge.add_argument("--name-field", help="用于生成文件名的 CSV 字段")
     merge.add_argument(
-        "--preview", type=int, metavar="CSV行号", help="只预览指定 CSV 物理行，不生成文件"
+        "--preview", type=int, metavar="CSV行号", help="预览指定 CSV 物理行（首行表头为第 1 行），不写入文件"
     )
     merge.set_defaults(handler=_merge)
 

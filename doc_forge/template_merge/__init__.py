@@ -251,7 +251,9 @@ def prepare_merge(
         raise ValueError(f"模板文件不存在：{template_path}")
 
     try:
-        template_text = template_path.read_text(encoding="utf-8")
+        # Editors often save Chinese text with a UTF-8 BOM; strip it so it does not
+        # become a visible character at the start of every generated document.
+        template_text = template_path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"模板必须使用 UTF-8 编码：{template_path}") from error
 
