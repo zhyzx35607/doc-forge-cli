@@ -21,6 +21,7 @@
     contents.hidden = !open;
     contentsButton.setAttribute("aria-expanded", String(open));
     if (open) contentsLinks[current].focus();
+    else if (contents.contains(document.activeElement)) contentsButton.focus();
   }
 
   function show(index) {

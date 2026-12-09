@@ -15,6 +15,7 @@ def test_cli_exports_offline_slides_with_page_content_and_local_image(tmp_path: 
         "# 离线分享\n\n---\n\n## 代码与表格\n\n"
         "```text\n---\n```\n\n| 项目 | 状态 |\n| --- | --- |\n| 离线 | 就绪 |\n\n"
         "![图](assets/diagram.svg)\n\n"
+        '<img alt="src=说明文字" src=assets/diagram.svg>\n\n'
         "<!-- notes: 讲者提示：打印时应隐藏这条备注。 -->\n",
         encoding="utf-8",
     )
@@ -47,6 +48,8 @@ def test_cli_exports_offline_slides_with_page_content_and_local_image(tmp_path: 
     copied_images = list((output / "assets").glob("*.svg"))
     assert len(copied_images) == 1
     assert f'src="assets/{copied_images[0].name}"' in page
+    assert page.count(f'src="assets/{copied_images[0].name}"') == 2
+    assert "src=说明文字" in page
     assert copied_images[0].read_bytes() == image.read_bytes()
     assert (output / "_docforge" / "slides.css").is_file()
     assert (output / "_docforge" / "slides.js").is_file()
@@ -75,9 +78,10 @@ def test_only_standalone_page_markers_outside_notes_and_fences_split_slides(
 ) -> None:
     source = tmp_path / "talk.md"
     source.write_text(
-        "# 第一页\n\n***\n\n___\n\n"
+        "# 第一页 <!-- notes: 标题行里的提示 -->\n\n***\n\n___\n\n"
         "```text\n---\n```\n\n"
-        "<!-- notes:\n讲者提示：保留备注中的分隔线。\n\n---\n继续备注。\n-->\n\n"
+        "<!-- notes:\n讲者提示：保留备注中的分隔线。\n\n---\n继续备注。\n"
+        "```text\n备注里的代码围栏故意不闭合。\n-->\n\n"
         "---\n\n# 第二页\n",
         encoding="utf-8",
     )
@@ -94,4 +98,10 @@ def test_only_standalone_page_markers_outside_notes_and_fences_split_slides(
     assert page.count('class="slide"') == 2
     assert "<hr>" in page
     assert "讲者提示：保留备注中的分隔线。" in page
+    assert 'data-title="第一页"' in page
+    slide_content = page.split('class="slide-content">', maxsplit=1)[1].split("</div>", maxsplit=1)[0]
+    speaker_notes = page.split('class="speaker-notes"', maxsplit=1)[1].split("</aside>", maxsplit=1)[0]
+    for note in ("标题行里的提示", "备注里的代码围栏故意不闭合。"):
+        assert note not in slide_content
+        assert note in speaker_notes
     assert "```text" not in page

@@ -15,6 +15,12 @@ uv run doc-forge build examples/handbook --out dist/handbook --serve
 
 命令会构建手册、启动本机服务并打开浏览器。按 Ctrl-C 停止服务。也可以不使用 `--serve`，然后直接打开 `dist/handbook/index.html`。
 
+也可以用 `python3 -m pip install .` 安装到当前 Python 环境，安装后直接运行 `doc-forge`。例如，一条命令生成可离线演示的幻灯片：
+
+```sh
+doc-forge slides examples/slides/讲稿.md --out dist/slides
+```
+
 ## 用 CSV 和模板批量生成文档
 
 准备一份 UTF-8 CSV 名单和一份 Markdown 模板，在模板中用 `{{字段名}}` 标出需要替换的位置。下面的示例是一份社区阅读交换会邀请函，包含十位虚构参加者：
@@ -136,7 +142,14 @@ uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
 uv run doc-forge slides --help
 ```
 
-打开 `dist/slides/index.html` 即可播放，也可以把整个 `dist/slides` 目录复制到另一台电脑离线演示。播放器支持方向键、空格和 PageUp / PageDown 翻页，Home / End 跳到首尾页；控制栏显示页码，可在输入框键入页码并按回车跳转。点击“目录”或按 `T` 可选页，`#slide-3` 可直接定位。讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看；无论屏幕上是否展开，打印时都会隐藏备注。点击“打印 / PDF”按每页一张的横向版式打开浏览器打印，可另存为 PDF。图片请使用讲稿所在目录内的相对路径 Markdown 语法引用；生成时会将图片复制到输出目录。导出的页面会阻止原始 HTML 中的联网资源；请将需要的图片等素材放在本地。为确保打印时每页内容完整，请控制单页文字、代码和图片的数量。完整讲稿、代码、原创 SVG 图示与备注见 [`examples/slides`](examples/slides)。
+打开 `dist/slides/index.html` 即可播放，也可以把整个 `dist/slides` 目录复制到另一台电脑离线演示。
+
+- 用方向键、空格或 PageUp / PageDown 翻页，Home / End 跳到首尾页。
+- 在控制栏输入页码并按回车跳转；点击“目录”或按 `T` 选页，地址中的 `#slide-3` 可直接定位第 3 页。
+- 讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看；再次操作即可收起。
+- 点击“打印 / PDF”，在浏览器打印窗口选择“另存为 PDF”。每张幻灯片对应一页横向打印稿，操作控件和讲者备注始终隐藏。
+
+图片请使用讲稿所在目录内的相对路径 Markdown 语法引用；生成时会将图片复制到输出目录。导出的页面会阻止原始 HTML 中的联网资源；请将需要的图片等素材放在本地。为确保打印时每页内容完整，请控制单页文字、代码和图片的数量。完整原创讲稿、代码、SVG 图示与离线演示步骤见 [`examples/slides/README.md`](examples/slides/README.md)。
 
 按下方“开发与验证”安装测试依赖和 Chromium 后，可用已安装的真实 CLI 生成示例，并在断网浏览器中验证翻页、页码跳转、备注切换和图片加载。脚本还会生成 PDF，检查每页分页、中文、代码、图示及备注隐藏效果：
 

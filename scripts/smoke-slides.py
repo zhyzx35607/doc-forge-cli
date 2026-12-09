@@ -43,7 +43,17 @@ def main() -> int:
         [executable, "slides", "--help"], cwd=ROOT, check=True, capture_output=True
     )
     subprocess.run(
-        [executable, "slides", str(SOURCE), "--out", str(output)], cwd=ROOT, check=True
+        [
+            executable,
+            "slides",
+            str(SOURCE),
+            "--out",
+            str(output),
+            "--title",
+            "离线演示冒烟检查",
+        ],
+        cwd=ROOT,
+        check=True,
     )
 
     index = output / "index.html"
@@ -58,6 +68,13 @@ def main() -> int:
         assert path.is_file(), f"离线演示缺少本地资源：{path.relative_to(output)}"
     images = tuple((output / "assets").glob("*"))
     assert images, "离线演示没有打包示例图片"
+    document = index.read_text(encoding="utf-8")
+    assert '<h1 class="deck-title">离线演示冒烟检查</h1>' in document, (
+        "CLI --title 未应用到演示标题"
+    )
+    assert not re.search(r"(?:href|src)=\"https?://", document), (
+        "生成的 HTML 引用了网络资源"
+    )
     errors: list[str] = []
     remote_requests: list[str] = []
     page_url = index.as_uri()
@@ -95,6 +112,10 @@ def main() -> int:
         page.keyboard.press("ArrowRight")
         current(2)
         page.keyboard.press("ArrowLeft")
+        current(1)
+        page.keyboard.press("PageDown")
+        current(2)
+        page.keyboard.press("PageUp")
         current(1)
         page.keyboard.press("End")
         current(5)
@@ -154,6 +175,25 @@ def main() -> int:
         expect(page.locator(".slide:visible")).to_have_count(len(TITLES))
         expect(page.locator(".speaker-notes:visible")).to_have_count(0)
         expect(page.locator(".deck-controls")).to_be_hidden()
+        overflows = page.evaluate(
+            """() => [...document.querySelectorAll('.slide')].map((slide) => {
+              const content = slide.querySelector('.slide-content');
+              const last = content.lastElementChild;
+              const style = getComputedStyle(content);
+              const bottom = content.getBoundingClientRect().bottom
+                - parseFloat(style.paddingBottom);
+              return {
+                page: slide.id,
+                lastElement: last?.tagName,
+                overflow: last
+                  ? Math.ceil(last.getBoundingClientRect().bottom - bottom)
+                  : 0,
+              };
+            })"""
+        )
+        assert all(item["overflow"] <= 1 for item in overflows), (
+            f"打印正文超出幻灯片下边界：{overflows}"
+        )
         assert image.evaluate(
             "image => getComputedStyle(image).display !== 'none' && image.getBoundingClientRect().width > 0"
         ), "打印样式没有保留本地图片"
@@ -177,6 +217,8 @@ def main() -> int:
     assert all(label in image_text for label in ("本机生成", "离线演示")), (
         "PDF 缺少已打包的本地图示"
     )
+    last_page_text = "".join((pdf.pages[-1].extract_text() or "").split())
+    assert "按每页一张输出" in last_page_text, "PDF 缺少最后一页的末尾说明"
     pdf_text = "".join((printed.extract_text() or "") for printed in pdf.pages)
     printed_text = "".join(pdf_text.split())
     notes = re.findall(
