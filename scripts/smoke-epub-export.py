@@ -71,6 +71,11 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
         assert positions == sorted(positions), (
             f"navigation is missing expected chapter order: {nav_labels}"
         )
+        expected_chapters = [
+            (package_root / "index.xhtml").as_posix(),
+            (package_root / "chapters/prepare.xhtml").as_posix(),
+            (package_root / "chapters/read-offline.xhtml").as_posix(),
+        ]
         for link in nav.findall(".//xhtml:nav//xhtml:a", NS):
             target = urlsplit(link.get("href"))
             target_path = posixpath.normpath(
@@ -79,6 +84,14 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
             assert target_path in names, (
                 f"navigation target is missing: {link.get('href')!r}"
             )
+            if target.fragment:
+                target_document = ElementTree.fromstring(archive.read(target_path))
+                target_ids = {
+                    element.get("id") for element in target_document.iter()
+                }
+                assert unquote(target.fragment) in target_ids, (
+                    f"navigation fragment is missing: {link.get('href')!r}"
+                )
 
         spine_ids = [
             item.get("idref") for item in package.findall("opf:spine/opf:itemref", NS)
@@ -91,6 +104,9 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
             and ident != nav_item.get("id")
         ]
         assert chapters, "EPUB spine has no readable chapters"
+        assert chapters == expected_chapters, (
+            f"EPUB spine order differs from the example: {chapters}"
+        )
 
         image_count = 0
         link_count = 0
