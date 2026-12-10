@@ -212,3 +212,15 @@ def test_slides_help_explains_offline_presenting_and_printing(capsys) -> None:
     assert "演示稿/index.html" in help_text
     assert "输入页码跳转" in help_text
     assert "讲者备注在打印时自动隐藏" in help_text
+
+
+def test_epub_help_documents_chinese_output_options(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["epub", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge epub" in help_text
+    assert "--title" in help_text and "--author" in help_text
+    assert "--output 路径" in help_text
+    assert "示例：doc-forge epub 文档目录" in help_text

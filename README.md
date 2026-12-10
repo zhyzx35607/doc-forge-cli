@@ -240,7 +240,7 @@ uv run doc-forge publish examples/handbook --format all --out dist/publication
 uv run doc-forge epub examples/epub_export/book --title 示例手册 --output dist/示例手册.epub
 ```
 
-`--title` 和 `--author` 可分别指定书名和作者，`--output` 指定 EPUB 文件路径；也可以在源目录的 `doc-forge.toml` 中设置书名、作者和章节顺序。相对 Markdown 链接会成为书内跳转，相对图片会随书打包，代码块保留为可读文本，外部链接仍可点击。EPUB 可用 Apple Books、Thorium Reader 或 Calibre 打开，也可导入手机和平板上的电子书阅读器。交互式嵌入会替换为提示，建议在需要交互功能时附上原始页面链接。完整示例和冒烟脚本见 [`examples/epub_export/book`](examples/epub_export/book) 与 [`scripts/smoke-epub-export.py`](scripts/smoke-epub-export.py)。
+`--title` 和 `--author` 可分别指定书名和作者，`--output` 指定 EPUB 文件路径；也可以在源目录的 `doc-forge.toml` 中设置书名、作者和章节顺序。相对 Markdown 链接会成为书内跳转，相对图片会随书打包，代码块保留为可读文本，外部链接仍可点击。EPUB 可用 Apple Books、Thorium Reader 或 Calibre 打开，也可导入手机和平板上的电子书阅读器。交互式嵌入会替换为提示，建议在需要交互功能时附上原始页面链接。完整的中文示例说明见 [`examples/epub_export/README.md`](examples/epub_export/README.md)，示例源文件见 [`examples/epub_export/book`](examples/epub_export/book)，冒烟脚本见 [`scripts/smoke-epub-export.py`](scripts/smoke-epub-export.py)。
 
 ## 开发与验证
 
