@@ -13,6 +13,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 ```sh
 python3 -m pip install .
 doc-forge slides examples/slides_export/talk.md --out dist/slides
+doc-forge docx examples/docx_export/示例.md --out dist/项目交接说明.docx --title "项目交接说明" --toc
 doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 doc-forge site-export examples/site_export --out dist/site-export
 ```
@@ -26,9 +27,9 @@ doc-forge site-export examples/site_export --out dist/site-export
 ```sh
 uv sync
 uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
+uv run doc-forge docx examples/docx_export/示例.md --out dist/项目交接说明.docx --title "项目交接说明" --toc
 uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
-uv run doc-forge docx examples/docx_export/示例.md -o dist/示例.docx
 ```
 
 查看所有命令用 `doc-forge --help`；构建并预览现有手册示例用：

@@ -536,6 +536,7 @@ def make_parser() -> argparse.ArgumentParser:
 
     docx = commands.add_parser(
         "docx",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         help="将单个 Markdown 文件导出为可编辑的 Word 文档",
         description=(
             "将单个 Markdown 文件转换为可继续编辑的 DOCX，保留标题层级、段落、"
