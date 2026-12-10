@@ -128,6 +128,17 @@ def test_html_site_cli_accepts_a_single_markdown_file(tmp_path: Path) -> None:
     assert image_path.is_file()
 
 
+def test_html_site_does_not_overwrite_single_markdown_source(tmp_path: Path) -> None:
+    source = tmp_path / "不能覆盖.md"
+    source.write_text("# 保留源文件\n", encoding="utf-8")
+
+    result = _run_html_site(source, source)
+
+    assert result.returncode != 0
+    assert "输出目录不能覆盖 Markdown 源目录" in result.stderr
+    assert source.read_text(encoding="utf-8") == "# 保留源文件\n"
+
+
 def test_html_site_uses_readme_as_home_when_index_is_missing(tmp_path: Path) -> None:
     source = tmp_path / "文档"
     source.mkdir()

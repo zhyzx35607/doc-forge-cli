@@ -101,13 +101,12 @@ def export_html_site(source: Path, output: Path) -> Path:
         raise ValueError(f"Markdown 输入必须是文件或目录：{source}")
 
     if source.is_dir():
-        try:
-            output.relative_to(source)
-        except ValueError:
-            pass
-        else:
-            raise ValueError("输出目录必须位于 Markdown 源目录之外")
-        if source == output or source in output.parents or output == output.parent:
+        if (
+            source == output
+            or source in output.parents
+            or output in source.parents
+            or output == output.parent
+        ):
             raise ValueError("输出目录必须与 Markdown 源目录分开")
         title = source.name.replace("-", " ").replace("_", " ").title() or "离线文档"
         messages = build_site(source, output, title, locale="zh")
@@ -148,7 +147,8 @@ def export_html_site(source: Path, output: Path) -> Path:
             entry = _write_index(output, root_index or readme or pages[0])
     else:
         if (
-            output == output.parent
+            output == source
+            or output == output.parent
             or output == source.parent
             or output in source.parent.parents
         ):

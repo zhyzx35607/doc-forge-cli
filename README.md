@@ -16,6 +16,7 @@ doc-forge slides examples/slides_export/talk.md --out dist/slides
 doc-forge docx examples/docx_export/示例.md --out dist/项目交接说明.docx --title "项目交接说明" --toc
 doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 doc-forge site-export examples/site_export --out dist/site-export
+doc-forge html-site examples/site_export --out dist/阅读站点
 ```
 
 安装项目时会同时安装 Markdown 解析器和 DOCX 生成所需的 `python-docx`。导出 DOCX 不需要另外安装 Word、LibreOffice 或系统排版库。
@@ -32,6 +33,7 @@ uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
 uv run doc-forge docx examples/docx_export/示例.md --out dist/项目交接说明.docx --title "项目交接说明" --toc
 uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
+uv run doc-forge html-site examples/site_export --out dist/阅读站点
 ```
 
 查看所有命令用 `doc-forge --help`；构建并预览现有手册示例用：

@@ -1,86 +1,105 @@
 #!/usr/bin/env python3
-"""Verify a CLI-exported handbook in offline Chromium using file:// URLs."""
+"""Export the example with the real CLI and check it in offline Chromium."""
 
 from __future__ import annotations
 
 import argparse
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--site", required=True, type=Path, help="html-site CLI output directory")
-    parser.add_argument("--screenshots", type=Path, help="optional directory for evidence screenshots")
-    args = parser.parse_args()
-    site = args.site.resolve()
-    if not (site / "index.html").is_file():
-        parser.error(f"site entry page not found: {site / 'index.html'}")
-    if args.screenshots:
-        args.screenshots.mkdir(parents=True, exist_ok=True)
+def _check_in_browser(site: Path, screenshots: Path | None) -> None:
+    if screenshots:
+        screenshots.mkdir(parents=True, exist_ok=True)
 
     requests: list[str] = []
     failures: list[str] = []
     page_errors: list[str] = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
-        browser_version = browser.version
-        context = browser.new_context(offline=True)
-        page = context.new_page()
-        page.set_default_timeout(5_000)
-        page.on("request", lambda request: requests.append(request.url))
-        page.on("requestfailed", lambda request: failures.append(f"{request.url}: {request.failure}"))
-        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        try:
+            context = browser.new_context(offline=True)
+            page = context.new_page()
+            page.set_default_timeout(5_000)
+            page.on("request", lambda request: requests.append(request.url))
+            page.on("requestfailed", lambda request: failures.append(f"{request.url}: {request.failure}"))
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
 
-        page.goto((site / "index.html").as_uri())
-        toc_link = page.locator('aside nav a[href="guides/publishing.html"]')
-        toc_link.click()
-        expect(page).to_have_url((site / "guides/publishing.html").as_uri())
-        expect(page.locator("main h1")).to_contain_text("Publish and share the handbook")
-        expect(page.locator('aside nav a[aria-current="page"]')).to_have_text("Publish and share the handbook")
-        image = page.locator('main img[src="../assets/offline-map.svg"]')
-        expect(image).to_be_visible()
-        expect(image).to_have_js_property("complete", True)
-        assert image.evaluate("image => image.naturalWidth") > 0, "local SVG did not load"
-        print("PASS sidebar navigation and local SVG")
-        if args.screenshots:
-            page.screenshot(path=args.screenshots / "publishing.png", full_page=True)
+            home = site / "index.html"
+            page.goto(home.as_uri())
+            navigation = page.get_by_role("navigation", name="手册页面")
+            navigation.get_by_role("link", name="发布离线站点").click()
+            chapter = site / "章节" / "02-离线交付.html"
+            expect(page).to_have_url(chapter.as_uri())
+            expect(page.locator("main h1")).to_contain_text("发布离线站点")
+            expect(navigation.get_by_role("link", name="发布离线站点")).to_have_attribute(
+                "aria-current", "page"
+            )
+            image = page.locator("main img")
+            expect(image).to_be_visible()
+            expect(image).to_have_js_property("complete", True)
+            assert image.evaluate("img => img.naturalWidth") > 0, "本地 SVG 未加载"
+            print("PASS 浏览器目录导航与本地图片")
+            if screenshots:
+                page.screenshot(path=screenshots / "章节页面.png", full_page=True)
 
-        page.goto((site / "reference/markdown.html").as_uri())
-        code = page.locator("main pre.codehilite code").first
-        expect(code).to_be_visible()
-        expect(code).to_contain_text('handbook = Path("examples/handbook")')
-        keyword = code.get_by_text("from", exact=True)
-        assert keyword.evaluate("token => getComputedStyle(token).color !== getComputedStyle(token.closest('code')).color"), (
-            "Python keyword lacks visible syntax coloring"
+            page.goto(home.as_uri())
+            page.locator("main").get_by_role("link", name="离线交付", exact=True).click(
+                no_wait_after=True
+            )
+            expect(page.locator("main h2#检查生成结果:target")).to_contain_text("检查生成结果")
+            print("PASS 文档链接与标题锚点跳转")
+            if screenshots:
+                page.screenshot(path=screenshots / "标题锚点.png", full_page=True)
+
+            external = [url for url in requests if urlsplit(url).scheme != "file"]
+            if external or failures or page_errors:
+                raise AssertionError(
+                    f"offline browser errors: network={external}, requestfailed={failures}, pageerror={page_errors}"
+                )
+            print(f"PASS 离线浏览：{len(requests)} 个 file:// 请求，无网络请求或页面错误")
+        finally:
+            browser.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=Path("examples/site_export"), help="Markdown 示例目录")
+    parser.add_argument("--site", type=Path, help="已有 html-site 输出目录；省略时先运行真实 CLI 导出")
+    parser.add_argument("--out", type=Path, help="导出目录；省略时使用临时目录")
+    parser.add_argument("--screenshots", type=Path, help="可选的浏览器截图目录")
+    args = parser.parse_args()
+
+    if args.site and args.out:
+        parser.error("--site 与 --out 不能同时使用")
+
+    temporary: tempfile.TemporaryDirectory[str] | None = None
+    site = args.site.resolve() if args.site else None
+    if site is None:
+        if args.out:
+            site = args.out.resolve()
+        else:
+            temporary = tempfile.TemporaryDirectory(prefix="doc-forge-html-site-")
+            site = Path(temporary.name) / "site"
+        source = args.source.resolve()
+        subprocess.run(
+            [sys.executable, "-m", "doc_forge.cli", "html-site", str(source), "--out", str(site)],
+            check=True,
         )
-        print("PASS visible code and Python syntax highlighting")
-        if args.screenshots:
-            page.screenshot(path=args.screenshots / "markdown.png", full_page=True)
 
-        relative_link = page.get_by_role("link", name="the first-build guide")
-        relative_link.click()
-        first_build = (site / "guides/first-build.html").as_uri()
-        expect(page).to_have_url(first_build)
-        expect(page.locator("main h1")).to_contain_text("Make your first build")
-        print("PASS cross-document link")
+    try:
+        if not (site / "index.html").is_file():
+            raise FileNotFoundError(f"生成站点首页不存在：{site / 'index.html'}")
+        _check_in_browser(site, args.screenshots)
+    finally:
+        if temporary:
+            temporary.cleanup()
 
-        page.get_by_role("link", name="organize pages").click()
-        expect(page).to_have_url(first_build + "#organize-pages")
-        expect(page.locator("main h2#organize-pages:target")).to_contain_text("Organize pages")
-        print("PASS in-page anchor")
-
-        context.close()
-        browser.close()
-
-    external = [url for url in requests if urlsplit(url).scheme != "file"]
-    print(f"Browser: Chromium {browser_version}; requests={len(requests) - len(external)} file://, {len(external)} network")
-    print(f"requestfailed={len(failures)}; pageerror={len(page_errors)}")
-    if external or failures or page_errors:
-        raise AssertionError(f"browser errors: network={external}, requestfailed={failures}, pageerror={page_errors}")
-    print("PASS offline browser: zero network requests, request failures, and page errors")
     return 0
 
 
