@@ -246,7 +246,7 @@ macOS 可通过 Homebrew 安装 Pango 和 Noto CJK 字体：
 
 ```sh
 brew install pango
-brew install --cask font-noto-sans-cjk-sc
+brew install --cask font-noto-sans-cjk
 ```
 
 上述命令同时安装 Noto CJK 中文字体。安装后执行 `fc-list :lang=zh family` 可查看系统识别到的中文字体。系统中没有支持中文的字体时，PDF 命令会给出提示。也可通过 `--font` 指定并嵌入本地 TTF、OTF、TTC 或 OTC 字体文件：

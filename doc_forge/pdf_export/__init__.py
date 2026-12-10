@@ -261,6 +261,7 @@ def export_pdf(source: Path, output: Path, title: str | None = None,
         font_config = FontConfiguration()
         HTML(string=markup, base_url=source.parent.as_uri(), url_fetcher=local_url_fetcher).write_pdf(
             target=str(output),
+            font_config=font_config,
             stylesheets=[CSS(string=_pdf_css(page_size, margin_css, page_margins, selected_font),
                              font_config=font_config, url_fetcher=local_url_fetcher)],
         )
