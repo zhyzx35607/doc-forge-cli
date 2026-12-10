@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 from doc_forge.api_reference import generate_reference
 from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
+from doc_forge.docx_export import export_docx
 from doc_forge.epub_export import export_epub
 from doc_forge.openapi_handbook import generate_handbook
 from doc_forge.pdf_export import export_pdf
@@ -157,6 +158,12 @@ def _pdf(args: argparse.Namespace) -> int:
     for warning in warnings:
         print(f"警告：{warning}")
     print(f"已生成 PDF 文档：{output}")
+    return 0
+
+
+def _docx(args: argparse.Namespace) -> int:
+    output = export_docx(args.source, args.out, title=args.title)
+    print(f"已生成 Word 文档：{output}")
     return 0
 
 
@@ -484,6 +491,20 @@ def make_parser() -> argparse.ArgumentParser:
         help="本地中文字体文件路径，支持 .otf、.ttf、.ttc 和 .otc",
     )
     pdf.set_defaults(handler=_pdf)
+
+    docx = commands.add_parser(
+        "docx",
+        help="将单个 Markdown 文件导出为可编辑的 Word 文档",
+        description="保留标题层级、段落、列表、链接、行内格式和代码块。",
+        epilog="示例：doc-forge docx 文档.md -o 文档.docx --title 文档标题",
+    )
+    docx.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
+    docx.add_argument(
+        "-o", "--output", "--out", dest="out", required=True, type=Path,
+        metavar="输出文件", help="输出的 .docx 文件路径",
+    )
+    docx.add_argument("--title", metavar="标题", help="文档标题，默认使用首个一级标题或文件名")
+    docx.set_defaults(handler=_docx)
 
     slides = commands.add_parser(
         "slides",

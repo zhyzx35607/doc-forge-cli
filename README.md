@@ -1,9 +1,9 @@
 # Doc Forge
 
-Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，或将任务清单制作为可勾选并记住进度的操作手册。
+Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档，或将任务清单制作为可勾选并记住进度的操作手册。
 
 - **离线演示：** 用 `---` 分页，键盘翻页、输入页码、查看讲者备注，浏览器按每页一张打印为 PDF。
-- **文档交付：** 从 Markdown 文件夹构建可搜索手册，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 长文直接排版为带目录和书签的 PDF。
+- **文档交付：** 从 Markdown 文件夹构建可搜索手册，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 转为可编辑的 Word 文档或排版为带目录和书签的 PDF。
 - **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，比较手册版本并起草发布说明。
 
 ## 安装与快速开始
@@ -25,6 +25,7 @@ doc-forge slides examples/slides/讲稿.md --out dist/slides
 uv sync
 uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
+uv run doc-forge docx examples/docx_export/示例.md -o dist/示例.docx
 ```
 
 查看所有命令用 `doc-forge --help`；构建并预览现有手册示例用：
@@ -266,6 +267,16 @@ pdftotext dist/离线文档交付指南.pdf - | head -n 40
 ```
 
 [`examples/pdf_export/README.md`](examples/pdf_export/README.md) 提供原创长文和复核步骤，覆盖本地图片、跨页表格与长代码。
+
+## 将 Markdown 导出为 Word
+
+用 `docx` 将单个 Markdown 文件生成可继续编辑的 DOCX 文档：
+
+```sh
+uv run doc-forge docx examples/docx_export/示例.md -o dist/示例.docx
+```
+
+导出保留标题层级、段落、有序与无序列表、表格、可点击链接、粗体、斜体、行内代码和代码块。可用 `--title` 设置 Word 文档属性中的标题。完整示例与导出步骤见 [`examples/docx_export/README.md`](examples/docx_export/README.md)。
 
 ## 发布 HTML、PDF 和 EPUB
 

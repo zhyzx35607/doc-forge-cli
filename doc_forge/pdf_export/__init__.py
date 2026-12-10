@@ -11,8 +11,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from markdown_it import Token
 from pygments.formatters import HtmlFormatter
+from markdown_it.token import Token
 
 from doc_forge.render import _inline_text, _make_markdown, _set_heading_ids
 
