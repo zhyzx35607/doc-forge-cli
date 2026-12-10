@@ -13,13 +13,15 @@ from playwright.sync_api import expect, sync_playwright
 from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "examples" / "slides" / "讲稿.md"
+SOURCE = ROOT / "examples" / "slides_export" / "talk.md"
 TITLES = [
-    "让社区资料离线也能好用",
-    "从一份 Markdown 开始",
-    "演示内容可以自动整理",
-    "图片随讲稿一起交付",
-    "一条命令生成，现场可验证",
+    "本地优先：把工具做成离线也能用",
+    "为什么离线体验值得认真做",
+    "用明确边界组织内容",
+    "离线交付的检查清单",
+    "一张图说明资源如何随包交付",
+    "用一条命令生成，再实际验证",
+    "留给团队的三个问题",
 ]
 
 
@@ -110,6 +112,8 @@ def main() -> int:
         current(1)
         page.goto(f"{page_url}#slide-4")
         current(4)
+        page.reload()
+        current(4)
         expect(page.locator("#slide-4 .speaker-notes")).to_be_hidden()
         jump = page.locator("#slide-jump")
         jump.fill("2")
@@ -132,7 +136,7 @@ def main() -> int:
         page.keyboard.press("PageUp")
         current(1)
         page.keyboard.press("End")
-        current(5)
+        current(len(TITLES))
         expect(page.locator("#next-slide")).to_be_disabled()
         page.keyboard.press("Home")
         current(1)
@@ -149,18 +153,28 @@ def main() -> int:
         page.keyboard.press("Space")
         current(3)
         expect(page.locator("#slide-3 pre.codehilite")).to_contain_text(
-            "def make_slide"
+            "## 先讲问题"
         )
         jump = page.locator("#slide-jump")
-        jump.fill("4")
+        jump.fill("5")
         jump.press("Enter")
-        current(4)
-        jump.fill("4.5")
+        current(5)
+        jump.fill("5.5")
         jump.press("Tab")
-        current(4)
-        expect(page.locator("#slide-4 .speaker-notes")).to_be_hidden()
+        current(5)
+        expect(page.locator("#slide-5 .speaker-notes")).to_be_hidden()
 
-        image = page.locator("#slide-4 img")
+        theme = page.locator("#theme-toggle")
+        expect(theme).to_have_attribute("aria-pressed", "false")
+        expect(page.locator("body")).to_have_attribute("data-theme", "light")
+        theme.click()
+        expect(theme).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("body")).to_have_attribute("data-theme", "dark")
+        theme.click()
+        expect(theme).to_have_attribute("aria-pressed", "false")
+        expect(page.locator("body")).to_have_attribute("data-theme", "light")
+
+        image = page.locator("#slide-5 img")
         expect(image).to_be_visible()
         assert image.get_attribute("src", timeout=5000).startswith("assets/")
         page.wait_for_function(
@@ -170,11 +184,24 @@ def main() -> int:
         assert image.evaluate("image => image.currentSrc.startsWith('file:')"), (
             "图片没有从本地加载"
         )
+        image.click()
+        lightbox = page.locator("#image-lightbox")
+        expect(lightbox).to_be_visible()
+        expect(lightbox.locator("img")).to_have_attribute(
+            "alt", "讲稿、导出器和离线演示之间的关系"
+        )
+        page.locator("#close-image-lightbox").click()
+        expect(lightbox).to_be_hidden()
+        image.focus()
+        image.press("Enter")
+        expect(lightbox).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(lightbox).to_be_hidden()
 
         page.keyboard.press("n")
-        notes = page.locator("#slide-4 .speaker-notes")
+        notes = page.locator("#slide-5 .speaker-notes")
         expect(notes).to_be_visible()
-        expect(notes).to_contain_text("断网模式")
+        expect(notes).to_contain_text("可点击图片放大")
         page.keyboard.press("Escape")
         expect(notes).to_be_hidden()
         page.keyboard.press("n")
@@ -184,10 +211,10 @@ def main() -> int:
         page.locator("#notes-toggle").click()
         expect(notes).to_be_visible()
 
-        jump.fill("5")
+        jump.fill("7")
         jump.press("Enter")
-        current(5)
-        expect(page.locator("#slide-5 .speaker-notes")).to_be_visible()
+        current(7)
+        expect(page.locator("#slide-7 .speaker-notes")).to_be_visible()
 
         page.emulate_media(media="print")
         expect(page.locator(".slide:visible")).to_have_count(len(TITLES))
@@ -229,14 +256,13 @@ def main() -> int:
         ratio = float(printed.mediabox.width / printed.mediabox.height)
         assert abs(ratio - 16 / 9) < 0.02, f"PDF 不是横向 16:9：{ratio}"
     code_text = "".join((pdf.pages[2].extract_text() or "").split())
-    assert "make_slide" in code_text, "PDF 缺少代码正文"
-    assert "将正文和离线标记一起保存" in code_text, "PDF 缺少中文代码注释"
-    image_text = "".join((pdf.pages[3].extract_text() or "").split())
-    assert all(label in image_text for label in ("本机生成", "离线演示")), (
+    assert "##先讲问题" in code_text, "PDF 缺少 Markdown 代码示例"
+    image_text = "".join((pdf.pages[4].extract_text() or "").split())
+    assert "doc-forge" in image_text and "离线演示" in image_text, (
         "PDF 缺少已打包的本地图示"
     )
     last_page_text = "".join((pdf.pages[-1].extract_text() or "").split())
-    assert "按每页一张输出" in last_page_text, "PDF 缺少最后一页的末尾说明"
+    assert "新同事" in last_page_text, "PDF 缺少最后一页的正文"
     pdf_text = "".join((printed.extract_text() or "") for printed in pdf.pages)
     printed_text = "".join(pdf_text.split())
     notes = re.findall(

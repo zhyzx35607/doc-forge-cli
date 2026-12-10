@@ -155,7 +155,9 @@ def _slides(args: argparse.Namespace) -> int:
     index = export_slides(source, output, args.title)
     print(f"已生成离线幻灯片：{index}")
     print("用浏览器打开 index.html 即可演示；分享时请复制整个输出目录。")
-    print("方向键或空格翻页，输入页码跳转，N 查看讲者备注；“打印 / PDF”可逐页打印。")
+    print("方向键或空格翻页，输入页码跳转，T 打开目录，N 查看讲者备注；点击图片可放大。")
+    print("演示页码保存在网址片段中，刷新后会回到当前页；可切换明暗主题。")
+    print("“打印 / PDF”可逐页打印；分享时请复制整个输出目录。")
     return 0
 
 
@@ -548,6 +550,7 @@ def make_parser() -> argparse.ArgumentParser:
         help="将 Markdown 讲稿导出为离线 HTML 幻灯片",
         description=(
             "将 Markdown 讲稿生成为可离线演示的幻灯片目录，支持标题、列表、代码块和本地图片。"
+            "支持目录跳转、讲者备注、图片放大和明暗主题；页码写入网址，刷新后继续当前页。"
             "生成的 HTML、样式、脚本和图片均保存在输出目录，无需联网或启动服务。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -555,8 +558,9 @@ def make_parser() -> argparse.ArgumentParser:
             "独占一行的 --- 用于分页，代码块内的 --- 保留为代码；本地图片会自动打包。"
             "\n备注语法：<!-- notes: 讲者备注 -->（浏览时按 N 查看）。\n\n"
             "示例：doc-forge slides 演讲.md --out 演示稿 --title 离线分享\n"
-            "生成后直接打开“演示稿/index.html”，用方向键或空格翻页，输入页码跳转。\n"
-            "PageUp / PageDown 翻页，Home / End 跳到首尾页，T 打开目录。\n"
+            "生成后直接打开“演示稿/index.html”，用方向键或空格翻页，输入页码跳转；页码保存在网址中，刷新后仍定位在当前页。\n"
+            "PageUp / PageDown 翻页，Home / End 跳到首尾页，T 打开目录，N 切换讲者备注。\n"
+            "可切换明暗主题，点击图片可放大查看。\n"
             "点击“打印 / PDF”可导出每页一张的 PDF，讲者备注在打印时自动隐藏。\n"
             "分享或移动演示稿时，请复制整个输出目录。"
         ),

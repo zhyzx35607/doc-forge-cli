@@ -227,7 +227,7 @@ def build_slides(source: Path, output: Path, title: str | None = None) -> int:
   <link rel="stylesheet" href="_docforge/code.css">
   <script src="_docforge/slides.js" defer></script>
 </head>
-<body class="deck-layout">
+<body class="deck-layout" data-theme="light">
   <header class="deck-header"><span>Doc Forge · 离线演示</span><h1 class="deck-title">{safe_title}</h1></header>
   <main id="slides" tabindex="-1" aria-label="幻灯片">{"".join(sections)}</main>
   <nav class="deck-controls" aria-label="演示控制">
@@ -237,10 +237,15 @@ def build_slides(source: Path, output: Path, title: str | None = None) -> int:
     <button id="next-slide" type="button">下一页</button>
     <button id="toc-toggle" type="button" aria-controls="slide-toc" aria-expanded="false">目录</button>
     <button id="notes-toggle" type="button" aria-pressed="false">讲者备注</button>
+    <button id="theme-toggle" type="button" aria-pressed="false">深色主题</button>
     <button id="print-slides" type="button">打印 / PDF</button>
   </nav>
-  <p class="keyboard-help">← → / 空格 翻页 · Home / End 首尾页 · 输入页码跳转 · T 目录 · N 讲者备注 · Esc 收起目录或备注</p>
+  <p class="keyboard-help">← → / 空格 翻页 · Home / End 首尾页 · 输入页码跳转 · T 目录 · N 讲者备注 · 图片可点击放大 · Esc 收起目录、备注或图片</p>
   <aside id="slide-toc" aria-label="幻灯片目录" hidden><h2>幻灯片目录</h2><ol>{"".join(contents)}</ol></aside>
+  <dialog id="image-lightbox" aria-label="放大图片">
+    <button id="close-image-lightbox" type="button" aria-label="关闭图片">关闭</button>
+    <img alt="">
+  </dialog>
 </body>
 </html>
 '''

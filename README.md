@@ -2,7 +2,7 @@
 
 Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档，或将任务清单制作为可勾选并记住进度的操作手册。
 
-- **离线演示：** 用 `---` 分页，键盘翻页、输入页码、查看讲者备注，浏览器按每页一张打印为 PDF。
+- **离线演示：** 用 `---` 分页，键盘翻页、目录跳转、查看讲者备注、切换明暗主题并放大图片，浏览器按每页一张打印为 PDF。
 - **文档交付：** 从 Markdown 文件夹构建可搜索手册，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 转为可编辑的 Word 文档或排版为带目录和书签的 PDF。
 - **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，比较手册版本并起草发布说明。
 
@@ -12,19 +12,19 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 
 ```sh
 python3 -m pip install .
-doc-forge slides examples/slides/讲稿.md --out dist/slides
+doc-forge slides examples/slides_export/talk.md --out dist/slides
 doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 ```
 
 导出 PDF 除 Python 包外还需要系统提供 Pango、Fontconfig 等 WeasyPrint 渲染库，以及支持简体中文的字体；安装方法见下方 PDF 导出章节。
 
-在浏览器打开 `dist/slides/index.html`，即可演示包含代码、图片与讲者备注的 5 页中文示例。断网仍可使用；把整个 `dist/slides/` 目录复制到另一台电脑即可交付。
+在浏览器打开 `dist/slides/index.html`，即可演示包含代码、图片与讲者备注的 7 页中文示例。断网仍可使用；把整个 `dist/slides/` 目录复制到另一台电脑即可交付。
 
 也可以使用 [uv](https://docs.astral.sh/uv/) 安装和运行：
 
 ```sh
 uv sync
-uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
+uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
 uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 uv run doc-forge docx examples/docx_export/示例.md -o dist/示例.docx
@@ -59,7 +59,7 @@ doc-forge build examples/handbook --out dist/handbook --serve
 在仓库中运行 `uv sync` 安装后，执行一条命令即可生成自带网页、样式、脚本和图片的演示目录：
 
 ```sh
-uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
+uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
 ```
 
 需要指定演示标题时添加 `--title "社区资料离线演示"`，也可以先查看完整参数：
@@ -73,9 +73,10 @@ uv run doc-forge slides --help
 - 用方向键、空格或 PageUp / PageDown 翻页，Home / End 跳到首尾页。
 - 在控制栏输入页码并按回车跳转；点击“目录”或按 `T` 选页，地址中的 `#slide-3` 可直接定位第 3 页。
 - 讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看；再次操作即可收起。
+- 点击“深色主题”在明暗主题间切换；点击幻灯片里的图片可放大，按 `Esc` 关闭。
 - 点击“打印 / PDF”，在浏览器打印窗口选择“另存为 PDF”。每张幻灯片对应一页横向 16:9 打印稿，操作控件和讲者备注始终隐藏。打印时关闭浏览器页眉页脚，保留网页定义的页面尺寸。
 
-图片请使用相对讲稿的本地路径通过 Markdown 语法引用；也可以使用 `../assets/图.png` 等共享本地资源路径，生成时会复制到输出目录。导出的页面会阻止原始 HTML 中的联网资源；请将需要的图片等素材放在本地。为确保打印时每页内容完整，请控制单页文字、代码和图片的数量。完整原创讲稿、代码、SVG 图示与离线演示步骤见 [`examples/slides/README.md`](examples/slides/README.md)。
+图片请使用相对讲稿的本地路径通过 Markdown 语法引用；也可以使用 `../assets/图.png` 等共享本地资源路径，生成时会复制到输出目录。导出的页面会阻止原始 HTML 中的联网资源；请将需要的图片等素材放在本地。为确保打印时每页内容完整，请控制单页文字、代码和图片的数量。完整原创讲稿、代码、SVG 图示与离线演示步骤见 [`examples/slides_export/README.md`](examples/slides_export/README.md)。
 
 按下方“开发与验证”安装测试依赖和 Chromium 后，可用已安装的真实 CLI 生成示例，并在断网浏览器中验证翻页、页码跳转、备注切换和图片加载。脚本还会生成 PDF，检查每页分页、中文、代码、图示及备注隐藏效果：
 
