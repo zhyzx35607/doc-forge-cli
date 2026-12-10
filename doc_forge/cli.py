@@ -84,14 +84,14 @@ def _build(args: argparse.Namespace) -> int:
     return 0
 
 
-def _read_author(source: Path) -> str:
+def _read_author(source: Path, default: str = "Unknown author") -> str:
     config_path = source / "doc-forge.toml"
     if not config_path.is_file():
-        return "Unknown author"
+        return default
 
     with config_path.open("rb") as config_file:
         config = tomllib.load(config_file)
-    author = config.get("author", "Unknown author")
+    author = config.get("author", default)
     if not isinstance(author, str) or not author.strip():
         raise ValueError(f"{config_path}: author must be a non-empty string")
     return author.strip()
@@ -124,12 +124,24 @@ def _publish(args: argparse.Namespace) -> int:
 
 def _epub(args: argparse.Namespace) -> int:
     source = args.source.resolve()
-    if not source.is_dir():
-        raise ValueError(f"Markdown 文档目录不存在：{source}")
+    if source.is_dir():
+        configured_title, _ = _read_config(source)
+        title = args.title.strip() if args.title is not None else configured_title
+        author = (
+            args.author.strip()
+            if args.author is not None
+            else _read_author(source, default="未知作者")
+        )
+    elif source.is_file():
+        title = args.title.strip() if args.title is not None else None
+        author = (
+            args.author.strip()
+            if args.author is not None
+            else _read_author(source.parent, default="未知作者")
+        )
+    else:
+        raise ValueError(f"Markdown 文件或文档目录不存在：{source}")
 
-    configured_title, _ = _read_config(source)
-    title = args.title.strip() if args.title is not None else configured_title
-    author = args.author.strip() if args.author is not None else _read_author(source)
     output, warnings = export_epub(source, args.out, title, author)
     for warning in warnings:
         print(f"警告：{warning}")
@@ -453,17 +465,20 @@ def make_parser() -> argparse.ArgumentParser:
 
     epub = commands.add_parser(
         "epub",
-        help="将 Markdown 文档目录导出为 EPUB 3 电子书",
-        description="复用手册解析结果生成可离线阅读的 EPUB 3 电子书，保留章节目录、图片和书内链接。",
-        epilog="示例：doc-forge epub 文档目录 --title 示例手册 --author 作者 --output 示例手册.epub",
+        help="将 Markdown 文件或文档目录导出为 EPUB 3 电子书",
+        description="生成可在常见阅读器中打开的 EPUB 3 电子书，保留章节目录、本地图片、代码块和书内链接。",
+        epilog=(
+            "示例：doc-forge epub 文档目录 --title 示例手册 --author 作者 --output 示例手册.epub\n"
+            "      doc-forge epub 长文.md --output 长文.epub"
+        ),
     )
-    epub.add_argument("source", type=Path, help="包含 Markdown 页面的文件夹")
+    epub.add_argument("source", type=Path, help="UTF-8 Markdown 文件或包含 Markdown 页面的文件夹")
     epub.add_argument(
-        "--output", "--out", dest="out", required=True, type=Path,
+        "-o", "--output", "--out", dest="out", required=True, type=Path,
         metavar="路径", help="输出的 .epub 文件路径",
     )
-    epub.add_argument("--title", help="书名，默认读取 doc-forge.toml")
-    epub.add_argument("--author", help="作者，默认读取 doc-forge.toml")
+    epub.add_argument("--title", help="书名，文件模式默认使用首个一级标题；目录模式读取 doc-forge.toml")
+    epub.add_argument("--author", help="作者，默认读取 doc-forge.toml；未设置时使用“未知作者”")
     epub.set_defaults(handler=_epub)
 
     pdf = commands.add_parser(

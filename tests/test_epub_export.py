@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 import zipfile
+from posixpath import normpath
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
@@ -39,7 +41,9 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
 
     result = subprocess.run(
         [
-            "doc-forge",
+            sys.executable,
+            "-m",
+            "doc_forge.cli",
             "epub",
             str(source),
             "--output",
@@ -137,7 +141,9 @@ def test_epub_encodes_unicode_resource_uris_and_omits_generated_redirect(
 
     result = subprocess.run(
         [
-            "doc-forge",
+            sys.executable,
+            "-m",
+            "doc_forge.cli",
             "epub",
             str(source),
             "--output",
@@ -212,3 +218,82 @@ def test_epub_encodes_unicode_resource_uris_and_omits_generated_redirect(
         image_uri = urlsplit(image.get("src"))
         assert unquote(image_uri.path) == "../图片 空间/路线 图.svg"
         assert "%" in image_uri.path
+
+
+def test_epub_exports_single_markdown_with_chinese_toc_image_and_code(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "手册").mkdir()
+    (tmp_path / "assets").mkdir()
+    source = tmp_path / "手册" / "离线阅读指南.md"
+    (tmp_path / "assets" / "路线图.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
+        '<circle cx="8" cy="8" r="6"/></svg>',
+        encoding="utf-8",
+    )
+    source.write_text(
+        "```python\n# 这只是代码注释，不是书名\n```\n\n"
+        "# 山野离线阅读指南\n\n"
+        "## 出发前准备\n\n检查地图和设备，再开始路线规划。\n\n"
+        "![路线图](../assets/路线图.svg)\n\n"
+        "## 记录路线\n\n```python\nprint('一路平安')\n```\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "导出" / "山野指南.epub"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "doc_forge.cli",
+            "epub",
+            str(source),
+            "--output",
+            str(output),
+            "--author",
+            "林溪",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "已生成 EPUB 电子书" in result.stdout
+    opf_ns = "{http://www.idpf.org/2007/opf}"
+    dc_ns = "{http://purl.org/dc/elements/1.1/}"
+    xhtml_ns = "{http://www.w3.org/1999/xhtml}"
+    with zipfile.ZipFile(output) as epub:
+        names = epub.namelist()
+        assert names[0] == "mimetype"
+        assert epub.read("mimetype") == b"application/epub+zip"
+        package_path = next(name for name in names if name.endswith(".opf"))
+        package = ElementTree.fromstring(epub.read(package_path))
+        assert package.find(f"{opf_ns}metadata/{dc_ns}title").text == "山野离线阅读指南"
+        assert package.find(f"{opf_ns}metadata/{dc_ns}creator").text == "林溪"
+        manifest = {
+            item.get("id"): item
+            for item in package.findall(f"{opf_ns}manifest/{opf_ns}item")
+        }
+        nav = next(item for item in manifest.values() if item.get("properties") == "nav")
+        nav_path = str(Path(package_path).parent / nav.get("href"))
+        navigation = ElementTree.fromstring(epub.read(nav_path))
+        nav_text = " ".join(navigation.itertext())
+        assert "山野离线阅读指南" in nav_text
+        assert "出发前准备" in nav_text and "记录路线" in nav_text
+
+        chapter_paths = [
+            str(Path(package_path).parent / manifest[item.get("idref")].get("href"))
+            for item in package.findall(f"{opf_ns}spine/{opf_ns}itemref")
+        ]
+        assert len(chapter_paths) == 1
+        chapter = ElementTree.fromstring(epub.read(chapter_paths[0]))
+        chapter_text = " ".join(chapter.itertext())
+        assert "检查地图和设备" in chapter_text
+        assert "print" in chapter_text and "一路平安" in chapter_text
+        image = chapter.find(f".//{xhtml_ns}img")
+        assert image is not None and image.get("src")
+        image_path = normpath(
+            (Path(chapter_paths[0]).parent / unquote(image.get("src"))).as_posix()
+        )
+        assert image_path in names

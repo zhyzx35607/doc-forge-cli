@@ -1,8 +1,0 @@
-title = "The Trail Guide to Offline Reading"
-author = "Doc Forge Field Notes"
-version = "1.0"
-nav_order = [
-  "index.md",
-  "chapters/pack-a-handbook.md",
-  "chapters/read-anywhere.md",
-]

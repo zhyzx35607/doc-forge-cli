@@ -28,8 +28,10 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
         assert archive.getinfo("mimetype").compress_type == zipfile.ZIP_STORED
 
         container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
-        package_path = container.find("container:rootfiles/container:rootfile", NS).get(
-            "full-path"
+        package_path = unquote(
+            container.find("container:rootfiles/container:rootfile", NS).get(
+                "full-path"
+            )
         )
         package_root = PurePosixPath(package_path).parent
         package = ElementTree.fromstring(archive.read(package_path))
@@ -37,32 +39,52 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
             item.get("id"): item
             for item in package.findall("opf:manifest/opf:item", NS)
         }
+        for item in manifest.values():
+            href = item.get("href")
+            assert href, f"manifest item {item.get('id')} has no href"
+            item_path = (package_root / unquote(urlsplit(href).path)).as_posix()
+            assert item_path in names, f"manifest resource is missing: {item_path}"
+
+        metadata = package.find("opf:metadata", NS)
+        assert metadata is not None
+        dc = "{http://purl.org/dc/elements/1.1/}"
+        assert metadata.findtext(f"{dc}title") == "山海之间的离线手册"
+        assert metadata.findtext(f"{dc}creator") == "文档工坊示例组"
+        assert metadata.findtext(f"{dc}language") == "zh-CN"
         nav_item = next(
             item
             for item in manifest.values()
             if "nav" in item.get("properties", "").split()
         )
-        nav_path = (package_root / nav_item.get("href")).as_posix()
+        nav_path = (package_root / unquote(nav_item.get("href"))).as_posix()
         nav = ElementTree.fromstring(archive.read(nav_path))
         nav_labels = [
             " ".join(link.itertext()).strip()
             for link in nav.findall(".//xhtml:nav//xhtml:a", NS)
         ]
         expected_labels = [
-            "The Trail Guide to Offline Reading",
-            "Pack a handbook",
-            "Read anywhere",
+            "山海之间的离线手册",
+            "出发前整理资料",
+            "在没有网络的地方阅读",
         ]
         positions = [nav_labels.index(label) for label in expected_labels]
         assert positions == sorted(positions), (
             f"navigation is missing expected chapter order: {nav_labels}"
         )
+        for link in nav.findall(".//xhtml:nav//xhtml:a", NS):
+            target = urlsplit(link.get("href"))
+            target_path = posixpath.normpath(
+                (PurePosixPath(nav_path).parent / unquote(target.path)).as_posix()
+            )
+            assert target_path in names, (
+                f"navigation target is missing: {link.get('href')!r}"
+            )
 
         spine_ids = [
             item.get("idref") for item in package.findall("opf:spine/opf:itemref", NS)
         ]
         chapters = [
-            (package_root / manifest[ident].get("href")).as_posix()
+            (package_root / unquote(manifest[ident].get("href"))).as_posix()
             for ident in spine_ids
             if ident in manifest
             and manifest[ident].get("media-type") == "application/xhtml+xml"
@@ -81,7 +103,10 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
             for document in parsed_chapters.values()
             for text in document.itertext()
         )
-        assert "Interactive content is unavailable in this EPUB." in chapter_text
+        assert "此 EPUB 无法显示交互式内容" in chapter_text
+        assert "print" in chapter_text and "uv run doc-forge epub" in chapter_text, (
+            "example code block is missing from EPUB chapters"
+        )
         for chapter_path in chapters:
             document = parsed_chapters[chapter_path]
             chapter_dir = PurePosixPath(chapter_path).parent
@@ -120,7 +145,7 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
                         )
         assert image_count, "example EPUB contains no local images"
         assert link_count, "example EPUB contains no internal links"
-        assert any(path.endswith("assets/trail.svg") for path in names), (
+        assert any(path.endswith("assets/coastal-trail.svg") for path in names), (
             "illustration is not bundled"
         )
         return chapters, nav_labels[0]
@@ -171,7 +196,9 @@ def open_chapter(chapter: Path, expected_title: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=Path("examples/epub_export"))
+    parser.add_argument(
+        "--source", type=Path, default=Path("examples/epub_export/book")
+    )
     args = parser.parse_args()
     source = args.source.resolve()
     if not source.is_dir():
