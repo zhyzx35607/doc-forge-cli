@@ -239,8 +239,9 @@ def export_pdf(source: Path, output: Path, title: str | None = None,
     final_title = explicit_title or detected_title or source.stem.replace("_", " ").replace("-", " ")
     selected_font = _validate_font(font)
     try:
-        from weasyprint import CSS, HTML, default_url_fetcher
+        from weasyprint import CSS, HTML
         from weasyprint.text.fonts import FontConfiguration
+        from weasyprint.urls import default_url_fetcher
     except ImportError as error:
         raise ValueError("生成 PDF 需要 WeasyPrint，请使用 uv sync 安装项目依赖") from error
     warnings: list[str] = []
@@ -262,7 +263,6 @@ def export_pdf(source: Path, output: Path, title: str | None = None,
             target=str(output),
             stylesheets=[CSS(string=_pdf_css(page_size, margin_css, page_margins, selected_font),
                              font_config=font_config, url_fetcher=local_url_fetcher)],
-            font_config=font_config,
         )
     except (OSError, ValueError) as error:
         raise ValueError(f"PDF 生成失败：{error}") from error
