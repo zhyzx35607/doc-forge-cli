@@ -18,6 +18,8 @@ doc-forge epub examples/epub_export/book --output dist/山海之间的离线手�
 doc-forge site-export examples/site_export --out dist/site-export
 ```
 
+安装项目时会同时安装 Markdown 解析器和 DOCX 生成所需的 `python-docx`。导出 DOCX 不需要另外安装 Word、LibreOffice 或系统排版库。
+
 导出 PDF 除 Python 包外还需要系统提供 Pango、Fontconfig 等 WeasyPrint 渲染库，以及支持简体中文的字体；安装方法见下方 PDF 导出章节。
 
 在浏览器打开 `dist/slides/index.html`，即可演示包含代码、图片与讲者备注的 7 页中文示例。断网仍可使用；把整个 `dist/slides/` 目录复制到另一台电脑即可交付。
@@ -327,6 +329,13 @@ uv run doc-forge docx examples/docx_export/示例.md \
 ```
 
 导出会保留标题层级、段落、有序与无序列表、表格、可点击链接、粗体、斜体、行内代码、代码块和本地图片。文档使用中文标题样式、页眉和中文页码，并保持标题与后续正文尽量排在一起。`--title` 设置文档标题，省略时使用首个一级标题或源文件名；`--toc` 在正文前插入可跳转并可在 Word 中更新的目录；`--header` 设置页眉文字，省略时使用文档标题。`-o`、`--out` 和 `--output` 均可指定输出文件。完整参数可运行 `uv run doc-forge docx --help` 查看。
+
+常用参数如下：
+
+- `--title 标题` 设置文档标题，默认取首个一级标题或源文件名。
+- `--toc` 在正文前插入可在 Word 或 LibreOffice 中更新的目录。
+- `--header 页眉` 设置页眉文字，默认使用文档标题。
+- `-o 输出文件`、`--out 输出文件` 或 `--output 输出文件` 指定 DOCX 路径。
 
 生成后可在 Word 或 LibreOffice 中打开 DOCX，检查目录跳转、标题层级、表格、代码和图片，并按需更新目录。仓库示例包含一张随文嵌入的本地图片，可直接用于检查导出结果，详见 [`examples/docx_export/README.md`](examples/docx_export/README.md)。
 

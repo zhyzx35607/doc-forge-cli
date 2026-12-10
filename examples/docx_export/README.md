@@ -6,12 +6,12 @@
 
 ```sh
 uv run doc-forge docx examples/docx_export/示例.md \
-  --out dist/项目交接说明.docx \
+  -o dist/项目交接说明.docx \
   --title "项目交接说明" \
   --toc \
   --header "Doc Forge 文档工坊"
 ```
 
-`--title` 设置文档标题，`--toc` 添加可跳转的目录，`--header` 设置页眉文字。文档会应用中文标题样式并在页脚显示页码。更多参数见 `uv run doc-forge docx --help`。
+`-o` 指定输出路径，`--title` 设置文档标题，`--toc` 添加可跳转的目录，`--header` 设置页眉文字。文档会应用中文标题样式并在页脚显示页码。更多参数见 `uv run doc-forge docx --help`。
 
 在 Word 或 LibreOffice 中打开 `dist/项目交接说明.docx`，检查章节目录、标题层级、表格、代码和图片。需要刷新目录时，选择目录并使用文字处理软件的“更新目录”功能。示例输出无需提交到仓库。
