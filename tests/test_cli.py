@@ -224,3 +224,15 @@ def test_epub_help_documents_chinese_output_options(capsys) -> None:
     assert "--title" in help_text and "--author" in help_text
     assert "--output 路径" in help_text
     assert "示例：doc-forge epub 文档目录" in help_text
+
+
+def test_docx_help_documents_editable_export_options(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["docx", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge docx" in help_text
+    assert "可继续编辑的 DOCX" in help_text
+    assert "--toc" in help_text and "--header 页眉" in help_text
+    assert "本地图片" in help_text
