@@ -26,6 +26,14 @@ def _write_png(path: Path) -> None:
     path.write_bytes(image)
 
 
+def _bookmarks(items: list):
+    for item in items:
+        if isinstance(item, list):
+            yield from _bookmarks(item)
+        else:
+            yield item
+
+
 def test_pdf_cli_renders_chinese_content_navigation_and_local_images(
     tmp_path: Path,
 ) -> None:
@@ -34,12 +42,20 @@ def test_pdf_cli_renders_chinese_content_navigation_and_local_images(
     _write_png(image)
     rows = "\n".join(f"| 第 {number} 项 | 说明内容 {number} |" for number in range(1, 61))
     long_code = "路径" * 60 + "行尾标记"
+    font = subprocess.run(
+        ["fc-match", "--format=%{file}", "Noto Sans CJK SC"],
+        text=True,
+        capture_output=True,
+        check=True,
+    ).stdout.strip()
+    assert font and Path(font).is_file()
     source.write_text(
         "# 离线文档指南\n\n"
         "[跳转至表格](#跨页数据表)\n\n"
         "![本地流程图](本地图.png)\n\n"
         "## 中文排版\n\n中文内容应可检索并清晰打印。\n\n"
-        "## 跨页数据表\n\n| 项目 | 说明 |\n| --- | --- |\n"
+        "### 中文字体检查\n\n指定字体应嵌入输出，并可在离线阅读器中使用。\n\n"
+        "## 跨页数据表\n\n| 记录编号 | 离线复核说明 |\n| --- | --- |\n"
         f"{rows}\n\n"
         "## 代码示例\n\n```text\n"
         f"{long_code}\n"
@@ -61,6 +77,8 @@ def test_pdf_cli_renders_chinese_content_navigation_and_local_images(
             "A5",
             "--margin",
             "16mm",
+            "--font",
+            font,
         ],
         text=True,
         capture_output=True,
@@ -78,8 +96,28 @@ def test_pdf_cli_renders_chinese_content_navigation_and_local_images(
     assert round(float(pdf.pages[0].mediabox.width)) == 420
     assert round(float(pdf.pages[0].mediabox.height)) == 595
     assert any(page.images for page in pdf.pages)
+    assert sum("记录编号" in (page.extract_text() or "") for page in pdf.pages) >= 2
 
-    bookmark = next(item for item in pdf.outline if item.title == "跨页数据表")
+    font_objects = [
+        descendant.get_object()
+        for page in pdf.pages
+        for font_ref in page["/Resources"]["/Font"].values()
+        for descendant in font_ref.get_object().get("/DescendantFonts", [font_ref])
+    ]
+    assert any(
+        "DocForgeCustom" in str(font.get("/BaseFont", ""))
+        and font.get("/FontDescriptor")
+        and any(
+            font["/FontDescriptor"].get_object().get(key)
+            for key in ("/FontFile", "/FontFile2", "/FontFile3")
+        )
+        for font in font_objects
+    )
+
+    bookmarks = list(_bookmarks(pdf.outline))
+    titles = {item.title for item in bookmarks}
+    assert {"中文排版", "中文字体检查", "跨页数据表", "代码示例"} <= titles
+    bookmark = next(item for item in bookmarks if item.title == "跨页数据表")
     target_page = pdf.get_destination_page_number(bookmark)
     assert target_page >= 1
     links = [
@@ -88,7 +126,7 @@ def test_pdf_cli_renders_chinese_content_navigation_and_local_images(
         for annotation in page.get("/Annots", [])
         if annotation.get_object().get("/A", {}).get("/S") == "/GoTo"
     ]
-    assert any(
+    assert sum(
         pdf.get_destination_page_number(link["/A"]["/D"]) == target_page
         for link in links
-    )
+    ) >= 2
