@@ -402,6 +402,11 @@ def _configure_document(document, document_title: str, header: str | None) -> No
         style.paragraph_format.widow_control = True
         style.paragraph_format.space_before = Pt(16 if level < 3 else 10)
         style.paragraph_format.space_after = Pt(6)
+        # Each top-level section starts at the top of a page.  Word ignores
+        # this on a document's first paragraph, so a leading title does not
+        # create a blank page; later H1 chapters remain easy to review.
+        if level == 1:
+            style.paragraph_format.page_break_before = True
 
     header_paragraph = section.header.paragraphs[0]
     header_paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
@@ -426,10 +431,16 @@ def export_docx(
     header: str | None = None,
 ) -> Path:
     """Convert a UTF-8 Markdown file to an editable DOCX document."""
-    source = Path(source)
-    output = Path(output)
+    source = Path(source).expanduser().resolve()
+    output = Path(output).expanduser().resolve()
     if not source.is_file():
         raise ValueError(f"Markdown 文件不存在：{source}")
+    if source.suffix.lower() not in {".md", ".markdown", ".mdown"}:
+        raise ValueError("DOCX 源文件必须是 Markdown 文件")
+    if source == output:
+        raise ValueError("DOCX 输出文件不能覆盖 Markdown 源文件")
+    if output.suffix.lower() != ".docx":
+        raise ValueError("DOCX 输出文件名必须以 .docx 结尾")
     if title is not None and not title.strip():
         raise ValueError("--title 不能为空")
     if header is not None and not header.strip():

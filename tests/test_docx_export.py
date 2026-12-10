@@ -9,6 +9,9 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from docx import Document
+import pytest
+
+from doc_forge.docx_export import export_docx
 
 
 def _tiny_png() -> bytes:
@@ -71,6 +74,7 @@ def test_docx_cli_exports_editable_markdown_formatting(tmp_path: Path) -> None:
     assert all(value in text for value in ("导出标题", "二级标题", "无序项目", "有序项目", "可编辑代码"))
     assert "Heading1" in styles and "Heading2" in styles
     assert "ListBullet" in styles and "ListNumber" in styles
+    assert Document(output).styles["Heading 1"].paragraph_format.page_break_before is True
     fields = [node.text or "" for node in document.findall(f".//{word}instrText")]
     assert any('TOC \\o "1-6"' in field for field in fields)
     header_text = "".join(node.text or "" for node in header.findall(f".//{word}t"))
@@ -115,3 +119,17 @@ def test_docx_cli_embeds_local_image_and_table(tmp_path: Path) -> None:
         image_paths = [name for name in archive.namelist() if name.startswith("word/media/")]
         assert len(image_paths) == 1
         assert archive.read(image_paths[0]) == image.read_bytes()
+
+
+def test_docx_export_rejects_wrong_extensions_and_overwrite(tmp_path: Path) -> None:
+    invalid_source = tmp_path / "source.txt"
+    invalid_source.write_text("# 标题", encoding="utf-8")
+    with pytest.raises(ValueError, match="必须是 Markdown 文件"):
+        export_docx(invalid_source, tmp_path / "output.docx")
+
+    source = tmp_path / "source.md"
+    source.write_text("# 标题", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"必须以 \.docx 结尾"):
+        export_docx(source, tmp_path / "output.txt")
+    with pytest.raises(ValueError, match="不能覆盖 Markdown 源文件"):
+        export_docx(source, source)

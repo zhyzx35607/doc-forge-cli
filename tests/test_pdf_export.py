@@ -120,13 +120,15 @@ def test_pdf_cli_renders_chinese_content_navigation_and_local_images(
     bookmark = next(item for item in bookmarks if item.title == "跨页数据表")
     target_page = pdf.get_destination_page_number(bookmark)
     assert target_page >= 1
-    links = [
-        annotation.get_object()
-        for page in pdf.pages
-        for annotation in page.get("/Annots", [])
-        if annotation.get_object().get("/A", {}).get("/S") == "/GoTo"
-    ]
-    assert sum(
-        pdf.get_destination_page_number(link["/A"]["/D"]) == target_page
-        for link in links
-    ) >= 2
+    linked_pages = []
+    for page in pdf.pages:
+        for annotation in page.get("/Annots", []):
+            link = annotation.get_object()
+            action = link.get("/A")
+            if action and action.get("/S") == "/GoTo":
+                linked_pages.append(pdf.get_destination_page_number(action["/D"]))
+            elif link.get("/Dest") is not None:
+                destination = pdf.named_destinations.get(str(link["/Dest"]))
+                if destination is not None:
+                    linked_pages.append(pdf.get_destination_page_number(destination))
+    assert sum(page == target_page for page in linked_pages) >= 2

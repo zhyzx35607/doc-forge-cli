@@ -241,7 +241,15 @@ def export_pdf(source: Path, output: Path, title: str | None = None,
     try:
         from weasyprint import CSS, HTML
         from weasyprint.text.fonts import FontConfiguration
-        from weasyprint.urls import default_url_fetcher
+        try:
+            from weasyprint.urls import URLFetcher
+        except ImportError:
+            from weasyprint.urls import default_url_fetcher
+
+            fetch_local_url = default_url_fetcher
+        else:
+            fetcher = URLFetcher(allowed_protocols={"file", "data"})
+            fetch_local_url = fetcher.fetch
     except ImportError as error:
         raise ValueError("生成 PDF 需要 WeasyPrint，请使用 uv sync 安装项目依赖") from error
     warnings: list[str] = []
@@ -255,7 +263,7 @@ def export_pdf(source: Path, output: Path, title: str | None = None,
     def local_url_fetcher(url: str):
         if urlsplit(url).scheme.lower() not in {"file", "data"}:
             raise ValueError(f"PDF 离线渲染不加载网络资源：{url}")
-        return default_url_fetcher(url)
+        return fetch_local_url(url)
 
     try:
         font_config = FontConfiguration()

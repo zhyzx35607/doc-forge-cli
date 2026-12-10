@@ -94,7 +94,10 @@ def test_export_site_builds_folder_navigation_and_offline_links(tmp_path: Path) 
     assert _local_target(first_path, first_next) == second_path.resolve()
     assert _local_target(second_path, second_previous) == first_path.resolve()
     assert _local_target(first_path, _navigation_target(first, "首页")) == entry.resolve()
-    home_link = next(href for href, _ in second.anchors if "首页" in href)
+    home_link = next(
+        href for href, _ in second.anchors
+        if unquote(urlsplit(href).fragment) == "手册首页"
+    )
     assert _local_target(second_path, home_link) == entry.resolve()
     assert unquote(urlsplit(home_link).fragment) == "手册首页"
 
