@@ -124,8 +124,9 @@ def _publish(args: argparse.Namespace) -> int:
 
 
 def _epub(args: argparse.Namespace) -> int:
-    source = args.source.resolve()
-    if source.is_dir():
+    sources = [source.resolve() for source in args.source]
+    if len(sources) == 1 and sources[0].is_dir():
+        source = sources[0]
         configured_title, _ = _read_config(source)
         title = args.title.strip() if args.title is not None else configured_title
         author = (
@@ -133,7 +134,8 @@ def _epub(args: argparse.Namespace) -> int:
             if args.author is not None
             else _read_author(source, default="未知作者")
         )
-    elif source.is_file():
+    elif len(sources) == 1 and sources[0].is_file():
+        source = sources[0]
         title = args.title.strip() if args.title is not None else None
         author = (
             args.author.strip()
@@ -141,9 +143,18 @@ def _epub(args: argparse.Namespace) -> int:
             else _read_author(source.parent, default="未知作者")
         )
     else:
-        raise ValueError(f"Markdown 文件或文档目录不存在：{source}")
+        title = args.title.strip() if args.title is not None else None
+        common_parent = sources[0].parent
+        for source in sources[1:]:
+            while common_parent not in source.parents:
+                common_parent = common_parent.parent
+        if args.author is not None:
+            author = args.author.strip()
+        else:
+            author = _read_author(common_parent, default="未知作者")
 
-    output, warnings = export_epub(source, args.out, title, author)
+    source_arg = sources[0] if len(sources) == 1 else sources
+    output, warnings = export_epub(source_arg, args.out, title, author)
     for warning in warnings:
         print(f"警告：{warning}")
     print(f"已生成 EPUB 电子书：{output}")
@@ -488,16 +499,24 @@ def make_parser() -> argparse.ArgumentParser:
         description="生成可在常见阅读器中打开的 EPUB 3 电子书，保留章节目录、本地图片、代码块和书内链接。",
         epilog=(
             "示例：doc-forge epub 文档目录 --title 示例手册 --author 作者 --output 示例手册.epub\n"
+            "      doc-forge epub 第一章.md 第二章.md --title 我的书 --output 我的书.epub\n"
             "      doc-forge epub 长文.md --output 长文.epub"
         ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    epub.add_argument("source", type=Path, help="UTF-8 Markdown 文件或包含 Markdown 页面的文件夹")
+    epub.add_argument(
+        "source",
+        nargs="+",
+        type=Path,
+        metavar="文档",
+        help="Markdown 文件（多个文件按给定顺序编排章节），或包含 Markdown 页面的文件夹",
+    )
     epub.add_argument(
         "-o", "--output", "--out", dest="out", required=True, type=Path,
         metavar="路径", help="输出的 .epub 文件路径",
     )
-    epub.add_argument("--title", help="书名，文件模式默认使用首个一级标题；目录模式读取 doc-forge.toml")
-    epub.add_argument("--author", help="作者，默认读取 doc-forge.toml；未设置时使用“未知作者”")
+    epub.add_argument("--title", metavar="书名", help="文件模式默认使用首个一级标题；目录模式读取 doc-forge.toml")
+    epub.add_argument("--author", metavar="作者", help="默认读取 doc-forge.toml；未设置时使用“未知作者”")
     epub.set_defaults(handler=_epub)
 
     pdf = commands.add_parser(

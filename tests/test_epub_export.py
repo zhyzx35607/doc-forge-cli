@@ -300,3 +300,80 @@ def test_epub_exports_single_markdown_with_chinese_toc_image_and_code(
             (Path(chapter_paths[0]).parent / unquote(image.get("src"))).as_posix()
         )
         assert image_path in names
+
+
+def test_epub_exports_multiple_markdown_files_in_argument_order_with_root_image(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "书稿"
+    chapters = source / "chapters" / "deep"
+    chapters.mkdir(parents=True)
+    (source / "assets").mkdir()
+    (source / "doc-forge.toml").write_text('title = "示例书稿"\n', encoding="utf-8")
+    (chapters / "second.md").write_text(
+        "# 第二章\n\n按命令行顺序排列。\n", encoding="utf-8"
+    )
+    (chapters / "first.md").write_text(
+        "# 第一章\n\n![路线图](/assets/map.svg)\n", encoding="utf-8"
+    )
+    (source / "assets" / "map.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
+        '<circle cx="8" cy="8" r="6"/></svg>',
+        encoding="utf-8",
+    )
+    output = tmp_path / "多文档手册.epub"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "doc_forge.cli",
+            "epub",
+            str(chapters / "second.md"),
+            str(chapters / "first.md"),
+            "--title",
+            "多文档手册",
+            "--author",
+            "文档工坊",
+            "--output",
+            str(output),
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "已生成 EPUB 电子书" in result.stdout
+    with zipfile.ZipFile(output) as epub:
+        names = epub.namelist()
+        assert "OEBPS/assets/map.svg" in names
+        package_path = next(name for name in names if name.endswith(".opf"))
+        package = ElementTree.fromstring(epub.read(package_path))
+        opf = "{http://www.idpf.org/2007/opf}"
+        manifest = {
+            item.get("id"): item
+            for item in package.findall(f"{opf}manifest/{opf}item")
+        }
+        spine_pages = [
+            manifest[item.get("idref")].get("href")
+            for item in package.findall(f"{opf}spine/{opf}itemref")
+        ]
+        assert spine_pages == [
+            "chapters/deep/second.xhtml",
+            "chapters/deep/first.xhtml",
+        ]
+
+        nav_path = next(name for name in names if name.endswith("nav.xhtml"))
+        navigation = epub.read(nav_path).decode("utf-8")
+        assert navigation.index('href="chapters/deep/second.xhtml"') < navigation.index(
+            'href="chapters/deep/first.xhtml"'
+        )
+        first_chapter = ElementTree.fromstring(
+            epub.read("OEBPS/chapters/deep/first.xhtml")
+        )
+        image = next(element for element in first_chapter.iter() if element.tag.endswith("}img"))
+        image_path = normpath(
+            (Path("OEBPS/chapters/deep") / unquote(image.get("src"))).as_posix()
+        )
+        assert image_path == "OEBPS/assets/map.svg"
