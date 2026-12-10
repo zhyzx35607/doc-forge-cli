@@ -3,7 +3,7 @@
 Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，或将任务清单制作为可勾选并记住进度的操作手册。
 
 - **离线演示：** 用 `---` 分页，键盘翻页、输入页码、查看讲者备注，浏览器按每页一张打印为 PDF。
-- **文档交付：** 从 Markdown 文件夹构建可搜索手册，打包本地资源，导出 HTML、PDF 和 EPUB。
+- **文档交付：** 从 Markdown 文件夹构建可搜索手册，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 长文直接排版为带目录和书签的 PDF。
 - **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，比较手册版本并起草发布说明。
 
 ## 安装与快速开始
@@ -22,6 +22,7 @@ doc-forge slides examples/slides/讲稿.md --out dist/slides
 ```sh
 uv sync
 uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
+uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 ```
 
 查看所有命令用 `doc-forge --help`；构建并预览现有手册示例用：
@@ -220,6 +221,40 @@ uv run doc-forge release-notes --from v2.3.0 --to v2.4.0 --source ./handbook \
 ```
 
 工具会按功能、修复和不兼容变更整理常规提交，并把其他提交保留在待审阅区域。可添加人工撰写的亮点，并隐藏维护性提交。草稿写入 `handbook/releases/`，同时更新关联的索引页；使用常规手册构建命令即可发布。
+
+## 将 Markdown 长文导出为 PDF
+
+直接把单个 Markdown 文件生成可打印的 PDF：
+
+```sh
+uv run doc-forge pdf examples/pdf_export/长文示例.md \
+  -o dist/离线文档交付指南.pdf --title "离线文档交付指南" \
+  --page-size A4 --margin 20mm
+```
+
+命令会保留 Markdown 标题、表格、代码块和本地图片，按标题层级生成可点击的目录及 PDF 书签。相对图片路径按 Markdown 文件所在目录解析；远程图片会报错，请先保存到本机再引用。长代码行会在页面内换行，长表格会按行跨页并重复表头。
+
+PDF 使用 WeasyPrint 排版，中文字体通过系统 Fontconfig/Pango 查找。Ubuntu 或 Debian 环境可安装中文字体及渲染依赖：
+
+```sh
+sudo apt install fonts-noto-cjk libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libfontconfig1
+```
+
+macOS 可通过 Homebrew 安装 Pango 和 Noto CJK 字体：
+
+```sh
+brew install pango
+brew install --cask font-noto-sans-cjk-sc
+```
+
+安装字体后可用 `fc-list :lang=zh family` 查看可用的中文字体。系统中没有支持中文的字体时，PDF 命令会给出提示。也可通过 `--font` 指定并嵌入本地 OTF 或 TTF 字体文件：
+
+```sh
+uv run doc-forge pdf examples/pdf_export/长文示例.md \
+  -o dist/长文示例.pdf --font ./fonts/NotoSansCJKsc-Regular.otf
+```
+
+页面尺寸支持 A4、A5 和 Letter，边距可使用 CSS 长度值，例如 `20mm` 或 `0.75in`。字体与图片均从本机读取，生成时无需访问远程资源。完整的中文长文、图片、跨页表格和代码示例见 [`examples/pdf_export/README.md`](examples/pdf_export/README.md)。
 
 ## 发布 HTML、PDF 和 EPUB
 
