@@ -391,6 +391,16 @@ class _ChineseParser(argparse.ArgumentParser):
         return super().format_usage().replace("usage: ", "用法：", 1)
 
     def error(self, message: str) -> None:
+        for original, translated in (
+            ("the following arguments are required: ", "缺少必填参数："),
+            ("unrecognized arguments: ", "无法识别的参数："),
+            ("expected one argument", "需要一个参数值"),
+            ("invalid choice: ", "无效选项："),
+            ("choose from ", "可选值为 "),
+        ):
+            message = message.replace(original, translated)
+        if message.startswith("argument "):
+            message = "参数 " + message.removeprefix("argument ")
         self.print_usage(sys.stderr)
         self.exit(2, f"{self.prog}: 错误：{message}\n")
 
@@ -467,11 +477,11 @@ def make_parser() -> argparse.ArgumentParser:
     )
     pdf.add_argument(
         "--margin", default="20mm", metavar="边距",
-        help="带单位的页边距，例如 15mm、1in 或 '15mm 20mm'（默认 20mm）",
+        help="1 至 4 个边距值，四值按上、右、下、左排列，例如 '15mm 20mm'（默认 20mm）",
     )
     pdf.add_argument(
         "--font", type=Path, metavar="字体文件",
-        help="本地中文字体文件路径，例如 .otf、.ttf 或 .ttc",
+        help="本地中文字体文件路径，支持 .otf、.ttf、.ttc 和 .otc",
     )
     pdf.set_defaults(handler=_pdf)
 
