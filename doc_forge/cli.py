@@ -182,7 +182,13 @@ def _pdf(args: argparse.Namespace) -> int:
 
 
 def _docx(args: argparse.Namespace) -> int:
-    output = export_docx(args.source, args.out, title=args.title)
+    output = export_docx(
+        args.source,
+        args.out,
+        title=args.title,
+        toc=args.toc,
+        header=args.header,
+    )
     print(f"已生成 Word 文档：{output}")
     return 0
 
@@ -437,7 +443,7 @@ def make_parser() -> argparse.ArgumentParser:
         prog="doc-forge",
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
-            "将 Markdown 文档导出为离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
+            "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册，或用 CSV 名单批量生成个性化文档。"
         ),
     )
@@ -518,8 +524,14 @@ def make_parser() -> argparse.ArgumentParser:
     docx = commands.add_parser(
         "docx",
         help="将单个 Markdown 文件导出为可编辑的 Word 文档",
-        description="保留标题层级、段落、列表、链接、行内格式和代码块。",
-        epilog="示例：doc-forge docx 文档.md -o 文档.docx --title 文档标题",
+        description=(
+            "将单个 Markdown 文件转换为可继续编辑的 DOCX，保留标题层级、段落、"
+            "列表、表格、代码块和本地图片，并设置中文标题样式与页码。"
+        ),
+        epilog=(
+            "示例：doc-forge docx 文档.md -o 文档.docx --title 文档标题 --toc\n"
+            "      doc-forge docx 文档.md -o 文档.docx --header 部门名称"
+        ),
     )
     docx.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
     docx.add_argument(
@@ -527,6 +539,8 @@ def make_parser() -> argparse.ArgumentParser:
         metavar="输出文件", help="输出的 .docx 文件路径",
     )
     docx.add_argument("--title", metavar="标题", help="文档标题，默认使用首个一级标题或文件名")
+    docx.add_argument("--toc", action="store_true", help="在正文前生成可更新的目录")
+    docx.add_argument("--header", metavar="页眉", help="设置页眉文字，默认使用文档标题")
     docx.set_defaults(handler=_docx)
 
     slides = commands.add_parser(

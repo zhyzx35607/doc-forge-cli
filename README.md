@@ -286,10 +286,14 @@ pdftotext dist/离线文档交付指南.pdf - | head -n 40
 用 `docx` 将单个 Markdown 文件生成可继续编辑的 DOCX 文档：
 
 ```sh
-uv run doc-forge docx examples/docx_export/示例.md -o dist/示例.docx
+uv run doc-forge docx examples/docx_export/示例.md \
+  --out dist/项目交接说明.docx \
+  --title "项目交接说明" \
+  --toc \
+  --header "Doc Forge 文档工坊"
 ```
 
-导出保留标题层级、段落、有序与无序列表、表格、可点击链接、粗体、斜体、行内代码和代码块。可用 `--title` 设置 Word 文档属性中的标题。完整示例与导出步骤见 [`examples/docx_export/README.md`](examples/docx_export/README.md)。
+导出保留标题层级、段落、有序与无序列表、表格、可点击链接、粗体、斜体、行内代码、代码块和本地图片。文档使用中文标题样式，带有中文页脚页码，并按章节标题分页。`--title` 设置文档标题，`--toc` 插入可在 Word 中更新的目录，`--header` 设置页眉文字；省略页眉参数时使用默认文档页眉。查看完整参数可运行 `uv run doc-forge docx --help`。打开生成的 DOCX 后可更新目录域，再检查文字、图片和分页。完整示例与导出步骤见 [`examples/docx_export/README.md`](examples/docx_export/README.md)。
 
 ## 发布 HTML、PDF 和 EPUB
 

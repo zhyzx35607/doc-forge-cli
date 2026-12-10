@@ -1,10 +1,25 @@
 from __future__ import annotations
 
+import struct
 import subprocess
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 from xml.etree import ElementTree
+
+from docx import Document
+
+
+def _tiny_png() -> bytes:
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        checksum = zlib.crc32(kind + payload)
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", checksum)
+
+    signature = b"\x89PNG\r\n\x1a\n"
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    pixels = zlib.compress(b"\x00\x20\x70\xaa")
+    return signature + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
 
 
 def test_docx_cli_exports_editable_markdown_formatting(tmp_path: Path) -> None:
@@ -48,3 +63,36 @@ def test_docx_cli_exports_editable_markdown_formatting(tmp_path: Path) -> None:
         and relation.get("TargetMode") == "External"
         for relation in relationships
     )
+
+
+def test_docx_cli_embeds_local_image_and_table(tmp_path: Path) -> None:
+    image = tmp_path / "流程图.png"
+    image.write_bytes(_tiny_png())
+    source = tmp_path / "图文说明.md"
+    source.write_text(
+        "# 图文交付说明\n\n"
+        "| 阶段 | 交付物 |\n| --- | --- |\n| 校对 | 可编辑文档 |\n\n"
+        "![本地流程图](流程图.png)\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "图文说明.docx"
+
+    result = subprocess.run(
+        [sys.executable, "-m", "doc_forge.cli", "docx", str(source), "-o", str(output)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert output.is_file() and output.stat().st_size > 1_000
+    document = Document(output)
+    assert "图文交付说明" in [paragraph.text for paragraph in document.paragraphs]
+    assert len(document.tables) == 1
+    assert [cell.text for cell in document.tables[0].rows[1].cells] == ["校对", "可编辑文档"]
+    assert len(document.inline_shapes) == 1
+
+    with zipfile.ZipFile(output) as archive:
+        image_paths = [name for name in archive.namelist() if name.startswith("word/media/")]
+        assert len(image_paths) == 1
+        assert archive.read(image_paths[0]) == image.read_bytes()
