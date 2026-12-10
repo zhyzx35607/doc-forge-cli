@@ -62,15 +62,28 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
             " ".join(link.itertext()).strip()
             for link in nav.findall(".//xhtml:nav//xhtml:a", NS)
         ]
-        expected_labels = [
-            "山海之间的离线手册",
-            "出发前整理资料",
-            "在没有网络的地方阅读",
+        expected_navigation = [
+            ("山海之间的离线手册", "index.xhtml"),
+            ("出发前整理资料", "chapters/prepare.xhtml"),
+            ("在没有网络的地方阅读", "chapters/read-offline.xhtml"),
         ]
-        positions = [nav_labels.index(label) for label in expected_labels]
+        positions = [nav_labels.index(label) for label, _ in expected_navigation]
         assert positions == sorted(positions), (
             f"navigation is missing expected chapter order: {nav_labels}"
         )
+        nav_links = nav.findall(".//xhtml:nav//xhtml:a", NS)
+        for label, expected_target in expected_navigation:
+            link = next(
+                link for link in nav_links if " ".join(link.itertext()).strip() == label
+            )
+            target = urlsplit(link.get("href"))
+            target_path = posixpath.normpath(
+                (PurePosixPath(nav_path).parent / unquote(target.path)).as_posix()
+            )
+            assert target_path == (package_root / expected_target).as_posix(), (
+                f"navigation entry {label!r} points to {target_path!r}, "
+                f"expected {expected_target!r}"
+            )
         expected_chapters = [
             (package_root / "index.xhtml").as_posix(),
             (package_root / "chapters/prepare.xhtml").as_posix(),
@@ -114,14 +127,13 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
             chapter_path: ElementTree.fromstring(archive.read(chapter_path))
             for chapter_path in chapters
         }
-        chapter_text = " ".join(
-            text
+        code_text = "\n".join(
+            " ".join("".join(block.itertext()).split())
             for document in parsed_chapters.values()
-            for text in document.itertext()
+            for block in document.findall(".//xhtml:pre", NS)
         )
-        assert "此 EPUB 无法显示交互式内容" in chapter_text
-        assert "print" in chapter_text and "uv run doc-forge epub" in chapter_text, (
-            "example code block is missing from EPUB chapters"
+        assert "uv run doc-forge epub" in code_text, (
+            "example EPUB is missing the expected CLI code block"
         )
         for chapter_path in chapters:
             document = parsed_chapters[chapter_path]

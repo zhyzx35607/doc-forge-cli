@@ -15,7 +15,7 @@
 在仓库根目录执行这条命令；若已安装 Doc Forge，也可以去掉 `uv run`：
 
 ```sh
-uv run doc-forge epub examples/epub_export/book --title 示例手册 --output dist/示例手册.epub
+uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 ```
 
 执行前也可以查看命令参数：

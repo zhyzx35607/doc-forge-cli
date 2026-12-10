@@ -13,7 +13,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 ```sh
 python3 -m pip install .
 doc-forge slides examples/slides/讲稿.md --out dist/slides
-doc-forge epub examples/epub_export/book --output dist/示例手册.epub
+doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 ```
 
 导出 PDF 除 Python 包外还需要系统提供 Pango、Fontconfig 等 WeasyPrint 渲染库，以及支持简体中文的字体；安装方法见下方 PDF 导出章节。
@@ -25,7 +25,7 @@ doc-forge epub examples/epub_export/book --output dist/示例手册.epub
 ```sh
 uv sync
 uv run doc-forge slides examples/slides/讲稿.md --out dist/slides
-uv run doc-forge epub examples/epub_export/book --output dist/示例手册.epub
+uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 uv run doc-forge docx examples/docx_export/示例.md -o dist/示例.docx
 ```
@@ -309,7 +309,7 @@ uv run doc-forge publish examples/handbook --format all --out dist/publication
 把包含 `index.md`、章节 Markdown 和本地图片的目录导出为 EPUB 3。仓库中的原创中文示例带有章节导航、图片、代码块和书内链接，可直接生成：
 
 ```sh
-uv run doc-forge epub examples/epub_export/book --title 示例手册 --output dist/示例手册.epub
+uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 ```
 
 也可以直接导出单篇长文，相对路径引用的本地图片会一并打包：

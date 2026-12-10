@@ -9,7 +9,7 @@ EPUB 是一个包含章节、导航和资源的电子书文件。生成完成后
 例如，查看导出命令时可以复制下面的代码：
 
 ```sh
-uv run doc-forge epub examples/epub_export/book --title 示例手册 --output dist/示例手册.epub
+uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 ```
 
 ## 在设备上打开

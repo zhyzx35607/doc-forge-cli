@@ -276,14 +276,17 @@ def test_epub_exports_single_markdown_with_chinese_toc_image_and_code(
             for item in package.findall(f"{opf_ns}manifest/{opf_ns}item")
         }
         nav = next(item for item in manifest.values() if item.get("properties") == "nav")
-        nav_path = str(Path(package_path).parent / nav.get("href"))
+        nav_path = str(Path(package_path).parent / unquote(nav.get("href")))
         navigation = ElementTree.fromstring(epub.read(nav_path))
         nav_text = " ".join(navigation.itertext())
         assert "山野离线阅读指南" in nav_text
         assert "出发前准备" in nav_text and "记录路线" in nav_text
 
         chapter_paths = [
-            str(Path(package_path).parent / manifest[item.get("idref")].get("href"))
+            str(
+                Path(package_path).parent
+                / unquote(manifest[item.get("idref")].get("href"))
+            )
             for item in package.findall(f"{opf_ns}spine/{opf_ns}itemref")
         ]
         assert len(chapter_paths) == 1
