@@ -310,7 +310,7 @@ pdftotext dist/离线文档交付指南.pdf - | head -n 40
 
 ## 将 Markdown 导出为 Word
 
-用 `docx` 将单个 Markdown 文件生成可继续编辑的 DOCX 文档：
+用 `docx` 将单个 Markdown 文件生成可继续编辑的 DOCX 文档。输入文件、输出文件和引用的图片都在本机处理：
 
 ```sh
 uv run doc-forge docx examples/docx_export/示例.md \
@@ -320,7 +320,9 @@ uv run doc-forge docx examples/docx_export/示例.md \
   --header "Doc Forge 文档工坊"
 ```
 
-导出保留标题层级、段落、有序与无序列表、表格、可点击链接、粗体、斜体、行内代码、代码块和本地图片。文档使用中文标题样式，带有中文页脚页码，并按章节标题分页。`--title` 设置文档标题，`--toc` 插入可在 Word 中更新的目录，`--header` 设置页眉文字；省略页眉参数时使用默认文档页眉。查看完整参数可运行 `uv run doc-forge docx --help`。打开生成的 DOCX 后可更新目录域，再检查文字、图片和分页。完整示例与导出步骤见 [`examples/docx_export/README.md`](examples/docx_export/README.md)。
+导出会保留标题层级、段落、有序与无序列表、表格、可点击链接、粗体、斜体、行内代码、代码块和本地图片。文档使用中文标题样式、页眉和中文页码，并保持标题与后续正文尽量排在一起。`--title` 设置文档标题，省略时使用首个一级标题或源文件名；`--toc` 在正文前插入可跳转并可在 Word 中更新的目录；`--header` 设置页眉文字，省略时使用文档标题。`-o`、`--out` 和 `--output` 均可指定输出文件。完整参数可运行 `uv run doc-forge docx --help` 查看。
+
+生成后可在 Word 或 LibreOffice 中打开 DOCX，检查目录跳转、标题层级、表格、代码和图片，并按需更新目录。仓库示例包含一张随文嵌入的本地图片，可直接用于检查导出结果，详见 [`examples/docx_export/README.md`](examples/docx_export/README.md)。
 
 ## 发布 HTML、PDF 和 EPUB
 
