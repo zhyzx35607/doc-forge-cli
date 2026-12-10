@@ -142,7 +142,7 @@ uv run doc-forge html-site examples/handbook/guides/first-build.md --out dist/�
 
 ## 从 Markdown 文件夹生成离线文档站
 
-要把一组 Markdown 文档直接发布为带章节侧栏、上一篇和下一篇导航的小型静态站点，可使用 `site-export`。文件夹层级会成为侧栏中的章节层级；根目录的 `index.md` 作为首页，其他文档按相对路径排序，并可通过页面内导航返回首页、阅读前后篇。Markdown 之间的相对链接会指向生成页面，本地图片等资源会复制到输出目录。
+`site-export` 会把多篇 Markdown 直接生成可离线浏览的小型静态站点，不需要安装网站框架。文件夹层级会成为侧栏中的章节层级；根目录的 `index.md` 作为首页，其他文档按相对路径排序，并可通过页面内导航返回首页、阅读前后篇。Markdown 之间的相对链接会指向生成页面，本地图片等资源会复制到输出目录。
 
 ```sh
 uv run doc-forge site-export examples/site_export --out dist/site-export
@@ -151,18 +151,24 @@ uv run doc-forge site-export examples/site_export --out dist/site-export
 源目录可以按主题和章节组织，保留图片等素材的相对路径：
 
 ```text
-my-docs/
+项目手册/
 ├── index.md
-├── 入门/
-│   ├── 安装.md
-│   └── 第一次使用.md
-├── 参考/
-│   └── 命令行.md
+├── 章节/
+│   ├── 01-开始.md
+│   ├── 02-离线交付.md
+│   └── 参考/
+│       └── 资源清单.md
 └── assets/
-    └── 流程图.svg
+    └── 文档流程.svg
 ```
 
-在 Markdown 中使用相对路径引用本地图片，例如 `![流程图](../assets/流程图.svg)`；生成后打开 `dist/site-export/index.html`。站点只依赖生成的 HTML、样式和本地资源，无需安装网站框架或连接网络。移动或分享时复制整个输出目录。命令参数可通过 `uv run doc-forge site-export --help` 查看。
+在 Markdown 中使用相对路径引用本地图片，例如 `![流程图](../assets/文档流程.svg)`；指向其他 Markdown 的相对链接会改为生成页面的链接。生成后可直接打开 `dist/site-export/index.html`，也可在输出目录启动静态服务：
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/site-export
+```
+
+然后访问 `http://127.0.0.1:8000/`。站点只依赖生成的 HTML、样式和本地资源；移动或分享时复制整个输出目录。仓库中的 [`examples/site_export`](examples/site_export) 包含多篇中文文档、嵌套章节、页面互链和 SVG 图片，可直接用于练习导出。命令参数可通过 `uv run doc-forge site-export --help` 查看。
 
 ## 生成可勾选的离线操作清单
 
