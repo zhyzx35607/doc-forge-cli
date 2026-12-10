@@ -1,0 +1,94 @@
+from __future__ import annotations
+
+import struct
+import subprocess
+import zlib
+from pathlib import Path
+
+from pypdf import PdfReader
+
+
+def _write_png(path: Path) -> None:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    width, height = 32, 16
+    scanlines = b"".join(
+        b"\0" + bytes((42, 116, 196)) * width for _ in range(height)
+    )
+    image = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(scanlines))
+        + chunk(b"IEND", b"")
+    )
+    path.write_bytes(image)
+
+
+def test_pdf_cli_renders_chinese_content_navigation_and_local_images(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "长文.md"
+    image = tmp_path / "本地图.png"
+    _write_png(image)
+    rows = "\n".join(f"| 第 {number} 项 | 说明内容 {number} |" for number in range(1, 61))
+    long_code = "路径" * 60 + "行尾标记"
+    source.write_text(
+        "# 离线文档指南\n\n"
+        "[跳转至表格](#跨页数据表)\n\n"
+        "![本地流程图](本地图.png)\n\n"
+        "## 中文排版\n\n中文内容应可检索并清晰打印。\n\n"
+        "## 跨页数据表\n\n| 项目 | 说明 |\n| --- | --- |\n"
+        f"{rows}\n\n"
+        "## 代码示例\n\n```text\n"
+        f"{long_code}\n"
+        "print('本地生成')\n```\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "离线指南.pdf"
+
+    result = subprocess.run(
+        [
+            "doc-forge",
+            "pdf",
+            str(source),
+            "-o",
+            str(output),
+            "--title",
+            "打印版离线指南",
+            "--page-size",
+            "A5",
+            "--margin",
+            "16mm",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert output.is_file()
+    pdf = PdfReader(output)
+    assert len(pdf.pages) >= 3
+    text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+    for expected in ("打印版离线指南", "中文排版", "说明内容 60", "行尾标记"):
+        assert expected in text
+    assert pdf.metadata.title == "打印版离线指南"
+    assert round(float(pdf.pages[0].mediabox.width)) == 420
+    assert round(float(pdf.pages[0].mediabox.height)) == 595
+    assert any(page.images for page in pdf.pages)
+
+    bookmark = next(item for item in pdf.outline if item.title == "跨页数据表")
+    target_page = pdf.get_destination_page_number(bookmark)
+    assert target_page >= 1
+    links = [
+        annotation.get_object()
+        for page in pdf.pages
+        for annotation in page.get("/Annots", [])
+        if annotation.get_object().get("/A", {}).get("/S") == "/GoTo"
+    ]
+    assert any(
+        pdf.get_destination_page_number(link["/A"]["/D"]) == target_page
+        for link in links
+    )
