@@ -25,6 +25,7 @@ from doc_forge.pdf_export import export_pdf
 from doc_forge.publish import publish
 from doc_forge.release_notes import create_release_notes
 from doc_forge.render import build_site
+from doc_forge.site_export import export_site
 from doc_forge.slides import export_slides
 from doc_forge.template_merge import (
     MergePlan,
@@ -163,6 +164,17 @@ def _slides(args: argparse.Namespace) -> int:
 def _html_site(args: argparse.Namespace) -> int:
     index = export_html_site(args.source.resolve(), args.out.resolve())
     print(f"已生成离线阅读站点：{index}")
+    print("用浏览器打开 index.html 即可阅读；分享时请复制整个输出目录。")
+    return 0
+
+
+def _site_export(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
+
+    index = export_site(source, args.out.resolve())
+    print(f"已生成离线文档站：{index}")
     print("用浏览器打开 index.html 即可阅读；分享时请复制整个输出目录。")
     return 0
 
@@ -599,6 +611,27 @@ def make_parser() -> argparse.ArgumentParser:
         help="离线阅读站点输出目录",
     )
     html_site.set_defaults(handler=_html_site)
+
+    site_export = commands.add_parser(
+        "site-export",
+        help="将多篇 Markdown 文档目录导出为离线文档站",
+        description=(
+            "将包含多篇 Markdown 文档的目录生成为可离线浏览的 HTML 文档站，"
+            "按文件夹组织章节，提供侧边目录、上一篇、下一篇和首页导航，并复制本地资源。"
+        ),
+        epilog=(
+            "示例：doc-forge site-export 项目手册 --out 项目手册站\n"
+            "生成后打开“项目手册站/index.html”。移动或分享时请复制整个输出目录。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    site_export.add_argument(
+        "source", type=Path, metavar="Markdown目录", help="包含多篇 Markdown 文档的目录"
+    )
+    site_export.add_argument(
+        "--out", required=True, type=Path, metavar="站点目录", help="离线文档站输出目录"
+    )
+    site_export.set_defaults(handler=_site_export)
 
     checklist_handbook = commands.add_parser(
         "checklist-handbook",

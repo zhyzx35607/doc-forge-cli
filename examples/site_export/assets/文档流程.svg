@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="220" viewBox="0 0 840 220" role="img" aria-labelledby="title desc">
+  <title id="title">离线文档流程</title>
+  <desc id="desc">Markdown 文档和本地资源生成可离线阅读的文档站</desc>
+  <rect width="840" height="220" rx="18" fill="#f3f7f4"/>
+  <g font-family="sans-serif" text-anchor="middle">
+    <rect x="45" y="66" width="200" height="88" rx="12" fill="#fff" stroke="#52796f" stroke-width="2"/>
+    <text x="145" y="104" font-size="22" fill="#263d36">Markdown 文档</text>
+    <text x="145" y="132" font-size="15" fill="#52796f">多篇页面 · 章节目录</text>
+    <path d="M265 110h95m-14-14 14 14-14 14" fill="none" stroke="#52796f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="385" y="66" width="200" height="88" rx="12" fill="#fff" stroke="#52796f" stroke-width="2"/>
+    <text x="485" y="104" font-size="22" fill="#263d36">静态站点</text>
+    <text x="485" y="132" font-size="15" fill="#52796f">导航 · 图片 · 页面跳转</text>
+    <path d="M605 110h95m-14-14 14 14-14 14" fill="none" stroke="#52796f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="725" y="66" width="90" height="88" rx="12" fill="#52796f"/>
+    <text x="770" y="106" font-size="19" fill="#fff">离线</text>
+    <text x="770" y="132" font-size="15" fill="#e5f1eb">阅读</text>
+  </g>
+</svg>

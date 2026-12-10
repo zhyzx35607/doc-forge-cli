@@ -1,9 +1,9 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档，或将任务清单制作为可勾选并记住进度的操作手册。
+Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册、带章节导航的离线文档站或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档，或将任务清单制作为可勾选并记住进度的操作手册。
 
 - **离线演示：** 用 `---` 分页，键盘翻页、目录跳转、查看讲者备注、切换明暗主题并放大图片，浏览器按每页一张打印为 PDF。
-- **文档交付：** 从 Markdown 文件夹构建可搜索手册，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 转为可编辑的 Word 文档或排版为带目录和书签的 PDF。
+- **文档交付：** 从 Markdown 文件夹构建可搜索手册或带前后篇导航的离线文档站，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 转为可编辑的 Word 文档或排版为带目录和书签的 PDF。
 - **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，比较手册版本并起草发布说明。
 
 ## 安装与快速开始
@@ -14,6 +14,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 python3 -m pip install .
 doc-forge slides examples/slides_export/talk.md --out dist/slides
 doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
+doc-forge site-export examples/site_export --out dist/site-export
 ```
 
 导出 PDF 除 Python 包外还需要系统提供 Pango、Fontconfig 等 WeasyPrint 渲染库，以及支持简体中文的字体；安装方法见下方 PDF 导出章节。
@@ -137,6 +138,30 @@ uv run doc-forge html-site examples/handbook/guides/first-build.md --out dist/�
 ```
 
 目录模式会复制目录内的本地资源；单篇模式会一并收录该文档链接到的 Markdown 页面，以及页面引用的本地图片和其他资源。相对 Markdown 链接会改为指向生成后的 HTML 页面，站点中的本地图片、代码和页面可离线阅读，原有外部链接仍指向其网络地址。生成后用浏览器打开输出目录中的 `index.html`，分享时复制整个输出目录。输入文件或目录通过位置参数指定，输出目录用必需的 `--out` 指定；完整帮助可运行 `uv run doc-forge html-site --help` 查看。
+
+## 从 Markdown 文件夹生成离线文档站
+
+要把一组 Markdown 文档直接发布为带章节侧栏、上一篇和下一篇导航的小型静态站点，可使用 `site-export`。文件夹层级会成为侧栏中的章节层级；根目录的 `index.md` 作为首页，其他文档按相对路径排序，并可通过页面内导航返回首页、阅读前后篇。Markdown 之间的相对链接会指向生成页面，本地图片等资源会复制到输出目录。
+
+```sh
+uv run doc-forge site-export examples/site_export --out dist/site-export
+```
+
+源目录可以按主题和章节组织，保留图片等素材的相对路径：
+
+```text
+my-docs/
+├── index.md
+├── 入门/
+│   ├── 安装.md
+│   └── 第一次使用.md
+├── 参考/
+│   └── 命令行.md
+└── assets/
+    └── 流程图.svg
+```
+
+在 Markdown 中使用相对路径引用本地图片，例如 `![流程图](../assets/流程图.svg)`；生成后打开 `dist/site-export/index.html`。站点只依赖生成的 HTML、样式和本地资源，无需安装网站框架或连接网络。移动或分享时复制整个输出目录。命令参数可通过 `uv run doc-forge site-export --help` 查看。
 
 ## 生成可勾选的离线操作清单
 
