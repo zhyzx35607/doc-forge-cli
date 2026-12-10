@@ -7,6 +7,7 @@ import argparse
 import re
 import shutil
 import subprocess
+import unicodedata
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -214,7 +215,9 @@ def main() -> int:
         jump.fill("7")
         jump.press("Enter")
         current(7)
-        expect(page.locator("#slide-7 .speaker-notes")).to_be_visible()
+        final_notes = page.locator("#slide-7 .speaker-notes")
+        expect(final_notes).to_be_visible()
+        expect(final_notes).to_contain_text("邀请听众各选一个问题")
 
         page.emulate_media(media="print")
         expect(page.locator(".slide:visible")).to_have_count(len(TITLES))
@@ -249,22 +252,26 @@ def main() -> int:
     assert not remote_requests, f"离线演示发出了网络请求：{remote_requests}"
     pdf = PdfReader(pdf_path)
     assert len(pdf.pages) == len(TITLES), f"PDF 页数错误：{len(pdf.pages)}"
+
+    def compact(text: str) -> str:
+        return "".join(unicodedata.normalize("NFKC", text).split())
+
     for printed, title in zip(pdf.pages, TITLES, strict=True):
-        text = "".join((printed.extract_text() or "").split())
-        assert "".join(title.split()) in text, f"PDF 缺少页面标题：{title}"
+        text = compact(printed.extract_text() or "")
+        assert compact(title) in text, f"PDF 缺少页面标题：{title}"
         assert "讲者提示：" not in text, "打印 PDF 不应包含讲者备注"
         ratio = float(printed.mediabox.width / printed.mediabox.height)
         assert abs(ratio - 16 / 9) < 0.02, f"PDF 不是横向 16:9：{ratio}"
-    code_text = "".join((pdf.pages[2].extract_text() or "").split())
+    code_text = compact(pdf.pages[2].extract_text() or "")
     assert "##先讲问题" in code_text, "PDF 缺少 Markdown 代码示例"
-    image_text = "".join((pdf.pages[4].extract_text() or "").split())
+    image_text = compact(pdf.pages[4].extract_text() or "")
     assert "doc-forge" in image_text and "离线演示" in image_text, (
         "PDF 缺少已打包的本地图示"
     )
-    last_page_text = "".join((pdf.pages[-1].extract_text() or "").split())
+    last_page_text = compact(pdf.pages[-1].extract_text() or "")
     assert "新同事" in last_page_text, "PDF 缺少最后一页的正文"
     pdf_text = "".join((printed.extract_text() or "") for printed in pdf.pages)
-    printed_text = "".join(pdf_text.split())
+    printed_text = compact(pdf_text)
     notes = re.findall(
         r"<!--\s*notes:(.*?)-->",
         SOURCE.read_text(encoding="utf-8"),
@@ -272,7 +279,7 @@ def main() -> int:
     )
     for note in notes:
         note_text = re.sub(r"<[^>]+>", "", note)
-        assert "".join(note_text.split()) not in printed_text, "打印 PDF 包含讲者备注"
+        assert compact(note_text) not in printed_text, "打印 PDF 包含讲者备注"
 
     print(
         f"冒烟验证通过：断网播放、键盘翻页、页码定位、备注切换与 {len(pdf.pages)} 页 PDF。"
