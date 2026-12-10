@@ -8,4 +8,8 @@
 doc-forge pdf examples/pdf_export/长文示例.md -o .tmp/长文示例.pdf --title '离线文档交付指南' --page-size A4 --margin 20mm
 ```
 
-生成文件不纳入版本控制。可以用 `pdfinfo .tmp/长文示例.pdf` 查看页数，用 `pdftotext .tmp/长文示例.pdf -` 检查中文内容，再用本机 PDF 阅读器检查目录跳转、书签、图片和代码换行。
+纸张支持 A3、A4、A5、Letter 和 Legal，例如用 `--page-size 'A4 landscape'` 指定横向页面。`--margin` 接受 CSS 长度，例如 `--margin 15mm`、`--margin 0.75in` 或 `--margin '15mm 20mm'`；`--font` 可指向本地 TTF、OTF、TTC 或 OTC 中文字体文件。查看具体用法可运行 `doc-forge pdf --help`。
+
+生成文件不纳入版本控制。用 `pdfinfo` 查看页数和页面尺寸，用 `pdftotext` 检查标题及中文段落，再在 PDF 阅读器中点击目录条目并逐层检查书签定位。浏览跨页检查表，确认续页表头和行内容完整；查看流程图是否显示，并检查长代码行的首尾都能阅读。
+
+确认机器已安装项目的 Python 依赖、WeasyPrint 所需的系统渲染库和中文字体后，断开网络，再次运行生成命令并打开 PDF。图片和指定字体使用本地文件，不需要远程资源。

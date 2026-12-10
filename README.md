@@ -15,6 +15,8 @@ python3 -m pip install .
 doc-forge slides examples/slides/讲稿.md --out dist/slides
 ```
 
+导出 PDF 除 Python 包外还需要系统提供 Pango、Fontconfig 等 WeasyPrint 渲染库，以及支持简体中文的字体；安装方法见下方 PDF 导出章节。
+
 在浏览器打开 `dist/slides/index.html`，即可演示包含代码、图片与讲者备注的 5 页中文示例。断网仍可使用；把整个 `dist/slides/` 目录复制到另一台电脑即可交付。
 
 也可以使用 [uv](https://docs.astral.sh/uv/) 安装和运行：
@@ -234,7 +236,7 @@ uv run doc-forge pdf examples/pdf_export/长文示例.md \
 
 命令会保留 Markdown 标题、表格、代码块和本地图片，按标题层级生成可点击的目录及 PDF 书签。相对图片路径按 Markdown 文件所在目录解析；远程图片会报错，请先保存到本机再引用。长代码行会在页面内换行，长表格会按行跨页并重复表头。
 
-PDF 使用 WeasyPrint 排版，中文字体通过系统 Fontconfig/Pango 查找。Ubuntu 或 Debian 环境可安装中文字体及渲染依赖：
+PDF 使用项目依赖中的 WeasyPrint 排版，并通过系统 Fontconfig/Pango 查找中文字体。使用 `python3 -m pip install .` 或 `uv sync` 安装 Python 依赖后，还需安装操作系统的 Pango、Fontconfig 等渲染库。Ubuntu 或 Debian 环境可运行：
 
 ```sh
 sudo apt install fonts-noto-cjk libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libfontconfig1
@@ -247,14 +249,23 @@ brew install pango
 brew install --cask font-noto-sans-cjk-sc
 ```
 
-安装字体后可用 `fc-list :lang=zh family` 查看可用的中文字体。系统中没有支持中文的字体时，PDF 命令会给出提示。也可通过 `--font` 指定并嵌入本地 OTF 或 TTF 字体文件：
+上述命令同时安装 Noto CJK 中文字体。安装后执行 `fc-list :lang=zh family` 可查看系统识别到的中文字体。系统中没有支持中文的字体时，PDF 命令会给出提示。也可通过 `--font` 指定并嵌入本地 TTF、OTF、TTC 或 OTC 字体文件：
 
 ```sh
 uv run doc-forge pdf examples/pdf_export/长文示例.md \
   -o dist/长文示例.pdf --font ./fonts/NotoSansCJKsc-Regular.otf
 ```
 
-页面尺寸支持 A4、A5 和 Letter，边距可使用 CSS 长度值，例如 `20mm` 或 `0.75in`。字体与图片均从本机读取，生成时无需访问远程资源。完整的中文长文、图片、跨页表格和代码示例见 [`examples/pdf_export/README.md`](examples/pdf_export/README.md)。
+页面尺寸支持 A3、A4、A5、Letter 和 Legal，可在尺寸后指定 `portrait` 或 `landscape`，例如 `--page-size 'A4 landscape'`。边距接受一至四个 CSS 长度值，例如 `--margin 20mm`、`--margin 0.75in` 或 `--margin '15mm 20mm'`。本地图片按 Markdown 文件所在目录解析，远程图片会被拒绝。字体和图片均从本机读取，导出过程无需联网。
+
+可运行 `doc-forge pdf --help` 查看全部中文参数说明。生成后使用 `pdfinfo` 查看页数和页面信息，使用 `pdftotext` 检查中文文本，再用 PDF 阅读器点击目录条目并检查书签跳转、图片、跨页表头和长代码换行：
+
+```sh
+pdfinfo dist/离线文档交付指南.pdf
+pdftotext dist/离线文档交付指南.pdf - | head -n 40
+```
+
+[`examples/pdf_export/README.md`](examples/pdf_export/README.md) 提供原创长文和复核步骤，覆盖本地图片、跨页表格与长代码。
 
 ## 发布 HTML、PDF 和 EPUB
 
