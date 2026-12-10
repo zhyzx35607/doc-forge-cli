@@ -19,6 +19,7 @@ from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.docx_export import export_docx
 from doc_forge.epub_export import export_epub
+from doc_forge.html_site_export import export_html_site
 from doc_forge.openapi_handbook import generate_handbook
 from doc_forge.pdf_export import export_pdf
 from doc_forge.publish import publish
@@ -143,6 +144,13 @@ def _slides(args: argparse.Namespace) -> int:
     print(f"已生成离线幻灯片：{index}")
     print("用浏览器打开 index.html 即可演示；分享时请复制整个输出目录。")
     print("方向键或空格翻页，输入页码跳转，N 查看讲者备注；“打印 / PDF”可逐页打印。")
+    return 0
+
+
+def _html_site(args: argparse.Namespace) -> int:
+    index = export_html_site(args.source.resolve(), args.out.resolve())
+    print(f"已生成离线阅读站点：{index}")
+    print("用浏览器打开 index.html 即可阅读；分享时请复制整个输出目录。")
     return 0
 
 
@@ -417,7 +425,7 @@ def make_parser() -> argparse.ArgumentParser:
         prog="doc-forge",
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
-            "将 Markdown 长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
+            "将 Markdown 文档导出为离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册，或用 CSV 名单批量生成个性化文档。"
         ),
     )
@@ -530,6 +538,35 @@ def make_parser() -> argparse.ArgumentParser:
     slides.add_argument("--out", required=True, type=Path, metavar="目录", help="幻灯片输出目录")
     slides.add_argument("--title", metavar="标题", help="演示标题，默认使用第一页标题")
     slides.set_defaults(handler=_slides)
+
+    html_site = commands.add_parser(
+        "html-site",
+        help="将 Markdown 文档导出为带目录的离线阅读站点",
+        description=(
+            "将单篇 Markdown 文档或目录中的多篇文档生成离线 HTML 阅读站点，"
+            "保留标题层级、代码块、本地图片和文档间链接。"
+        ),
+        epilog=(
+            "示例：doc-forge html-site 阅读笔记.md --out 阅读站点\n"
+            "      doc-forge html-site 文档目录 --out 阅读站点\n"
+            "生成后打开“阅读站点/index.html”。移动或分享时请复制整个输出目录。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    html_site.add_argument(
+        "source",
+        type=Path,
+        metavar="输入文件或目录",
+        help="单篇 UTF-8 Markdown 文件或包含 Markdown 文档的目录",
+    )
+    html_site.add_argument(
+        "--out",
+        required=True,
+        type=Path,
+        metavar="目录",
+        help="离线阅读站点输出目录",
+    )
+    html_site.set_defaults(handler=_html_site)
 
     checklist_handbook = commands.add_parser(
         "checklist-handbook",

@@ -124,6 +124,17 @@ nav_order = ["index.md", "setup/installation.md", "reference/commands.md"]
 
 未设置配置时，标题取自文件夹名称，页面按路径排序。生成的链接使用相对路径，手册可以移动到不同 URL 路径下。部分浏览器也允许直接通过 `file://` 打开；需要稳定的搜索和浏览器存储功能时，建议使用 `--serve` 或其他静态文件服务。
 
+## 导出离线 HTML 阅读站点
+
+`html-site` 可将单篇 Markdown 文档或整个目录生成静态阅读站点。目录中的 Markdown 文件会各自生成 HTML 页面，页面侧栏提供中文目录导航；有根目录 `index.md` 时它会作为首页，否则 `index.html` 会打开按路径排序的首篇文档。页面保留标题层级、代码块、标题锚点和文档间链接。
+
+```sh
+uv run doc-forge html-site examples/handbook --out dist/阅读站点
+uv run doc-forge html-site examples/handbook/guides/first-build.md --out dist/单篇阅读
+```
+
+目录模式会复制目录内的本地资源；单篇模式会一并收录该文档链接到的 Markdown 页面，以及页面引用的本地图片和其他资源。相对 Markdown 链接会改为指向生成后的 HTML 页面，站点中的本地图片、代码和页面可离线阅读，原有外部链接仍指向其网络地址。生成后用浏览器打开输出目录中的 `index.html`，分享时复制整个输出目录。输入文件或目录通过位置参数指定，输出目录用必需的 `--out` 指定；完整帮助可运行 `uv run doc-forge html-site --help` 查看。
+
 ## 生成可勾选的离线操作清单
 
 将一份包含 Markdown 任务清单的文件导出为带章节目录和完成进度的独立离线手册：
