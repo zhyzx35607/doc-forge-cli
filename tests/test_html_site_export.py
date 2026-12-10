@@ -81,7 +81,11 @@ def test_html_site_cli_builds_offline_document_navigation_and_assets(tmp_path: P
 
     guide_refs = _read_references(guide_path)
     assert "prepare" in guide_refs.ids
-    assert "../index.html#离线阅读指南" in guide_refs.hrefs
+    assert any(
+        urlsplit(href).path == "../index.html"
+        and unquote(urlsplit(href).fragment) == "离线阅读指南"
+        for href in guide_refs.hrefs
+    )
 
 
 def test_html_site_cli_accepts_a_single_markdown_file(tmp_path: Path) -> None:
@@ -116,7 +120,7 @@ def test_html_site_cli_accepts_a_single_markdown_file(tmp_path: Path) -> None:
 
     page_refs = _read_references(page)
     appendix_link = next(
-        href for href in page_refs.hrefs if urlsplit(href).fragment == "附加说明"
+        href for href in page_refs.hrefs if unquote(urlsplit(href).fragment) == "附加说明"
     )
     assert unquote(urlsplit(appendix_link).path) == "章节/附录.html"
     assert len(page_refs.images) == 1
