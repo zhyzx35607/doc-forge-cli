@@ -19,6 +19,7 @@ from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.epub_export import export_epub
 from doc_forge.openapi_handbook import generate_handbook
+from doc_forge.pdf_export import export_pdf
 from doc_forge.publish import publish
 from doc_forge.release_notes import create_release_notes
 from doc_forge.render import build_site
@@ -141,6 +142,21 @@ def _slides(args: argparse.Namespace) -> int:
     print(f"已生成离线幻灯片：{index}")
     print("用浏览器打开 index.html 即可演示；分享时请复制整个输出目录。")
     print("方向键或空格翻页，输入页码跳转，N 查看讲者备注；“打印 / PDF”可逐页打印。")
+    return 0
+
+
+def _pdf(args: argparse.Namespace) -> int:
+    output, warnings = export_pdf(
+        args.source,
+        args.out,
+        title=args.title,
+        page_size=args.page_size,
+        margin=args.margin,
+        font=args.font,
+    )
+    for warning in warnings:
+        print(f"警告：{warning}")
+    print(f"已生成 PDF 文档：{output}")
     return 0
 
 
@@ -384,7 +400,7 @@ def make_parser() -> argparse.ArgumentParser:
         prog="doc-forge",
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
-            "将 Markdown 文档导出为 EPUB 电子书或讲稿导出为离线幻灯片，"
+            "将 Markdown 长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册，或用 CSV 名单批量生成个性化文档。"
         ),
     )
@@ -424,6 +440,40 @@ def make_parser() -> argparse.ArgumentParser:
     epub.add_argument("--title", help="书名，默认读取 doc-forge.toml")
     epub.add_argument("--author", help="作者，默认读取 doc-forge.toml")
     epub.set_defaults(handler=_epub)
+
+    pdf = commands.add_parser(
+        "pdf",
+        help="将 Markdown 长文导出为带目录书签的中文 PDF",
+        description=(
+            "将单个 Markdown 文件生成可打印、可离线阅读的 PDF，保留本地图片、表格和代码块。"
+            "按标题层级生成可点击目录和 PDF 书签，长代码行自动换行。"
+        ),
+        epilog=(
+            "示例：doc-forge pdf 长文.md -o 长文.pdf --title 阅读手册\n"
+            "      doc-forge pdf 长文.md -o 长文.pdf --page-size A5 --margin 15mm --font 中文字体.otf\n"
+            "中文显示需安装中文字体，或通过 --font 指定本地字体文件。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    pdf.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
+    pdf.add_argument(
+        "-o", "--output", "--out", dest="out", required=True, type=Path,
+        metavar="输出文件", help="输出的 .pdf 文件路径",
+    )
+    pdf.add_argument("--title", metavar="标题", help="文档标题，默认使用首个一级标题或文件名")
+    pdf.add_argument(
+        "--page-size", default="A4", metavar="纸张",
+        help="A3、A4、A5、Letter 或 Legal；横向用 'A4 landscape'（默认 A4）",
+    )
+    pdf.add_argument(
+        "--margin", default="20mm", metavar="边距",
+        help="带单位的页边距，例如 15mm、1in 或 '15mm 20mm'（默认 20mm）",
+    )
+    pdf.add_argument(
+        "--font", type=Path, metavar="字体文件",
+        help="本地中文字体文件路径，例如 .otf、.ttf 或 .ttc",
+    )
+    pdf.set_defaults(handler=_pdf)
 
     slides = commands.add_parser(
         "slides",

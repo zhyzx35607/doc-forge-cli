@@ -31,6 +31,7 @@ include = ["doc_forge*"]
 "doc_forge.slides" = ["*.js", "*.css"]
 "doc_forge.slide_decks" = ["*.js", "*.css"]
 "doc_forge.checklist_handbook" = ["*.js", "*.css"]
+"doc_forge.pdf_export" = ["*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
