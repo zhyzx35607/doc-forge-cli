@@ -155,9 +155,8 @@ def _slides(args: argparse.Namespace) -> int:
     index = export_slides(source, output, args.title)
     print(f"已生成离线幻灯片：{index}")
     print("用浏览器打开 index.html 即可演示；分享时请复制整个输出目录。")
-    print("方向键或空格翻页，输入页码跳转，T 打开目录，N 查看讲者备注；点击图片可放大。")
-    print("演示页码保存在网址片段中，刷新后会回到当前页；可切换明暗主题。")
-    print("“打印 / PDF”可逐页打印；分享时请复制整个输出目录。")
+    print("方向键、PageUp / PageDown 或空格翻页；输入页码跳转，T 打开目录，N 显示备注。")
+    print("页码保存在网址片段中，刷新后回到当前页；图片可放大，支持明暗主题和逐页打印。")
     return 0
 
 
