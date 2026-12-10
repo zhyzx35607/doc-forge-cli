@@ -34,7 +34,18 @@ def test_docx_cli_exports_editable_markdown_formatting(tmp_path: Path) -> None:
     output = tmp_path / "结果" / "导出.docx"
 
     result = subprocess.run(
-        [sys.executable, "-m", "doc_forge.cli", "docx", str(source), "-o", str(output)],
+        [
+            sys.executable,
+            "-m",
+            "doc_forge.cli",
+            "docx",
+            str(source),
+            "-o",
+            str(output),
+            "--toc",
+            "--header",
+            "审阅组",
+        ],
         text=True,
         capture_output=True,
         check=False,
@@ -45,6 +56,8 @@ def test_docx_cli_exports_editable_markdown_formatting(tmp_path: Path) -> None:
     with zipfile.ZipFile(output) as archive:
         document = ElementTree.fromstring(archive.read("word/document.xml"))
         relationships = ElementTree.fromstring(archive.read("word/_rels/document.xml.rels"))
+        header = ElementTree.fromstring(archive.read("word/header1.xml"))
+        footer = ElementTree.fromstring(archive.read("word/footer1.xml"))
 
     word = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     paragraphs = document.findall(f".//{word}p")
@@ -58,6 +71,12 @@ def test_docx_cli_exports_editable_markdown_formatting(tmp_path: Path) -> None:
     assert all(value in text for value in ("导出标题", "二级标题", "无序项目", "有序项目", "可编辑代码"))
     assert "Heading1" in styles and "Heading2" in styles
     assert "ListBullet" in styles and "ListNumber" in styles
+    fields = [node.text or "" for node in document.findall(f".//{word}instrText")]
+    assert any('TOC \\o "1-6"' in field for field in fields)
+    header_text = "".join(node.text or "" for node in header.findall(f".//{word}t"))
+    footer_text = "".join(node.text or "" for node in footer.findall(f".//{word}t"))
+    assert "审阅组" in header_text
+    assert "第" in footer_text and "页" in footer_text
     assert any(
         relation.get("Target") == "https://example.org/guide"
         and relation.get("TargetMode") == "External"
