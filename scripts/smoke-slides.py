@@ -42,9 +42,14 @@ def main() -> int:
     executable = shutil.which("doc-forge")
     if not executable:
         parser.error("找不到已安装的 doc-forge 命令；请先运行 uv sync --extra test")
-    subprocess.run(
-        [executable, "slides", "--help"], cwd=output.parent, check=True, capture_output=True
+    help_result = subprocess.run(
+        [executable, "slides", "--help"],
+        cwd=output.parent,
+        check=True,
+        capture_output=True,
+        text=True,
     )
+    assert "讲者备注" in help_result.stdout, "CLI 帮助没有说明讲者备注"
     subprocess.run(
         [
             executable,
@@ -156,6 +161,9 @@ def main() -> int:
         expect(page.locator("#slide-3 pre.codehilite")).to_contain_text(
             "## 先讲问题"
         )
+        page.reload()
+        current(3)
+        expect(page.locator("#slide-3 .speaker-notes")).to_be_hidden()
         jump = page.locator("#slide-jump")
         jump.fill("5")
         jump.press("Enter")
@@ -191,6 +199,10 @@ def main() -> int:
         expect(lightbox.locator("img")).to_have_attribute(
             "alt", "讲稿、导出器和离线演示之间的关系"
         )
+        page.keyboard.press("ArrowRight")
+        current(5)
+        page.keyboard.press("ArrowLeft")
+        current(5)
         page.locator("#close-image-lightbox").click()
         expect(lightbox).to_be_hidden()
         image.focus()
@@ -198,6 +210,7 @@ def main() -> int:
         expect(lightbox).to_be_visible()
         page.keyboard.press("Escape")
         expect(lightbox).to_be_hidden()
+        expect(image).to_be_focused()
 
         page.keyboard.press("n")
         notes = page.locator("#slide-5 .speaker-notes")
@@ -218,6 +231,12 @@ def main() -> int:
         final_notes = page.locator("#slide-7 .speaker-notes")
         expect(final_notes).to_be_visible()
         expect(final_notes).to_contain_text("邀请听众各选一个问题")
+        page.reload()
+        current(7)
+        expect(final_notes).to_be_hidden()
+        expect(page.locator("#notes-toggle")).to_have_attribute("aria-pressed", "false")
+        page.keyboard.press("n")
+        expect(final_notes).to_be_visible()
 
         page.emulate_media(media="print")
         expect(page.locator(".slide:visible")).to_have_count(len(TITLES))

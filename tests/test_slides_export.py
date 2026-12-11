@@ -21,7 +21,7 @@ def test_cli_exports_offline_slides_with_page_content_and_local_image(tmp_path: 
     )
     output = tmp_path / "presentation"
     result = subprocess.run(
-        [sys.executable, "-m", "doc_forge.cli", "slides", str(source), "--out", str(output)],
+        [sys.executable, "-m", "doc_forge.cli", "slides", str(source), "-o", str(output)],
         text=True,
         capture_output=True,
         check=False,
@@ -115,6 +115,7 @@ def test_only_standalone_page_markers_outside_notes_and_fences_split_slides(
         "```text\n---\n```\n\n"
         "<!-- notes:\n讲者提示：保留备注中的分隔线。\n\n---\n继续备注。\n"
         "```text\n备注里的代码围栏故意不闭合。\n-->\n\n"
+        "HTML 注释写作 `<!--`，此处仍是正文。\n\n"
         "---\n\n# 第二页\n",
         encoding="utf-8",
     )
@@ -131,6 +132,7 @@ def test_only_standalone_page_markers_outside_notes_and_fences_split_slides(
     assert page.count('class="slide"') == 2
     assert "<hr>" in page
     assert "讲者提示：保留备注中的分隔线。" in page
+    assert "HTML 注释写作 <code>&lt;!--</code>，此处仍是正文。" in page
     assert 'data-title="第一页"' in page
     slide_content = page.split('class="slide-content">', maxsplit=1)[1].split("</div>", maxsplit=1)[0]
     speaker_notes = page.split('class="speaker-notes"', maxsplit=1)[1].split("</aside>", maxsplit=1)[0]
