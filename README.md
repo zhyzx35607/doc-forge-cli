@@ -118,7 +118,7 @@ CSV 支持中文、带引号字段和多行单元格。字段中的 `&`、`<东�
 
 ## 将 Markdown 表格批量导出为 CSV
 
-`table-export` 可从单篇 Markdown 文档或目录中提取表格，并将每张表格写入独立 CSV 文件。传入目录时会递归处理其中的 Markdown 文档。默认导出所有表格；使用 `--table` 可按表格所属标题或从 1 开始的序号选择一张表格：
+`table-export` 可从单篇 Markdown 文档或目录中提取表格，并将每张表格写入独立 CSV 文件。传入目录时会递归处理其中的 Markdown 文档。默认导出所有表格；使用 `--table` 可按表格所属标题或从 1 开始的序号筛选，也可重复指定该选项来选择多张表格：
 
 ```sh
 uv run table-export examples/table_export/documents/交付计划.md -o dist/tables
@@ -127,9 +127,9 @@ uv run table-export examples/table_export/documents/交付计划.md --table 1 -o
 uv run table-export examples/table_export/documents -o dist/example-tables
 ```
 
-`--out` 指定输出目录，不存在时会自动创建。CSV 保留表头、空单元格、中文和单元格内换行；行内代码的格式标记会去掉，代码文本保留。含逗号或双引号的内容按 CSV 规则引用和转义，可用常见表格软件或 CSV 解析器读取。
+`-o`、`--out` 或 `--output` 均可指定输出目录，不存在时会自动创建。按标题筛选时会导出标题相同的所有表格；按数字筛选时，序号从每篇文档的第一张表格开始计算。CSV 保留表头、空单元格、中文和单元格内换行；行内代码的格式标记会去掉，代码文本保留。含逗号或双引号的内容按 CSV 规则引用和转义，可用常见表格软件或 CSV 解析器读取。
 
-文件名由源 Markdown 文件名和表格标题组成，例如 `交付计划-发布清单.csv`。同一文档中标题重复时，后续文件依次加上 `-2`、`-3` 等序号；没有可用标题时使用 `表格-1`、`表格-2` 等文档内序号。批量处理多个源文件时会在文件名前加入相对路径，以避免同名表格互相覆盖。按标题选择时会导出该文档中标题相同的表格，按数字选择时数字表示文档内从 1 开始的表格序号。可使用独立的 `table-export` 命令，也可通过 `doc-forge table-export` 调用；运行 `uv run table-export --help` 查看参数。含重复标题、空单元格、代码、中文逗号和引号的示例见 [`examples/table_export`](examples/table_export)。
+文件名由源 Markdown 文件名和表格标题组成，例如 `交付计划-发布清单.csv`。同一文档中标题重复时，后续文件依次加上 `-2`、`-3` 等序号；没有可用标题时使用 `表格-1`、`表格-2` 等文档内序号。批量处理多个源文件时会在文件名前加入相对路径，以避免同名表格互相覆盖。可使用独立的 `table-export` 命令，也可通过 `doc-forge table-export` 调用；运行 `uv run table-export --help` 查看参数。含重复标题、空单元格、代码、中文逗号和引号的示例见 [`examples/table_export`](examples/table_export)。
 
 可以直接用示例目录执行一次批量导出，再用 Python 标准库的 CSV 解析器回读中文内容：
 

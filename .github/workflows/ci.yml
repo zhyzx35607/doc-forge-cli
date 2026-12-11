@@ -44,7 +44,7 @@ jobs:
               rows = list(csv.reader(handle))
           assert rows[0] == ["模块", "负责人", "状态", "备注"]
           assert rows[1][0] == "CSV 导出"
-          assert "用户原话：“可以直接导入。”" in rows[4][3]
+          assert '用户原话："可以直接导入。"' in rows[4][3]
           with (output / "地区调研-表格-1.csv").open(encoding="utf-8", newline="") as handle:
               assert list(csv.reader(handle))[2] == ["苏州", "", "待补充"]
           PY
