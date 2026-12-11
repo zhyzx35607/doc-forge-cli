@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 
@@ -43,3 +45,39 @@ def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(
     assert markdown_report.startswith("# Markdown 链接检查报告")
     assert "| `index.md` | 4 | `missing.md` |" in markdown_report
     assert "example.invalid" not in markdown_report
+
+
+def test_link_audit_checks_web_links_against_an_http_server(tmp_path: Path) -> None:
+    class MissingPageHandler(BaseHTTPRequestHandler):
+        def do_HEAD(self) -> None:
+            self.send_response(404)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = HTTPServer(("localhost", 0), MissingPageHandler)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    try:
+        source = tmp_path / "文档"
+        source.mkdir()
+        (source / "index.md").write_text(
+            f"[网页链接](http://localhost:{server.server_port}/missing)\n",
+            encoding="utf-8",
+        )
+
+        result = subprocess.run(
+            ["doc-forge", "link-audit", str(source)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "index.md:1" in result.stdout
+        assert "HTTP 状态码 404" in result.stdout
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=2)

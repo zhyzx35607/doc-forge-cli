@@ -64,6 +64,13 @@ doc-forge link-audit examples/handbook
 doc-forge link-audit examples/handbook --report dist/链接检查报告.md
 ```
 
+终端结果会标出相对扫描目录的文件路径、行号、链接目标和失效原因，例如：
+
+```text
+链接检查完成，发现 1 个失效链接。
+指南/安装.md:12  missing.md  目标文件不存在
+```
+
 网络不可用或只需检查本地文件链接时，可用 `--skip-web` 跳过网页链接检查：
 
 ```sh
@@ -72,6 +79,7 @@ doc-forge link-audit examples/handbook --skip-web --report dist/本地链接检�
 ```
 
 链接目标按引用它的 Markdown 文件所在目录解析。运行 `doc-forge link-audit --help` 可查看完整参数。
+发现失效链接时命令返回状态码 `1`，未发现时返回 `0`，可直接用于自动化检查。
 
 ## 从 Markdown 生成离线幻灯片
 
