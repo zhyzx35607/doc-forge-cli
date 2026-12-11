@@ -17,15 +17,13 @@ from doc_forge.render import _inline_text, _make_markdown
 _NOTES = re.compile(r"<!--\s*notes:\s*(.*?)-->", re.DOTALL | re.IGNORECASE)
 _MARKDOWN_SUFFIXES = {".md", ".markdown", ".mdown"}
 _FRONT_MATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.DOTALL | re.MULTILINE)
-_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-_FENCE_CLOSE = re.compile(r"^ {0,3}(`+|~+)[ \t]*(?:\r?\n)?$")
 _PAGE_MARKER = re.compile(r"^ {0,3}---[ \t]*(?:\r?\n)?$")
 _PAGE_BREAK = "<!-- doc-forge-page-break -->"
 _HTML_IMG = re.compile(r"<!--.*?-->|<img\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*>", re.IGNORECASE | re.DOTALL)
 _HTML_ATTRIBUTE = re.compile(r"([^\s=/>]+)(?:\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+)))?")
 
 
-def _markdown_with_page_markers(text: str) -> str:
+def _markdown_with_page_markers(text: str, markdown_parser) -> str:
     """让独占一行的 `---` 始终分页，同时保留代码围栏和 YAML 前置信息。"""
     front_matter = _FRONT_MATTER.match(text)
     if front_matter:
@@ -35,30 +33,22 @@ def _markdown_with_page_markers(text: str) -> str:
             metadata = False
         if isinstance(metadata, dict):
             text = text[front_matter.end():]
+
+    protected_lines: set[int] = set()
+    for token in markdown_parser.parse(text):
+        if token.map is None:
+            continue
+        contains_inline_comment = token.type == "inline" and any(
+            child.type == "html_inline" and "<!--" in child.content
+            for child in token.children or []
+        )
+        if token.type in {"fence", "code_block", "html_block"} or contains_inline_comment:
+            protected_lines.update(range(*token.map))
+
     lines = text.splitlines(keepends=True)
     normalized: list[str] = []
-    fence_char: str | None = None
-    fence_size = 0
-    in_html_comment = False
     for index, line in enumerate(lines):
-        opening = _FENCE_OPEN.match(line)
-        if fence_char is not None:
-            closing = _FENCE_CLOSE.fullmatch(line)
-            if closing and closing.group(1)[0] == fence_char and len(closing.group(1)) >= fence_size:
-                fence_char = None
-                fence_size = 0
-            normalized.append(line)
-            continue
-        if in_html_comment:
-            normalized.append(line)
-            in_html_comment = _html_comment_open(line, in_html_comment)
-            continue
-        if opening:
-            fence_char = opening.group(1)[0]
-            fence_size = len(opening.group(1))
-            normalized.append(line)
-            continue
-        if _PAGE_MARKER.fullmatch(line) and not in_html_comment:
+        if _PAGE_MARKER.fullmatch(line) and index not in protected_lines:
             if normalized and normalized[-1].strip():
                 normalized.append("\n")
             normalized.append(f"{_PAGE_BREAK}\n")
@@ -66,20 +56,7 @@ def _markdown_with_page_markers(text: str) -> str:
                 normalized.append("\n")
         else:
             normalized.append(line)
-        in_html_comment = _html_comment_open(line, in_html_comment)
     return "".join(normalized)
-
-
-def _html_comment_open(line: str, in_comment: bool) -> bool:
-    """Track multiline HTML comments without treating their contents as Markdown syntax."""
-    position = 0
-    while True:
-        marker = "-->" if in_comment else "<!--"
-        found = line.find(marker, position)
-        if found < 0:
-            return in_comment
-        in_comment = not in_comment
-        position = found + len(marker)
 
 
 def _pages(tokens: list) -> list[tuple[list, str]]:
@@ -186,7 +163,7 @@ def build_slides(source: Path, output: Path, title: str | None = None) -> int:
     md.renderer.rules["heading_open"] = lambda tokens, idx, *_: f"<{tokens[idx].tag}>"
     md.renderer.rules["heading_close"] = lambda tokens, idx, *_: f"</{tokens[idx].tag}>\n"
     markdown = source.read_text(encoding="utf-8-sig")
-    pages = _pages(md.parse(_markdown_with_page_markers(markdown)))
+    pages = _pages(md.parse(_markdown_with_page_markers(markdown, md)))
     if not pages:
         raise ValueError("讲稿没有可生成的幻灯片，请添加标题或正文")
 
