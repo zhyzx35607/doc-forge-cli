@@ -27,6 +27,7 @@ from doc_forge.release_notes import create_release_notes
 from doc_forge.render import build_site
 from doc_forge.site_export import export_site
 from doc_forge.slides_export import export_slides
+from doc_forge.table_export import export_tables
 from doc_forge.template_merge import (
     MergePlan,
     generate_documents,
@@ -186,6 +187,17 @@ def _docx(args: argparse.Namespace) -> int:
         header=args.header,
     )
     print(f"已生成 Word 文档：{output}")
+    return 0
+
+
+def _table_export(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    output = args.out.resolve()
+    exported = export_tables(source, output, args.table)
+    if exported:
+        print(f"已导出 {len(exported)} 个 CSV 文件到：{output}")
+    else:
+        print(f"没有在 Markdown 文档中找到表格：{source}")
     return 0
 
 
@@ -440,7 +452,7 @@ def make_parser() -> argparse.ArgumentParser:
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
-            "生成可保存勾选进度的离线清单手册，或用 CSV 名单批量生成个性化文档。"
+            "生成可保存勾选进度的离线清单手册、将 Markdown 表格批量导出为 CSV，或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -560,6 +572,28 @@ def make_parser() -> argparse.ArgumentParser:
     docx.add_argument("--toc", action="store_true", help="在正文前生成可更新的目录")
     docx.add_argument("--header", metavar="页眉", help="设置页眉文字，默认使用文档标题")
     docx.set_defaults(handler=_docx)
+
+    table_export = commands.add_parser(
+        "table-export",
+        help="将 Markdown 表格导出为独立 CSV 文件",
+        description="从单个 Markdown 文件或目录中的文档提取管道表格，按标题或序号选择并导出。",
+        epilog=(
+            "示例：doc-forge table-export 文档.md -o CSV文件夹\n"
+            "      doc-forge table-export 文档目录 -o CSV文件夹\n"
+            "      doc-forge table-export 文档.md -o CSV文件夹 --table 2\n"
+            "      doc-forge table-export 文档.md -o CSV文件夹 --table 设备清单"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    table_export.add_argument("source", type=Path, metavar="输入文件或目录", help="Markdown 文件，或递归处理的文档目录")
+    table_export.add_argument(
+        "-o", "--out", required=True, type=Path, metavar="输出目录", help="CSV 文件输出目录"
+    )
+    table_export.add_argument(
+        "--table", action="append", default=[], metavar="标题或序号",
+        help="只导出指定标题或序号（从 1 开始），可重复指定；同名标题会全部导出",
+    )
+    table_export.set_defaults(handler=_table_export)
 
     slides = commands.add_parser(
         "slides",

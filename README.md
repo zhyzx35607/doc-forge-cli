@@ -1,10 +1,10 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册、带章节导航的离线文档站或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档或带目录书签的中文 PDF，也能将任务清单制作为可勾选并记住进度的操作手册。
+Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册、带章节导航的离线文档站或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档或带目录书签的中文 PDF，也能将任务清单制作为可勾选并记住进度的操作手册，并把 Markdown 表格批量导出为 CSV。
 
 - **离线演示：** 用 `---` 分页，键盘翻页、目录跳转、查看讲者备注、切换明暗主题并放大图片，浏览器按每页一张打印为 PDF。
 - **文档交付：** 从 Markdown 文件夹构建可搜索手册或带前后篇导航的离线文档站，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 转为可编辑的 Word 文档或排版为带目录和书签的 PDF。
-- **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，比较手册版本并起草发布说明。
+- **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，将 Markdown 表格导出为 CSV，比较手册版本并起草发布说明。
 
 ## 安装与快速开始
 
@@ -13,6 +13,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 ```sh
 python3 -m pip install .
 doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
+doc-forge table-export examples/table_export/documents/交付计划.md -o dist/tables
 doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
 doc-forge 电子书 examples/epub_export/book --output dist/山海之间的离线手册.epub
 doc-forge site-export examples/site_export --out dist/site-export
@@ -32,6 +33,7 @@ doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 ```sh
 uv sync
 uv run doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
+uv run doc-forge table-export examples/table_export/documents/交付计划.md -o dist/tables
 uv run doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
 uv run doc-forge 电子书 examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
@@ -113,6 +115,21 @@ uv run doc-forge merge examples/template_merge/invitation.md \
 批量生成后，输出目录中每位参加者各有一份 Markdown 和可离线打开的 HTML，并附有 `index.html` 索引页。直接打开 `dist/invitations/index.html`，点击姓名即可阅读文档。同一命令再次生成会更新同名文档和索引，输出路径命中模板或源 CSV 时会停止。
 
 CSV 支持中文、带引号字段和多行单元格。字段中的 `&`、`<东门>`、`*星号*` 和字面值 `{{姓名}}` 都会按普通文本显示，不会执行 HTML、Markdown 或再次替换占位符。多行内容会在 HTML 中换行显示。完整原创模板、十人名单以及缺少字段、重复姓名的错误输入见 [`examples/template_merge`](examples/template_merge)。
+
+## 将 Markdown 表格批量导出为 CSV
+
+`table-export` 可从单篇 Markdown 文档或目录中提取表格，并将每张表格写入独立 CSV 文件。传入目录时会递归处理其中的 Markdown 文档。默认导出所有表格；使用 `--table` 可按表格所属标题或从 1 开始的序号选择一张表格：
+
+```sh
+uv run doc-forge table-export examples/table_export/documents/交付计划.md -o dist/tables
+uv run doc-forge table-export examples/table_export/documents/交付计划.md --table "验收步骤" -o dist/selected-table
+uv run doc-forge table-export examples/table_export/documents/交付计划.md --table 1 -o dist/first-table
+uv run doc-forge table-export examples/table_export/documents -o dist/example-tables
+```
+
+`--out` 指定输出目录，不存在时会自动创建。CSV 保留表头、空单元格、中文和单元格内换行；行内代码的格式标记会去掉，代码文本保留。含逗号或双引号的内容按 CSV 规则引用和转义，可用常见表格软件或 CSV 解析器读取。
+
+文件名由源 Markdown 文件名和表格标题组成，例如 `交付计划-发布清单.csv`。同一文档中标题重复时，后续文件依次加上 `-2`、`-3` 等序号；没有可用标题时使用 `表格-1`、`表格-2` 等文档内序号。批量处理多个源文件时会在文件名前加入相对路径，以避免同名表格互相覆盖。完整参数可运行 `uv run doc-forge table-export --help` 查看，含重复标题、空单元格、代码、中文逗号和引号的示例见 [`examples/table_export`](examples/table_export)。
 
 ## 构建 Markdown 手册
 
