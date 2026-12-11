@@ -6,6 +6,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 - **离线阅读：** 用 `doc-forge site` 将 Markdown 文件夹生成带文件树、页内标题导航和中文全文搜索的阅读站，直接打开首页即可使用。
 - **文档交付：** 从 Markdown 文件夹构建可搜索手册或带前后篇导航的离线文档站，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 转为可编辑的 Word 文档或排版为带目录和书签的 PDF。
 - **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，将 Markdown 表格导出为 CSV，比较手册版本并起草发布说明。
+- **链接检查：** 用 `doc-forge link-audit` 扫描 Markdown 文件夹中的相对文件链接和网页链接，列出失效目标及其源文件行号，并可导出简体中文 Markdown 报告。
 
 ## 安装与快速开始
 
@@ -14,6 +15,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 ```sh
 python3 -m pip install .
 doc-forge site examples/reading_site --out dist/reading-site
+doc-forge link-audit examples/handbook --report dist/链接检查报告.md
 doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
 table-export examples/table_export/documents/交付计划.md -o dist/tables
 doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
@@ -52,6 +54,24 @@ doc-forge build examples/handbook --out dist/handbook --serve
 ```
 
 `--serve` 会启动本机服务并打开浏览器，按 Ctrl-C 停止。下面的 `uv run doc-forge` 命令也可以直接改为已安装的 `doc-forge`。
+
+## 检查 Markdown 文档中的失效链接
+
+`link-audit` 会递归扫描目录中的 Markdown 文档，检查文档相对路径链接是否指向存在的文件，并默认检查网页链接。结果包含链接所在的 Markdown 文件、行号和链接目标；指定 `--report` 可同时写出简体中文 Markdown 报告：
+
+```sh
+doc-forge link-audit examples/handbook
+doc-forge link-audit examples/handbook --report dist/链接检查报告.md
+```
+
+网络不可用或只需检查本地文件链接时，可用 `--skip-web` 跳过网页链接检查：
+
+```sh
+doc-forge link-audit examples/handbook --skip-web
+doc-forge link-audit examples/handbook --skip-web --report dist/本地链接检查报告.md
+```
+
+链接目标按引用它的 Markdown 文件所在目录解析。运行 `doc-forge link-audit --help` 可查看完整参数。
 
 ## 从 Markdown 生成离线幻灯片
 

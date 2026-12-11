@@ -19,6 +19,15 @@ from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.epub_export import export_epub
 from doc_forge.html_site_export import export_html_site
+from doc_forge.link_audit import (
+    render_markdown as render_link_audit_markdown,
+)
+from doc_forge.link_audit import (
+    render_terminal as render_link_audit_terminal,
+)
+from doc_forge.link_audit import (
+    scan_links,
+)
 from doc_forge.openapi_handbook import generate_handbook
 from doc_forge.pdf_export import export_pdf
 from doc_forge.publish import publish
@@ -279,6 +288,22 @@ def _diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _link_audit(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
+
+    issues = scan_links(source, check_web=not args.skip_web)
+    output = render_link_audit_terminal(issues)
+    print(output, end="" if output.endswith("\n") else "\n")
+
+    if args.report:
+        report = args.report.resolve()
+        report.write_text(render_link_audit_markdown(issues), encoding="utf-8")
+        print(f"已导出简体中文检查报告：{report}")
+    return 1 if issues else 0
+
+
 def _api_target(section: Path, name: str, manifest: Path) -> Path:
     relative = PurePosixPath(name)
     if (
@@ -464,7 +489,8 @@ def make_parser() -> argparse.ArgumentParser:
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
-            "生成可保存勾选进度的离线清单手册、将 Markdown 表格批量导出为 CSV，或用 CSV 名单批量生成个性化文档。"
+            "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
+            "或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -771,6 +797,31 @@ def make_parser() -> argparse.ArgumentParser:
     )
     diff.add_argument("--out", type=Path, help="将报告写入文件而不是输出到终端")
     diff.set_defaults(handler=_diff)
+
+    link_audit = commands.add_parser(
+        "link-audit",
+        help="检查 Markdown 文档中的相对链接和网页链接",
+        description=(
+            "递归检查 Markdown 文档引用的相对文件和网页链接，输出失效链接所在文件及行号。"
+            "可导出简体中文 Markdown 报告，并通过 --skip-web 跳过网络检查。"
+        ),
+        epilog=(
+            "示例：doc-forge link-audit 文档目录 --skip-web\n"
+            "      doc-forge link-audit 文档目录 --report 链接检查报告.md\n"
+            "发现失效链接时返回状态码 1；全部有效时返回 0。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    link_audit.add_argument(
+        "source", type=Path, metavar="Markdown目录", help="递归检查其中的 UTF-8 Markdown 文档"
+    )
+    link_audit.add_argument(
+        "--skip-web", action="store_true", help="跳过网页链接网络检查，只检查相对文件链接"
+    )
+    link_audit.add_argument(
+        "--report", type=Path, metavar="报告文件", help="将结果导出为简体中文 Markdown 报告"
+    )
+    link_audit.set_defaults(handler=_link_audit)
 
     api_reference = commands.add_parser(
         "api-reference", help="从本地 OpenAPI 3.x 文档生成手册页面"
