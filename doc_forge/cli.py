@@ -528,8 +528,10 @@ def make_parser() -> argparse.ArgumentParser:
         ),
         epilog=(
             "示例：doc-forge pdf 长文.md -o 长文.pdf --title 阅读手册\n"
-            "      doc-forge pdf 长文.md -o 长文.pdf --page-size A5 --margin 15mm --font 中文字体.otf\n"
-            "中文显示需安装中文字体，或通过 --font 指定本地字体文件。"
+            "      doc-forge pdf 长文.md -o 长文.pdf --page-size 'A4 landscape' --margin '15mm 20mm'\n"
+            "      doc-forge pdf 长文.md -o 长文.pdf --page-size A5 --font 中文字体.otf\n"
+            "中文显示需安装中文字体，或通过 --font 指定本地字体文件。\n"
+            "图片路径相对输入文件所在目录解析；生成时只读取本地资源，不下载网络图片或字体。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -545,7 +547,7 @@ def make_parser() -> argparse.ArgumentParser:
     )
     pdf.add_argument(
         "--margin", default="20mm", metavar="边距",
-        help="1 至 4 个边距值，四值按上、右、下、左排列，例如 '15mm 20mm'（默认 20mm）",
+        help="1 至 4 个非负长度，支持 mm、cm、in、pt；两值按上下、左右，四值按上、右、下、左（默认 20mm）",
     )
     pdf.add_argument(
         "--font", type=Path, metavar="字体文件",
