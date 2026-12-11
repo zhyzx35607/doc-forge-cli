@@ -103,7 +103,10 @@
       image.tabIndex = 0;
       image.setAttribute("role", "button");
       image.setAttribute("aria-label", image.alt ? `放大图片：${image.alt}` : "放大图片");
-      image.addEventListener("click", () => openImage(image));
+      image.addEventListener("click", (event) => {
+        event.preventDefault();
+        openImage(image);
+      });
       image.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
