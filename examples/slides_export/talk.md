@@ -16,7 +16,15 @@
 - 教室、客户机房和旅途中，内容需要随时可用
 - 把页面、脚本和图片一起交付，分享者更容易复现演示
 
-目标不是拒绝网络，而是让核心内容不依赖网络。
+用几行 Python 检查随讲稿交付的图片是否已经准备好。
+
+```python
+from pathlib import Path
+
+讲稿目录 = Path("examples/slides_export")
+图片 = 讲稿目录 / "assets/offline-flow.svg"
+print(f"本地图片已准备：{图片.is_file()}")
+```
 
 ---
 
@@ -67,11 +75,11 @@
 
 ```sh
 doc-forge slides examples/slides_export/talk.md \
-  --out dist/offline-talk \
+  -o dist/offline-talk \
   --title "本地优先：离线演示"
 ```
 
-在目标电脑断开网络后打开 `dist/offline-talk/index.html`，按方向键翻页，打开目录跳到不同页面，再检查打印预览。
+在目标电脑断开网络后双击 `dist/offline-talk/index.html`。按方向键翻页，用 `T` 打开目录，用 `N` 查看备注，再刷新确认页码。
 
 ---
 

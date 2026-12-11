@@ -13,7 +13,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 ```sh
 python3 -m pip install .
 doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
-doc-forge slides examples/slides_export/talk.md --out dist/slides
+doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
 doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 doc-forge site-export examples/site_export --out dist/site-export
 doc-forge html-site examples/site_export --out dist/阅读站点
@@ -25,14 +25,14 @@ doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 
 导出 PDF 除 Python 包外还需要系统提供 Pango、Fontconfig 等 WeasyPrint 渲染库，以及支持简体中文的字体；安装方法见下方 PDF 导出章节。
 
-在浏览器打开 `dist/slides/index.html`，即可演示包含代码、图片与讲者备注的 7 页中文示例。断网仍可使用；把整个 `dist/slides/` 目录复制到另一台电脑即可交付。
+双击 `dist/offline-talk/index.html`，即可在浏览器中演示包含中文代码、图片与讲者备注的 7 页讲稿。页面通过 `file://` 直接打开，断网仍可播放。把整个 `dist/offline-talk/` 目录复制到另一台电脑即可交付。
 
 也可以使用 [uv](https://docs.astral.sh/uv/) 安装和运行：
 
 ```sh
 uv sync
 uv run doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
-uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
+uv run doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
 uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 uv run doc-forge html-site examples/site_export --out dist/阅读站点
@@ -67,7 +67,7 @@ doc-forge build examples/handbook --out dist/handbook --serve
 在仓库中运行 `uv sync` 安装后，执行一条命令即可生成自带网页、样式、脚本和图片的演示目录：
 
 ```sh
-uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
+uv run doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
 ```
 
 需要指定演示标题时添加 `--title "社区资料离线演示"`，也可以先查看完整参数：
@@ -76,10 +76,10 @@ uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
 uv run doc-forge slides --help
 ```
 
-打开 `dist/slides/index.html` 即可播放，也可以把整个 `dist/slides` 目录复制到另一台电脑离线演示。
+双击 `dist/offline-talk/index.html` 即可播放。分享时复制整个输出目录，其中的 `_docforge/` 保存本地样式和脚本，`assets/` 保存讲稿引用的图片。
 
 - 用方向键、空格或 PageUp / PageDown 翻页，Home / End 跳到首尾页。
-- 在控制栏输入页码并按回车跳转；点击“目录”或按 `T` 选页，地址中的 `#slide-3` 可直接定位第 3 页。
+- 在控制栏输入页码并按回车跳转，点击“目录”或按 `T` 选页。翻页时地址会更新为 `#slide-页码`，刷新后定位到该页，例如 `#slide-3` 对应第 3 页。删除地址末尾的页码片段后打开，回到第 1 页。
 - 讲者备注默认隐藏，点击“讲者备注”或按 `N` 查看；再次操作即可收起。
 - 点击“深色主题”在明暗主题间切换；点击幻灯片里的图片可放大，按 `Esc` 关闭。
 - 点击“打印 / PDF”，在浏览器打印窗口选择“另存为 PDF”。每张幻灯片对应一页横向 16:9 打印稿，操作控件和讲者备注始终隐藏。打印时关闭浏览器页眉页脚，保留网页定义的页面尺寸。
