@@ -175,10 +175,14 @@ def resolve_local_image(source_dir: Path, src: str) -> Path:
     return path
 
 
-def _rewrite_local_links(tokens: list, page: Page, source_root: Path, output_root: Path, page_by_source: dict[Path, Page], warnings: list[str]) -> None:
+def _rewrite_local_links(tokens: list, page: Page, source_root: Path, output_root: Path, page_by_source: dict[Path, Page], warnings: list[str], locale: str = "en") -> None:
+    heading_error = "标题链接无效" if locale == "zh" else "broken heading link"
+    outside_error = "本地链接超出文档目录" if locale == "zh" else "local link escapes the handbook"
+    missing_page = "本地链接没有对应页面" if locale == "zh" else "local link has no page"
+    missing_link = "本地链接无效" if locale == "zh" else "broken local link"
     for token in tokens:
         if token.type == "inline" and token.children:
-            _rewrite_local_links(token.children, page, source_root, output_root, page_by_source, warnings)
+            _rewrite_local_links(token.children, page, source_root, output_root, page_by_source, warnings, locale)
 
         attr = "src" if token.type == "image" else "href" if token.type == "link_open" else None
         if not attr:
@@ -192,12 +196,12 @@ def _rewrite_local_links(tokens: list, page: Page, source_root: Path, output_roo
         if not parsed.path:
             fragment = unquote(parsed.fragment)
             if fragment and fragment not in page.headings:
-                warnings.append(f"{page.relative.as_posix()}: broken heading link: {href}")
+                warnings.append(f"{page.relative.as_posix()}: {heading_error}: {href}")
             continue
 
         target, _, fragment = _local_target(href, page.source, source_root)
         if target is None:
-            warnings.append(f"{page.relative.as_posix()}: local link escapes the handbook: {href}")
+            warnings.append(f"{page.relative.as_posix()}: {outside_error}: {href}")
             continue
 
         if target.is_dir():
@@ -205,20 +209,20 @@ def _rewrite_local_links(tokens: list, page: Page, source_root: Path, output_roo
             if candidate:
                 target = candidate.resolve()
             else:
-                warnings.append(f"{page.relative.as_posix()}: local link has no page: {href}")
+                warnings.append(f"{page.relative.as_posix()}: {missing_page}: {href}")
                 continue
 
         if target.suffix.lower() in MARKDOWN_SUFFIXES:
             destination_page = page_by_source.get(target)
             if not destination_page:
-                warnings.append(f"{page.relative.as_posix()}: broken local link: {href}")
+                warnings.append(f"{page.relative.as_posix()}: {missing_link}: {href}")
                 continue
             relative_href = Path(os.path.relpath(destination_page.output, page.output.parent)).as_posix()
             if fragment and unquote(fragment) not in destination_page.headings:
-                warnings.append(f"{page.relative.as_posix()}: broken heading link: {href}")
+                warnings.append(f"{page.relative.as_posix()}: {heading_error}: {href}")
         else:
             if not target.is_file():
-                warnings.append(f"{page.relative.as_posix()}: broken local link: {href}")
+                warnings.append(f"{page.relative.as_posix()}: {missing_link}: {href}")
                 continue
             asset_output = output_root / target.relative_to(source_root)
             relative_href = Path(os.path.relpath(asset_output, page.output.parent)).as_posix()
@@ -414,7 +418,7 @@ def build_site(
     warnings: list[str] = []
     has_release_history = (source / "releases" / "index.md").is_file()
     for page in pages:
-        _rewrite_local_links(page.tokens, page, source, output, page_by_source, warnings)
+        _rewrite_local_links(page.tokens, page, source, output, page_by_source, warnings, locale)
         page.body_html = md.renderer.render(page.tokens, md.options, {})
         page.body_text = _plain_text(page.body_html)
 

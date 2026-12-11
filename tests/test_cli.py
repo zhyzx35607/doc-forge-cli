@@ -214,9 +214,10 @@ def test_slides_help_explains_offline_presenting_and_printing(capsys) -> None:
     assert "讲者备注在打印时自动隐藏" in help_text
 
 
-def test_epub_help_documents_chinese_output_options(capsys) -> None:
+@pytest.mark.parametrize("command", ["电子书", "epub"])
+def test_epub_help_documents_chinese_output_options(command, capsys) -> None:
     with pytest.raises(SystemExit) as result:
-        cli.main(["epub", "--help"])
+        cli.main([command, "--help"])
 
     assert result.value.code == 0
     help_text = capsys.readouterr().out
@@ -224,6 +225,9 @@ def test_epub_help_documents_chinese_output_options(capsys) -> None:
     assert "--title" in help_text and "--author" in help_text
     assert "--output 路径" in help_text
     assert "示例：doc-forge epub 文档目录" in help_text
+    assert "doc-forge 电子书 第一章.md 第二章.md" in help_text
+    assert "多个文件按命令行顺序编排" in help_text
+    assert "本地图片" in help_text
 
 
 def test_docx_help_documents_editable_export_options(capsys) -> None:

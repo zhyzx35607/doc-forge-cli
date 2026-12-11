@@ -66,13 +66,13 @@ def _load_publication_config(
     if nav_order is not None and (
         not isinstance(nav_order, list) or any(not isinstance(item, str) for item in nav_order)
     ):
-        raise ValueError(f"{config_path}: nav_order must be a list of Markdown paths")
+        raise ValueError(f"{config_path}：nav_order 必须是 Markdown 路径列表")
     version = config.get("version")
     if version is not None and (not isinstance(version, str) or not version.strip()):
-        raise ValueError(f"{config_path}: version must be a non-empty string")
+        raise ValueError(f"{config_path}：version 必须是非空文本")
     language = config.get("language")
     if language is not None and (not isinstance(language, str) or not language.strip()):
-        raise ValueError(f"{config_path}: language must be a non-empty string")
+        raise ValueError(f"{config_path}：language 必须是非空文本")
     return (
         nav_order,
         version.strip() if version else None,
@@ -305,7 +305,7 @@ def _serialize(markup: str, transform: Callable[[str, str, str], str | None] | N
 def _content(markup: str) -> str:
     match = re.search(r'<main\b[^>]*>(.*?)<footer\b', markup, flags=re.IGNORECASE | re.DOTALL)
     if not match:
-        raise ValueError("Generated handbook page is missing its content section")
+        raise ValueError("生成的手册页面缺少正文区域")
     return match.group(1)
 
 
@@ -445,7 +445,7 @@ def _write_pdf(markup: str, output: Path, page_size: str) -> None:
     try:
         from weasyprint import CSS, HTML
     except ImportError as error:
-        raise ValueError("PDF publishing requires WeasyPrint. Install project dependencies with `uv sync`.") from error
+        raise ValueError("导出 PDF 需要 WeasyPrint，请运行 `uv sync` 安装项目依赖。") from error
     HTML(string=markup).write_pdf(target=str(output), stylesheets=[CSS(string=_pdf_css(page_size))])
 
 
@@ -463,13 +463,13 @@ def _xhtml_for_page(
     xml_language = html.escape(language, quote=True)
 
     def transform(_tag: str, name: str, value: str) -> str:
-        if name != "href":
+        if name not in {"href", "src"}:
             return value
         parsed = urlsplit(value)
         if parsed.scheme or parsed.netloc:
             return value
         path = unquote(parsed.path)
-        if path.lower().endswith(".html"):
+        if name == "href" and path.lower().endswith(".html"):
             path = path[:-5] + ".xhtml"
         fragment = quote(unquote(parsed.fragment), safe="!$&'()*+,;=:@/?-._~")
         return urlunsplit(("", "", _epub_href(path), parsed.query, fragment))
@@ -507,18 +507,34 @@ def _nav_xhtml(
     language = _epub_language(language)
     xml_language = html.escape(language, quote=True)
     contents = _epub_labels(language)["contents"]
+
+    def heading_list(nodes: list) -> str:
+        if not nodes:
+            return ""
+        return "<ol>" + "".join(
+            f'<li><a href="{html.escape(href, quote=True)}">{html.escape(label)}</a>'
+            f'{heading_list(children)}</li>'
+            for href, label, children in nodes
+        ) + "</ol>"
+
     entries = []
     for relative, _, page_title, headings in pages:
         page_href = _epub_href(relative)
         entries.append(f'<li><a href="{html.escape(page_href, quote=True)}">{html.escape(page_title)}</a>')
-        nested = [(level, ident, heading) for level, ident, heading in headings if level > 1]
-        if nested:
-            entries.append("<ol>")
-            entries.extend(
-                f'<li><a href="{html.escape(page_href, quote=True)}#{html.escape(_epub_href(ident), quote=True)}">{html.escape(heading)}</a></li>'
-                for _, ident, heading in nested
-            )
-            entries.append("</ol>")
+        nested: list = []
+        parents = [(0, nested)]
+        skip_title = True
+        for level, ident, heading in headings:
+            if level == 1 and skip_title:
+                skip_title = False
+                parents = parents[:1]
+                continue
+            while len(parents) > 1 and level <= parents[-1][0]:
+                parents.pop()
+            children: list = []
+            parents[-1][1].append((f"{page_href}#{_epub_href(ident)}", heading, children))
+            parents.append((level, children))
+        entries.append(heading_list(nested))
         entries.append("</li>")
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="{xml_language}" lang="{xml_language}">
@@ -543,7 +559,7 @@ def _write_epub(
     xml_language = html.escape(language, quote=True)
     labels = _epub_labels(language)
     if cover and cover.suffix.lower() not in {".gif", ".jpeg", ".jpg", ".png", ".svg"}:
-        raise ValueError("EPUB covers must use PNG, JPEG, GIF, or SVG format")
+        raise ValueError("EPUB 封面必须使用 PNG、JPEG、GIF 或 SVG 格式")
 
     page_relatives = {path.relative_to(source).with_suffix(".html").as_posix() for path in page_files}
     spine: list[str] = []
@@ -707,39 +723,41 @@ def publish(
     author: str,
     cover: Path | None,
     page_size: str,
+    *,
+    language: str | None = None,
 ) -> list[str]:
     """Build requested formats and return warnings and generated output paths.
 
-    EPUB language defaults to English for compatibility and can be configured
-    with ``language`` in ``doc-forge.toml``.
+    EPUB language can be configured in ``doc-forge.toml`` or supplied as a
+    fallback; existing callers default to English for compatibility.
     """
     source = Path(source).resolve()
     output = Path(output).resolve()
     selected = list(dict.fromkeys(item.lower() for item in formats))
     if not selected or any(item not in {"html", "pdf", "epub"} for item in selected):
-        raise ValueError("Formats must be html, pdf, or epub")
+        raise ValueError("导出格式必须是 html、pdf 或 epub")
     if not source.is_dir():
-        raise ValueError(f"Markdown source directory does not exist: {source}")
+        raise ValueError(f"Markdown 源目录不存在：{source}")
     if source == output or source in output.parents or output in source.parents:
-        raise ValueError("Output directory must be separate from the source handbook")
+        raise ValueError("输出目录必须与手册源目录分开")
     if not title.strip() or not author.strip():
-        raise ValueError("Publication title and author must be non-empty")
+        raise ValueError("书名和作者不能为空")
     normalized_size = _PAGE_SIZES.get(page_size.strip().casefold())
     if not normalized_size:
-        raise ValueError(f"Unsupported page size {page_size!r}. Choose A3, A4, A5, Letter, Legal, or Tabloid")
+        raise ValueError(f"不支持的纸张尺寸 {page_size!r}，请选择 A3、A4、A5、Letter、Legal 或 Tabloid")
     cover_path = Path(cover).resolve() if cover else None
     if cover_path and not cover_path.is_file():
-        raise ValueError(f"Cover image does not exist: {cover_path}")
+        raise ValueError(f"封面图片不存在：{cover_path}")
 
     output.mkdir(parents=True, exist_ok=True)
     nav_order, configured_version, configured_language = _load_publication_config(source)
-    selected_epub_language = configured_language or "en"
+    selected_epub_language = configured_language or language or "en"
     source_version = configured_version or _project_version()
     package_version = _project_version()
     built_at = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     page_files = _ordered_markdown(source, nav_order)
     if not page_files:
-        raise ValueError(f"No Markdown files found in {source}")
+        raise ValueError(f"源目录中没有 Markdown 文档：{source}")
 
     slug = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-") or "handbook"
     warnings: list[str] = []
@@ -747,7 +765,8 @@ def publish(
     with TemporaryDirectory(prefix=".docforge-publish-", dir=output) as temporary:
         work = Path(temporary)
         stage = work / "site"
-        warnings.extend(build_site(source, stage, title, nav_order))
+        locale = "zh" if _epub_language(selected_epub_language).casefold().startswith("zh") else "en"
+        warnings.extend(build_site(source, stage, title, nav_order, locale=locale))
         _stamp_html(stage, built_at, source_version, package_version, author)
 
         titles: dict[str, str] = {}

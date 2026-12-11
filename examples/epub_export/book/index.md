@@ -16,7 +16,7 @@
 准备好 Markdown 文档目录后，在项目根目录运行下面这条命令：
 
 ```sh
-uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
+uv run doc-forge 电子书 examples/epub_export/book --output dist/山海之间的离线手册.epub
 ```
 
 可以在 `doc-forge.toml` 中设置书名、作者和章节顺序。生成文件放在 `dist/山海之间的离线手册.epub`，可复制到手机、平板或电子书阅读器。

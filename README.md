@@ -14,7 +14,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 python3 -m pip install .
 doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
 doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
-doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
+doc-forge 电子书 examples/epub_export/book --output dist/山海之间的离线手册.epub
 doc-forge site-export examples/site_export --out dist/site-export
 doc-forge html-site examples/site_export --out dist/阅读站点
 # PDF 需先按下方说明安装系统渲染库和中文字体
@@ -33,7 +33,7 @@ doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 uv sync
 uv run doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
 uv run doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
-uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
+uv run doc-forge 电子书 examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 uv run doc-forge html-site examples/site_export --out dist/阅读站点
 ```
@@ -370,17 +370,24 @@ uv run doc-forge publish examples/handbook --format all --out dist/publication
 
 ## 将 Markdown 文档导出为 EPUB 电子书
 
-`epub` 可把单篇 Markdown、按顺序列出的多篇 Markdown，或含有多篇文档的文件夹制作成 EPUB 3。推荐把书稿放在一个目录中，并在 `doc-forge.toml` 里设置章节顺序；仓库的原创示例包含中文正文、代码块、列表、书内链接和本地图片：
+`电子书` 可把单篇 Markdown、按顺序列出的多篇 Markdown，或含有多篇文档的文件夹制作成 EPUB 3；英文命令 `epub` 也可使用。推荐把书稿放在一个目录中，并在 `doc-forge.toml` 里设置章节顺序。仓库的原创示例包含中文正文、多级标题、代码块、列表、书内链接和本地图片：
 
 ```sh
-uv run doc-forge epub examples/epub_export/book \
+uv run doc-forge 电子书 examples/epub_export/book \
   --output dist/山海之间的离线手册.epub
+```
+
+只导出一篇文档时，直接传入文件路径；该文档引用的本地图片也会打包：
+
+```sh
+doc-forge 电子书 examples/epub_export/book/chapters/prepare.md \
+  -o dist/出发前整理资料.epub
 ```
 
 也可以直接把多个文件按成书顺序传入命令：
 
 ```sh
-uv run doc-forge epub \
+uv run doc-forge 电子书 \
   examples/epub_export/book/index.md \
   examples/epub_export/book/chapters/prepare.md \
   examples/epub_export/book/chapters/read-offline.md \
@@ -388,7 +395,9 @@ uv run doc-forge epub \
   -o dist/山海之间的离线手册.epub
 ```
 
-目录模式会按 `doc-forge.toml` 中的 `nav_order` 排列章节；未列出的文档按路径接在后面。多文件模式则按命令行中的文件顺序排列。`--title` 和 `--author` 可设置书名与作者，`--output`、`--out` 或 `-o` 用于指定 `.epub` 输出路径。单篇模式省略书名时使用首个一级标题，并从 Markdown 文件所在目录的配置读取作者。标题、正文、代码块、列表和链接会保留；目录与章节导航可直接在阅读器中跳转，相对图片会随书打包，外部链接仍可点击。生成的 EPUB 可用 Apple Books、Thorium Reader 或 Calibre 打开，也可导入手机和平板阅读器。
+目录模式会按 `doc-forge.toml` 中的 `nav_order` 排列章节；未列出的文档按路径接在后面。多文件模式则按命令行中的文件顺序排列。`--title` 和 `--author` 可设置书名与作者，`--output`、`--out` 或 `-o` 用于指定 `.epub` 输出路径，缺少的上级目录会自动创建。目录模式的输出文件须放在书稿目录之外，例如上面的 `dist/`。单篇模式省略书名时使用首个一级标题，并从 Markdown 文件所在目录的配置读取作者。
+
+标题层级会出现在阅读器目录中，章节正文保留代码块、列表和链接。相对图片随书打包，书内链接指向已收录的章节与标题；单篇或多文件模式只收录传入的文档，若正文链接到其他 Markdown 页面，请将这些页面一并传入。外部链接保持原网址。生成的 EPUB 可用 Apple Books、Thorium Reader 或 Calibre 打开，也可导入手机和平板阅读器。运行 `doc-forge 电子书 --help` 可查看完整中文帮助。
 
 中文示例的目录结构、配置方法及核验步骤见 [`examples/epub_export/README.md`](examples/epub_export/README.md)，示例源文件见 [`examples/epub_export/book`](examples/epub_export/book)，真实命令生成与 EPUB 结构检查脚本见 [`scripts/smoke-epub-export.py`](scripts/smoke-epub-export.py)。
 

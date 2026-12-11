@@ -29,6 +29,8 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
     )
     (source / "chapters" / "setup.md").write_text(
         "# 快速上手\n\n## 安装\n\n![路线图](../assets/map.svg)\n\n"
+        "### 验证环境\n\n- 检查设备\n- 保存资料\n\n"
+        "1. 安装工具\n2. 导出文档\n\n"
         "```python\nprint('准备就绪')\n```\n\n<iframe src=\"https://example.org/map\"></iframe>\n",
         encoding="utf-8",
     )
@@ -44,14 +46,10 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
             sys.executable,
             "-m",
             "doc_forge.cli",
-            "epub",
+            "电子书",
             str(source),
             "--output",
             str(output),
-            "--title",
-            "离线运维手册",
-            "--author",
-            "林溪",
         ],
         text=True,
         capture_output=True,
@@ -72,12 +70,20 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
             'href="index.xhtml"'
         )
         assert "安装" in nav and "使用指南" in nav
+        xhtml = "{http://www.w3.org/1999/xhtml}"
+        navigation = ElementTree.fromstring(nav)
+        install = next(
+            item for item in navigation.iter(f"{xhtml}li")
+            if item.find(f"{xhtml}a") is not None
+            and item.find(f"{xhtml}a").text == "安装"
+        )
+        assert install.find(f"{xhtml}ol/{xhtml}li/{xhtml}a").text == "验证环境"
 
         package_path = next(name for name in names if name.endswith(".opf"))
         package = ElementTree.fromstring(epub.read(package_path))
         opf = "{http://www.idpf.org/2007/opf}"
         dc = "{http://purl.org/dc/elements/1.1/}"
-        assert package.find(f"{opf}metadata/{dc}title").text == "离线运维手册"
+        assert package.find(f"{opf}metadata/{dc}title").text == "示例手册"
         assert package.find(f"{opf}metadata/{dc}creator").text == "林溪"
         assert package.find(f"{opf}metadata/{dc}language").text == "zh-CN"
         nav_item = package.find(f"{opf}manifest/{opf}item[@id='nav']")
@@ -116,6 +122,10 @@ def test_epub_exports_ordered_chapters_with_images_code_and_local_links(
         assert "快速上手" in setup and "print" in setup and "准备就绪" in setup
         assert "此 EPUB 无法显示交互式内容" in setup
         assert "OEBPS/assets/map.svg" in names
+        setup_document = ElementTree.fromstring(setup)
+        assert setup_document.find(f".//{xhtml}h3").text.startswith("验证环境")
+        assert len(setup_document.findall(f".//{xhtml}ul/{xhtml}li")) == 2
+        assert len(setup_document.findall(f".//{xhtml}ol/{xhtml}li")) == 2
 
 
 def test_epub_encodes_unicode_resource_uris_and_omits_generated_redirect(
@@ -311,10 +321,10 @@ def test_epub_exports_multiple_markdown_files_in_argument_order_with_root_image(
     (source / "assets").mkdir()
     (source / "doc-forge.toml").write_text('title = "示例书稿"\n', encoding="utf-8")
     (chapters / "second.md").write_text(
-        "# 第二章\n\n按命令行顺序排列。\n", encoding="utf-8"
+        "# 第二章\n\n按命令行顺序排列。[查看第一章](first.md#插图)\n", encoding="utf-8"
     )
     (chapters / "first.md").write_text(
-        "# 第一章\n\n![路线图](/assets/map.svg)\n", encoding="utf-8"
+        "# 第一章\n\n## 插图\n\n![路线图](/assets/map.svg)\n", encoding="utf-8"
     )
     (source / "assets" / "map.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
@@ -328,13 +338,13 @@ def test_epub_exports_multiple_markdown_files_in_argument_order_with_root_image(
             sys.executable,
             "-m",
             "doc_forge.cli",
-            "epub",
+            "电子书",
             str(chapters / "second.md"),
             str(chapters / "first.md"),
             "--title",
-            "多文档手册",
+            " 多文档手册 ",
             "--author",
-            "文档工坊",
+            " 文档工坊 ",
             "--output",
             str(output),
         ],
@@ -351,6 +361,9 @@ def test_epub_exports_multiple_markdown_files_in_argument_order_with_root_image(
         package_path = next(name for name in names if name.endswith(".opf"))
         package = ElementTree.fromstring(epub.read(package_path))
         opf = "{http://www.idpf.org/2007/opf}"
+        dc = "{http://purl.org/dc/elements/1.1/}"
+        assert package.find(f"{opf}metadata/{dc}title").text == "多文档手册"
+        assert package.find(f"{opf}metadata/{dc}creator").text == "文档工坊"
         manifest = {
             item.get("id"): item
             for item in package.findall(f"{opf}manifest/{opf}item")
@@ -368,6 +381,14 @@ def test_epub_exports_multiple_markdown_files_in_argument_order_with_root_image(
         navigation = epub.read(nav_path).decode("utf-8")
         assert navigation.index('href="chapters/deep/second.xhtml"') < navigation.index(
             'href="chapters/deep/first.xhtml"'
+        )
+        second_chapter = ElementTree.fromstring(
+            epub.read("OEBPS/chapters/deep/second.xhtml")
+        )
+        assert any(
+            unquote(element.get("href", "")) == "first.xhtml#插图"
+            for element in second_chapter.iter()
+            if element.tag.endswith("}a")
         )
         first_chapter = ElementTree.fromstring(
             epub.read("OEBPS/chapters/deep/first.xhtml")

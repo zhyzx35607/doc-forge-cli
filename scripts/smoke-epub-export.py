@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an EPUB with the installed CLI and check its structure in a browser."""
+"""使用真实 CLI 生成 EPUB，检查目录、正文、图片及浏览器渲染。"""
 
 from __future__ import annotations
 
@@ -132,7 +132,7 @@ def check_epub(epub_path: Path) -> tuple[list[str], str]:
             for document in parsed_chapters.values()
             for block in document.findall(".//xhtml:pre", NS)
         )
-        assert "uv run doc-forge epub" in code_text, (
+        assert "uv run doc-forge 电子书" in code_text, (
             "example EPUB is missing the expected CLI code block"
         )
         for chapter_path in chapters:
@@ -186,10 +186,10 @@ def open_chapter(chapter: Path, expected_title: str) -> None:
     except ImportError:
         if not webbrowser.open(chapter.as_uri()):
             raise RuntimeError(
-                "No browser opener is available; install the test extra and Chromium, or open "
-                f"{chapter} manually"
+                "浏览器不可用；请安装 test 可选依赖及 Chromium，或手动打开 "
+                f"{chapter}"
             )
-        print(f"Opened extracted chapter in the system browser: {chapter}")
+        print(f"已在系统浏览器中打开提取后的章节：{chapter}")
         return
 
     with sync_playwright() as playwright:
@@ -199,11 +199,11 @@ def open_chapter(chapter: Path, expected_title: str) -> None:
             )
         except Exception as error:
             if webbrowser.open(chapter.as_uri()):
-                print(f"Opened extracted chapter in the system browser: {chapter}")
+                print(f"已在系统浏览器中打开提取后的章节：{chapter}")
                 return
             raise RuntimeError(
-                "Chromium is unavailable. Run `uv run playwright install chromium` "
-                "or open the extracted chapter manually."
+                "Chromium 不可用。请运行 `uv run playwright install chromium`，"
+                "或手动打开提取后的章节。"
             ) from error
         try:
             page = browser.new_page()
@@ -225,18 +225,19 @@ def open_chapter(chapter: Path, expected_title: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--source", type=Path, default=Path("examples/epub_export/book")
+        "--source", type=Path, default=Path("examples/epub_export/book"),
+        help="书稿目录，默认使用仓库中的真实示例",
     )
     args = parser.parse_args()
     source = args.source.resolve()
     if not source.is_dir():
-        parser.error(f"handbook folder does not exist: {source}")
+        parser.error(f"书稿目录不存在：{source}")
 
     with tempfile.TemporaryDirectory(prefix="doc-forge-epub-smoke-") as temporary:
         root = Path(temporary)
         epub_path = root / "trail-guide.epub"
         result = subprocess.run(
-            ["doc-forge", "epub", str(source), "--out", str(epub_path)],
+            ["doc-forge", "电子书", str(source), "--out", str(epub_path)],
             text=True,
             capture_output=True,
             check=False,
@@ -251,7 +252,7 @@ def main() -> int:
         chapter_path = extracted / chapters[0]
         open_chapter(chapter_path, title)
         print(
-            f"EPUB smoke passed: {len(chapters)} chapters, contents, links, image, browser render"
+            f"EPUB 冒烟检查通过：{len(chapters)} 个章节，目录、链接、图片及浏览器渲染正常"
         )
     return 0
 

@@ -6,10 +6,14 @@ EPUB 是一个包含章节、导航和资源的电子书文件。生成完成后
 
 先打开目录并跳转到任一章节，再试试本章前往[资料整理](prepare.md#整理书稿)的互链。图片应直接显示，代码应保留为可选取的文字。若跳转失败，请检查 Markdown 链接路径与文件名是否一致。
 
+1. 打开阅读器目录，确认首页、章节和小节按顺序列出。
+2. 点击章节链接，再通过正文链接往返不同章节。
+3. 关闭网络，检查本地插图与代码块仍可阅读。
+
 例如，查看导出命令时可以复制下面的代码：
 
 ```sh
-uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
+uv run doc-forge 电子书 examples/epub_export/book --output dist/山海之间的离线手册.epub
 ```
 
 ## 在设备上打开

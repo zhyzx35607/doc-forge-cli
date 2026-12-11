@@ -125,36 +125,8 @@ def _publish(args: argparse.Namespace) -> int:
 
 def _epub(args: argparse.Namespace) -> int:
     sources = [source.resolve() for source in args.source]
-    if len(sources) == 1 and sources[0].is_dir():
-        source = sources[0]
-        configured_title, _ = _read_config(source)
-        title = args.title.strip() if args.title is not None else configured_title
-        author = (
-            args.author.strip()
-            if args.author is not None
-            else _read_author(source, default="未知作者")
-        )
-    elif len(sources) == 1 and sources[0].is_file():
-        source = sources[0]
-        title = args.title.strip() if args.title is not None else None
-        author = (
-            args.author.strip()
-            if args.author is not None
-            else _read_author(source.parent, default="未知作者")
-        )
-    else:
-        title = args.title.strip() if args.title is not None else None
-        common_parent = sources[0].parent
-        for source in sources[1:]:
-            while common_parent not in source.parents:
-                common_parent = common_parent.parent
-        if args.author is not None:
-            author = args.author.strip()
-        else:
-            author = _read_author(common_parent, default="未知作者")
-
     source_arg = sources[0] if len(sources) == 1 else sources
-    output, warnings = export_epub(source_arg, args.out, title, author)
+    output, warnings = export_epub(source_arg, args.out, args.title, args.author)
     for warning in warnings:
         print(f"警告：{warning}")
     print(f"已生成 EPUB 电子书：{output}")
@@ -495,12 +467,18 @@ def make_parser() -> argparse.ArgumentParser:
 
     epub = commands.add_parser(
         "epub",
+        aliases=["电子书"],
         help="将 Markdown 文件或文档目录导出为 EPUB 3 电子书",
-        description="生成可在常见阅读器中打开的 EPUB 3 电子书，保留章节目录、本地图片、代码块和书内链接。",
+        description=(
+            "生成可在常见阅读器中打开的 EPUB 3 电子书，保留标题层级目录、章节导航、"
+            "本地图片、代码块、列表和链接。中文命令“电子书”与 epub 等效。"
+        ),
         epilog=(
             "示例：doc-forge epub 文档目录 --title 示例手册 --author 作者 --output 示例手册.epub\n"
-            "      doc-forge epub 第一章.md 第二章.md --title 我的书 --output 我的书.epub\n"
-            "      doc-forge epub 长文.md --output 长文.epub"
+            "      doc-forge 电子书 第一章.md 第二章.md --title 我的书 --output 我的书.epub\n"
+            "      doc-forge 电子书 长文.md --output 长文.epub\n"
+            "目录模式按 doc-forge.toml 的 nav_order 编排；多个文件按命令行顺序编排。\n"
+            "本地图片相对各 Markdown 文件解析并打包到电子书中。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
