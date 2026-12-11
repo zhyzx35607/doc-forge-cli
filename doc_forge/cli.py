@@ -26,7 +26,7 @@ from doc_forge.publish import publish
 from doc_forge.release_notes import create_release_notes
 from doc_forge.render import build_site
 from doc_forge.site_export import export_site
-from doc_forge.slides import export_slides
+from doc_forge.slides_export import export_slides
 from doc_forge.template_merge import (
     MergePlan,
     generate_documents,
@@ -168,7 +168,7 @@ def _slides(args: argparse.Namespace) -> int:
     print(f"已生成离线幻灯片：{index}")
     print("用浏览器打开 index.html 即可演示；分享时请复制整个输出目录。")
     print("方向键、PageUp / PageDown 或空格翻页；输入页码跳转，T 打开目录，N 显示备注。")
-    print("页码保存在网址片段中，刷新后回到当前页；图片可放大，支持明暗主题和逐页打印。")
+    print("网址片段 #slide-3 表示第 3 页，刷新后回到当前页。图片可放大，支持明暗主题和逐页打印。")
     return 0
 
 
@@ -593,10 +593,11 @@ def make_parser() -> argparse.ArgumentParser:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "独占一行的 --- 用于分页，代码块内的 --- 保留为代码；本地图片会自动打包。"
+            "独占一行的 --- 用于分页，代码块内的 --- 保留为代码。本地图片按讲稿所在目录解析并自动打包。"
             "\n备注语法：<!-- notes: 讲者备注 -->（浏览时按 N 查看）。\n\n"
-            "示例：doc-forge slides 演讲.md --out 演示稿 --title 离线分享\n"
-            "生成后直接打开“演示稿/index.html”，用方向键或空格翻页，输入页码跳转；页码保存在网址中，刷新后仍定位在当前页。\n"
+            "示例：doc-forge slides 演讲.md -o 演示稿 --title 离线分享\n"
+            "生成后直接打开“演示稿/index.html”，用方向键或空格翻页，输入页码跳转。\n"
+            "网址片段 #slide-3 表示第 3 页，刷新后仍定位在当前页；省略片段时从第 1 页开始。\n"
             "PageUp / PageDown 翻页，Home / End 跳到首尾页，T 打开目录，N 切换讲者备注。\n"
             "可切换明暗主题，点击图片可放大查看。\n"
             "点击“打印 / PDF”可导出每页一张的 PDF，讲者备注在打印时自动隐藏。\n"
@@ -606,7 +607,10 @@ def make_parser() -> argparse.ArgumentParser:
     slides.add_argument(
         "source", type=Path, metavar="讲稿", help="Markdown 讲稿文件；独占一行的 --- 用于分页"
     )
-    slides.add_argument("--out", required=True, type=Path, metavar="目录", help="幻灯片输出目录")
+    slides.add_argument(
+        "-o", "--output", "--out", dest="out", required=True, type=Path,
+        metavar="目录", help="幻灯片输出目录，生成后直接打开其中的 index.html",
+    )
     slides.add_argument("--title", metavar="标题", help="演示标题，默认使用第一页标题")
     slides.set_defaults(handler=_slides)
 
