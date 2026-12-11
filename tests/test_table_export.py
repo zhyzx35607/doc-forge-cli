@@ -36,7 +36,7 @@ def test_table_export_preserves_cells_and_disambiguates_repeated_titles(tmp_path
         "## 设备\n\n"
         "| 名称 | 说明 | 备注 |\n| --- | --- | --- |\n"
         '| 青禾 | 含中文，逗号，并有 "引号" |  |\n'
-        "| 命令 | `--force`<br>下一行 | 可用 |\n\n"
+        "| 命令 | `--force|yes`<br>下一行 | 可用 |\n\n"
         "## 设备\n\n"
         "| 名称 | 说明 |\n| --- | --- |\n| 备用设备 | 第二张表 |\n\n"
         "## 维护\n\n"
@@ -56,7 +56,7 @@ def test_table_export_preserves_cells_and_disambiguates_repeated_titles(tmp_path
     assert read_csv(output / "指南-设备.csv") == [
         ["名称", "说明", "备注"],
         ["青禾", '含中文，逗号，并有 "引号"', ""],
-        ["命令", "--force\n下一行", "可用"],
+        ["命令", "--force|yes\n下一行", "可用"],
     ]
     assert read_csv(output / "指南-设备-2.csv") == [
         ["名称", "说明"],
@@ -106,3 +106,50 @@ def test_table_export_recurses_over_directories_and_skips_documents_without_tabl
     ]
     assert read_csv(output / "目录-表格-1.csv") == [["名称", "数量"], ["茶叶", "3"]]
     assert read_csv(output / "章节-清单-物资.csv") == [["名称", "数量"], ["纸张", "12"]]
+
+
+def test_table_export_reports_a_document_without_tables(tmp_path: Path) -> None:
+    source = tmp_path / "说明.md"
+    source.write_text("# 只有说明\n\n这里没有任何 Markdown 表格。\n", encoding="utf-8")
+    output = tmp_path / "导出"
+
+    result = run_table_export(source, output)
+
+    assert result.returncode == 0, result.stderr
+    assert "没有在 Markdown 文档中找到表格" in result.stdout
+    assert not output.exists()
+
+
+def test_table_export_ignores_escaped_unpaired_backticks(tmp_path: Path) -> None:
+    source = tmp_path / "转义符号.md"
+    source.write_text(
+        r"前文的转义反引号 \` 不应开启代码跨度。"
+        "\n\n| 文本 | 另一列 |\n| --- | --- |\n"
+        r"| \`x | 右侧单元格 |"
+        "\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "导出"
+
+    result = run_table_export(source, output)
+
+    assert result.returncode == 0, result.stderr
+    assert read_csv(output / "转义符号-表格-1.csv") == [
+        ["文本", "另一列"],
+        ["`x", "右侧单元格"],
+    ]
+
+
+def test_table_export_ignores_unclosed_backticks_before_a_table(tmp_path: Path) -> None:
+    source = tmp_path / "未闭合反引号.md"
+    source.write_text(
+        "Unmatched ` marker.\n\n"
+        "| A | B |\n| --- | --- |\n| x | y |\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "导出"
+
+    result = run_table_export(source, output)
+
+    assert result.returncode == 0, result.stderr
+    assert read_csv(output / "未闭合反引号-表格-1.csv") == [["A", "B"], ["x", "y"]]

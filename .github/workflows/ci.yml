@@ -23,6 +23,31 @@ jobs:
           PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST: https://npmmirror.com/mirrors/playwright
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 180000
       - run: uv run pytest
+      - name: 批量导出 Markdown 表格并回读 CSV
+        run: |
+          rm -rf .tmp/table-export
+          uv run table-export examples/table_export/documents --out .tmp/table-export
+          uv run python - <<'PY'
+          import csv
+          from pathlib import Path
+
+          output = Path(".tmp/table-export")
+          files = sorted(path.name for path in output.glob("*.csv"))
+          assert files == [
+              "交付计划-发布清单-2.csv",
+              "交付计划-发布清单.csv",
+              "交付计划-验收步骤.csv",
+              "地区调研-发布清单.csv",
+              "地区调研-表格-1.csv",
+          ], files
+          with (output / "交付计划-发布清单.csv").open(encoding="utf-8", newline="") as handle:
+              rows = list(csv.reader(handle))
+          assert rows[0] == ["模块", "负责人", "状态", "备注"]
+          assert rows[1][0] == "CSV 导出"
+          assert "用户原话：“可以直接导入。”" in rows[4][3]
+          with (output / "地区调研-表格-1.csv").open(encoding="utf-8", newline="") as handle:
+              assert list(csv.reader(handle))[2] == ["苏州", "", "待补充"]
+          PY
       - name: 导出并检查中文 PDF
         run: |
           uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/中文长文.pdf

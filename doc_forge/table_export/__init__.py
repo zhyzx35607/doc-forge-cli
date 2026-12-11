@@ -16,6 +16,7 @@ _INVALID_FILENAME_CHARACTERS = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 _WHITESPACE = re.compile(r"\s+")
 _HTML_TAG = re.compile(r"<[^>]*>")
 _HTML_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_CODE_PIPE_MARKER = "\ue000"
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,7 @@ def _inline_text(tokens: list[Token] | None) -> str:
     parts: list[str] = []
     for token in tokens or []:
         if token.type in {"text", "code_inline"}:
-            parts.append(token.content)
+            parts.append(token.content.replace(_CODE_PIPE_MARKER, "|"))
         elif token.type in {"softbreak", "hardbreak"}:
             parts.append("\n")
         elif token.type == "html_inline":
@@ -43,6 +44,74 @@ def _inline_text(tokens: list[Token] | None) -> str:
     return "".join(parts)
 
 
+def _matching_code_span_end(chars: list[str], start: int, run_length: int) -> int | None:
+    index = start
+    while index < len(chars):
+        if chars[index] in "\r\n":
+            return None
+        if chars[index] != "`":
+            index += 1
+            continue
+
+        end = index + 1
+        while end < len(chars) and chars[end] == "`":
+            end += 1
+        if end - index == run_length:
+            return index
+        index = end
+    return None
+
+
+def _protect_code_pipes(markdown: str) -> str:
+    """Protect pipes inside code spans before markdown-it splits table cells.
+
+    CommonMark permits a literal pipe in an inline code span, but markdown-it's
+    table block rule splits rows before inline parsing and therefore treats that
+    pipe as a column separator. Replacing it temporarily lets the block parser
+    retain the whole cell while the inline parser still removes code markers.
+    Unmatched or escaped backticks and backticks in inline HTML tags remain
+    ordinary text and do not start spans.
+    """
+    chars = list(markdown)
+    html_ranges = [match.span() for match in _HTML_TAG.finditer(markdown)]
+    html_index = 0
+    index = 0
+    while index < len(chars):
+        while html_index < len(html_ranges) and html_ranges[html_index][1] <= index:
+            html_index += 1
+        if (
+            html_index < len(html_ranges)
+            and html_ranges[html_index][0] <= index < html_ranges[html_index][1]
+        ):
+            index = html_ranges[html_index][1]
+            continue
+
+        if chars[index] == "`":
+            end = index + 1
+            while end < len(chars) and chars[end] == "`":
+                end += 1
+            run_length = end - index
+            backslashes = 0
+            previous = index - 1
+            while previous >= 0 and chars[previous] == "\\":
+                backslashes += 1
+                previous -= 1
+            closing_start = None
+            if backslashes % 2 == 0:
+                closing_start = _matching_code_span_end(chars, end, run_length)
+            if closing_start is None:
+                index = end
+                continue
+
+            for pipe_index in range(end, closing_start):
+                if chars[pipe_index] == "|":
+                    chars[pipe_index] = _CODE_PIPE_MARKER
+            index = closing_start + run_length
+        else:
+            index += 1
+    return "".join(chars)
+
+
 def _extract_tables(markdown: str) -> list[_Table]:
     parser = MarkdownIt("default", {"html": True})
     heading_stack: list[tuple[int, str]] = []
@@ -53,7 +122,7 @@ def _extract_tables(markdown: str) -> list[_Table]:
     cell_parts: list[str] | None = None
     title: str | None = None
 
-    for token in parser.parse(markdown):
+    for token in parser.parse(_protect_code_pipes(markdown)):
         if token.type == "heading_open":
             level = int(token.tag[1:])
             heading_stack = [entry for entry in heading_stack if entry[0] < level]

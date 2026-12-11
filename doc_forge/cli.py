@@ -17,7 +17,6 @@ from pathlib import Path, PurePosixPath
 from doc_forge.api_reference import generate_reference
 from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
-from doc_forge.docx_export import export_docx
 from doc_forge.epub_export import export_epub
 from doc_forge.html_site_export import export_html_site
 from doc_forge.openapi_handbook import generate_handbook
@@ -179,6 +178,9 @@ def _pdf(args: argparse.Namespace) -> int:
 
 
 def _docx(args: argparse.Namespace) -> int:
+    # 只有执行 docx 子命令时才加载 python-docx，其他命令无需安装该依赖。
+    from doc_forge.docx_export import export_docx
+
     output = export_docx(
         args.source,
         args.out,

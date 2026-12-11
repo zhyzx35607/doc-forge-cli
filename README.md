@@ -13,7 +13,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 ```sh
 python3 -m pip install .
 doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
-doc-forge table-export examples/table_export/documents/交付计划.md -o dist/tables
+table-export examples/table_export/documents/交付计划.md -o dist/tables
 doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
 doc-forge 电子书 examples/epub_export/book --output dist/山海之间的离线手册.epub
 doc-forge site-export examples/site_export --out dist/site-export
@@ -33,7 +33,7 @@ doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 ```sh
 uv sync
 uv run doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
-uv run doc-forge table-export examples/table_export/documents/交付计划.md -o dist/tables
+uv run table-export examples/table_export/documents/交付计划.md -o dist/tables
 uv run doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
 uv run doc-forge 电子书 examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
@@ -121,15 +121,34 @@ CSV 支持中文、带引号字段和多行单元格。字段中的 `&`、`<东�
 `table-export` 可从单篇 Markdown 文档或目录中提取表格，并将每张表格写入独立 CSV 文件。传入目录时会递归处理其中的 Markdown 文档。默认导出所有表格；使用 `--table` 可按表格所属标题或从 1 开始的序号选择一张表格：
 
 ```sh
-uv run doc-forge table-export examples/table_export/documents/交付计划.md -o dist/tables
-uv run doc-forge table-export examples/table_export/documents/交付计划.md --table "验收步骤" -o dist/selected-table
-uv run doc-forge table-export examples/table_export/documents/交付计划.md --table 1 -o dist/first-table
-uv run doc-forge table-export examples/table_export/documents -o dist/example-tables
+uv run table-export examples/table_export/documents/交付计划.md -o dist/tables
+uv run table-export examples/table_export/documents/交付计划.md --table "验收步骤" -o dist/selected-table
+uv run table-export examples/table_export/documents/交付计划.md --table 1 -o dist/first-table
+uv run table-export examples/table_export/documents -o dist/example-tables
 ```
 
 `--out` 指定输出目录，不存在时会自动创建。CSV 保留表头、空单元格、中文和单元格内换行；行内代码的格式标记会去掉，代码文本保留。含逗号或双引号的内容按 CSV 规则引用和转义，可用常见表格软件或 CSV 解析器读取。
 
-文件名由源 Markdown 文件名和表格标题组成，例如 `交付计划-发布清单.csv`。同一文档中标题重复时，后续文件依次加上 `-2`、`-3` 等序号；没有可用标题时使用 `表格-1`、`表格-2` 等文档内序号。批量处理多个源文件时会在文件名前加入相对路径，以避免同名表格互相覆盖。完整参数可运行 `uv run doc-forge table-export --help` 查看，含重复标题、空单元格、代码、中文逗号和引号的示例见 [`examples/table_export`](examples/table_export)。
+文件名由源 Markdown 文件名和表格标题组成，例如 `交付计划-发布清单.csv`。同一文档中标题重复时，后续文件依次加上 `-2`、`-3` 等序号；没有可用标题时使用 `表格-1`、`表格-2` 等文档内序号。批量处理多个源文件时会在文件名前加入相对路径，以避免同名表格互相覆盖。按标题选择时会导出该文档中标题相同的表格，按数字选择时数字表示文档内从 1 开始的表格序号。可使用独立的 `table-export` 命令，也可通过 `doc-forge table-export` 调用；运行 `uv run table-export --help` 查看参数。含重复标题、空单元格、代码、中文逗号和引号的示例见 [`examples/table_export`](examples/table_export)。
+
+可以直接用示例目录执行一次批量导出，再用 Python 标准库的 CSV 解析器回读中文内容：
+
+```sh
+rm -rf .tmp/table-export
+uv run table-export examples/table_export/documents --out .tmp/table-export
+python3 - <<'PY'
+import csv
+from pathlib import Path
+
+output = Path(".tmp/table-export")
+for path in sorted(output.glob("*.csv")):
+    with path.open(encoding="utf-8", newline="") as csv_file:
+        rows = list(csv.reader(csv_file))
+    print(path.name, len(rows), "行", len(rows[0]) if rows else 0, "列", rows[1:] and rows[1][0])
+PY
+```
+
+示例会生成 `交付计划-发布清单.csv`、`交付计划-发布清单-2.csv`、`交付计划-验收步骤.csv`、`地区调研-表格-1.csv` 和 `地区调研-发布清单.csv`。输出文件可直接交给电子表格软件打开。
 
 ## 构建 Markdown 手册
 

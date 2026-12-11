@@ -20,6 +20,7 @@ dependencies = [
 
 [project.scripts]
 doc-forge = "doc_forge.cli:main"
+table-export = "doc_forge.table_export_cli:main"
 
 [project.optional-dependencies]
 test = ["playwright>=1.50.0", "pytest>=8.0.0", "pypdf>=5.0.0"]
