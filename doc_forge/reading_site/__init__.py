@@ -96,20 +96,22 @@ def _sections(page: Page, markdown) -> list[dict[str, str]]:
     """Collect searchable heading sections, retaining nearby paragraph text."""
     sections: list[dict[str, str]] = []
     heading_indexes = [i for i, token in enumerate(page.tokens) if token.type == "heading_open"]
+    preamble_end = heading_indexes[0] if heading_indexes else len(page.tokens)
+    preamble = _plain_text(
+        markdown.renderer.render(page.tokens[:preamble_end], markdown.options, {}), include_code=True
+    )
+    if preamble:
+        sections.append({"id": "", "title": page.title, "text": preamble})
     for position, start in enumerate(heading_indexes):
         heading = page.tokens[start + 1] if start + 1 < len(page.tokens) else None
         if heading is None or heading.type != "inline":
             continue
         end = heading_indexes[position + 1] if position + 1 < len(heading_indexes) else len(page.tokens)
         chunk = page.tokens[start:end]
-        text = _plain_text(markdown.renderer.render(chunk, markdown.options, {}))
+        text = _plain_text(markdown.renderer.render(chunk, markdown.options, {}), include_code=True)
         ident = page.tokens[start].meta.get("slug", "section")
         title = _inline_text(heading)
         sections.append({"id": ident, "title": title, "text": text})
-    if not sections:
-        text = page.body_text
-        if text:
-            sections.append({"id": "", "title": page.title, "text": text})
     return sections
 
 
@@ -134,12 +136,12 @@ def _copy_assets(static: Path) -> None:
             (static / name).write_text("", encoding="utf-8")
 
 
-def _search_script(pages: list[Page]) -> str:
+def _search_script(pages: list[Page], output: Path) -> str:
     data = {
         "pages": [
             {
                 "title": page.title,
-                "path": page.output.relative_to(page.output.parents[0]).as_posix(),
+                "path": quote(page.output.relative_to(output).as_posix(), safe="/@:+-._~"),
                 "sections": page._sections,  # type: ignore[attr-defined]
             }
             for page in pages
@@ -200,7 +202,7 @@ def build_reading_site(source: Path, output: Path, title: str | None = None) -> 
     for page in pages:
         _rewrite_local_links(page.tokens, page, source, output, page_by_source, link_warnings, "zh")
         page.body_html = markdown.renderer.render(page.tokens, markdown.options, {})
-        page.body_text = _plain_text(page.body_html)
+        page.body_text = _plain_text(page.body_html, include_code=True)
         page._sections = _sections(page, markdown)  # type: ignore[attr-defined]
 
     # 根目录 index.md（或 index.markdown）直接成为首页；否则创建可用的目录首页。
@@ -236,12 +238,7 @@ def build_reading_site(source: Path, output: Path, title: str | None = None) -> 
 
     static = output / _STATIC_DIR
     _copy_assets(static)
-    search_pages = []
-    for page in pages:
-        path = page.output.relative_to(output).as_posix()
-        search_pages.append({"title": page.title, "path": path, "sections": page._sections})  # type: ignore[attr-defined]
-    payload = json.dumps({"pages": search_pages}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    (static / "search-index.js").write_text(f"window.DOC_FORGE_SEARCH={payload};\n", encoding="utf-8")
+    (static / "search-index.js").write_text(_search_script(pages, output), encoding="utf-8")
     for warning in dict.fromkeys(link_warnings):
         warnings.warn(warning, UserWarning, stacklevel=2)
     return index_output

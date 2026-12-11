@@ -5,7 +5,7 @@ import subprocess
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import pytest
 
@@ -82,10 +82,40 @@ def test_site_chinese_search_index_points_to_real_sections(reading_site: Path) -
     index = json.loads(script.partition("=")[2].strip().removesuffix(";"))
     assert len(index["pages"]) == 3
     guide = next(page for page in index["pages"] if page["title"] == "安装指南")
-    assert "%20" in guide["path"]
+    assert guide["path"] == quote("guides/安装 指南.html", safe="/@:+-._~")
     section = next(item for item in guide["sections"] if "离线检索无需网络连接" in item["text"])
     assert section["id"] == "安装步骤"
     assert "ready" in section["text"]
     for page in index["pages"]:
         ids = References(reading_site / unquote(page["path"])).ids
         assert all(section["id"] in ids for section in page["sections"])
+
+
+@pytest.mark.parametrize("heading", ["", "# 正文\n\n"])
+def test_site_search_includes_preamble_and_code(tmp_path: Path, heading: str) -> None:
+    source = tmp_path / "资料"
+    source.mkdir()
+    filename = "中文 资料#50%?&.md"
+    (source / filename).write_text(
+        "开篇说明\n\n" + heading + "正文之前\n\n```text\n启动校验\n```\n\n"
+        "正文之后\n\n<pre>原生代码</pre>\n\n"
+        "<script>隐藏脚本</script>\n\n<style>隐藏样式</style>\n", encoding="utf-8"
+    )
+    output = tmp_path / "站点"
+    result = subprocess.run(
+        [sys.executable, "-m", "doc_forge.cli", "site", str(source), "--out", str(output)],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    script = (output / "_reading_site" / "search-index.js").read_text(encoding="utf-8")
+    pages = json.loads(script.partition("=")[2].strip().removesuffix(";"))["pages"]
+    path = quote(Path(filename).with_suffix(".html").as_posix(), safe="/@:+-._~")
+    page = next(page for page in pages if page["path"] == path)
+    document = output / unquote(page["path"])
+    assert document.is_file()
+    text = " ".join(section["text"] for section in page["sections"])
+    terms = ["开篇说明", "正文之前", "启动校验", "正文之后", "原生代码"]
+    assert [text.index(term) for term in terms] == sorted(text.index(term) for term in terms)
+    assert "隐藏脚本" not in text and "隐藏样式" not in text
+    ids = References(document).ids
+    assert all(not section["id"] or section["id"] in ids for section in page["sections"])

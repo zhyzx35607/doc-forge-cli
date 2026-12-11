@@ -40,6 +40,15 @@
       return clean(value).toLocaleLowerCase();
     }
 
+    function readablePath(value) {
+      var path = clean(value || "index.html");
+      try {
+        return decodeURIComponent(path);
+      } catch (_error) {
+        return path;
+      }
+    }
+
     function escapeHtml(value) {
       return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
         return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char];
@@ -96,14 +105,15 @@
         if (!page || typeof page !== "object") return;
         var title = clean(page.title || page.path || "未命名文档");
         var path = clean(page.path || "index.html");
-        var pageText = fold(title + " " + path);
+        var displayPath = readablePath(path);
+        var pageText = fold(title + " " + displayPath);
         var sections = Array.isArray(page.sections) ? page.sections : [];
         if (!sections.length) sections = [{ id: "", title: title, text: "" }];
         sections.forEach(function (section) {
           if (!section || typeof section !== "object") return;
           var sectionTitle = clean(section.title || title);
           var text = clean(section.text || "");
-          var haystack = fold(title + " " + path + " " + sectionTitle + " " + text);
+          var haystack = fold(title + " " + displayPath + " " + sectionTitle + " " + text);
           if (!foldedTerms.every(function (term) { return haystack.indexOf(term) >= 0; })) return;
           var score = 0;
           foldedTerms.forEach(function (term) {
@@ -119,6 +129,7 @@
           entries.push({
             title: sectionTitle || title,
             path: path,
+            displayPath: displayPath,
             id: clean(section.id || ""),
             excerpt: excerpt,
             score: score,
@@ -163,7 +174,7 @@
         anchor.className = "search-result";
         anchor.href = pageUrl(entry.path, entry.id);
         anchor.innerHTML = "<div class=\"search-result-title\">" + mark(entry.title, entry.terms) + "</div>" +
-          "<div class=\"search-result-path\">" + escapeHtml(entry.path) + "</div>" +
+          "<div class=\"search-result-path\">" + escapeHtml(entry.displayPath || readablePath(entry.path)) + "</div>" +
           "<p class=\"search-result-excerpt\">" + mark(entry.excerpt, entry.terms) + "</p>";
         anchor.addEventListener("click", function () {
           setExpanded(false);

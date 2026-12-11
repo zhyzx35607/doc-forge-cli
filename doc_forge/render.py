@@ -41,17 +41,18 @@ class Page:
 
 
 class _TextExtractor(HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, *, include_code: bool = False) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self.hidden = 0
+        self.hidden_tags = {"script", "style"} if include_code else {"script", "style", "pre"}
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in {"script", "style", "pre"}:
+        if tag in self.hidden_tags:
             self.hidden += 1
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style", "pre"} and self.hidden:
+        if tag in self.hidden_tags and self.hidden:
             self.hidden -= 1
 
     def handle_data(self, data: str) -> None:
@@ -61,8 +62,8 @@ class _TextExtractor(HTMLParser):
                 self.parts.append(value)
 
 
-def _plain_text(markup: str) -> str:
-    parser = _TextExtractor()
+def _plain_text(markup: str, *, include_code: bool = False) -> str:
+    parser = _TextExtractor(include_code=include_code)
     parser.feed(markup)
     return " ".join(parser.parts)
 
