@@ -159,7 +159,7 @@ def test_pdf_cli_rejects_unavailable_images_without_creating_output(tmp_path: Pa
     output = tmp_path / "不完整.pdf"
     for image, expected in (
         ("缺少的图片.png", "图片文件不存在"),
-        ("https://example.invalid/image.png", "仅嵌入本地图片"),
+        ("https://example.invalid/image.png", "仅支持嵌入本地图片"),
     ):
         source.write_text(f"# 离线资料\n\n![示意图]({image})\n", encoding="utf-8")
         result = subprocess.run(
