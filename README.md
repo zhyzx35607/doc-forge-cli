@@ -135,14 +135,14 @@ nav_order = ["index.md", "setup/installation.md", "reference/commands.md"]
 
 ## 导出离线 HTML 阅读站点
 
-`html-site` 可将单篇 Markdown 文档或整个目录生成静态阅读站点。目录中的 Markdown 文件会各自生成 HTML 页面，页面侧栏提供中文目录导航；有根目录 `index.md` 时它会作为首页，否则 `index.html` 会打开按路径排序的首篇文档。页面保留标题层级、代码块、标题锚点和文档间链接。
+`html-site` 可将单篇 Markdown 文档或整个目录生成静态阅读站点。传入目录时，目录中的 Markdown 文件会各自生成 HTML 页面；传入单篇文档时，还会收录它通过相对链接引用的其他 Markdown 页面。页面侧栏提供中文目录导航，文档间链接会指向生成后的页面，并保留标题层级、代码块和标题锚点。
 
 ```sh
-uv run doc-forge html-site examples/handbook --out dist/阅读站点
+uv run doc-forge html-site examples/site_export --out dist/阅读站点
 uv run doc-forge html-site examples/handbook/guides/first-build.md --out dist/单篇阅读
 ```
 
-目录模式会复制目录内的本地资源；单篇模式会一并收录该文档链接到的 Markdown 页面，以及页面引用的本地图片和其他资源。相对 Markdown 链接会改为指向生成后的 HTML 页面，站点中的本地图片、代码和页面可离线阅读，原有外部链接仍指向其网络地址。生成后用浏览器打开输出目录中的 `index.html`，分享时复制整个输出目录。输入文件或目录通过位置参数指定，输出目录用必需的 `--out` 指定；完整帮助可运行 `uv run doc-forge html-site --help` 查看。
+目录模式会复制目录内的本地图片和其他资源；单篇模式也会收录关联页面引用的本地资源。有根目录 `index.md` 时它会作为首页；否则会优先使用根目录 `README.md`，再选择按路径排序的首篇文档。导出后无需启动服务，直接在浏览器打开输出目录中的 `index.html` 即可离线阅读。原有外部链接仍指向其网络地址；分享或部署时复制整个输出目录。输入文件或目录通过位置参数指定，输出目录用必需的 `--out` 指定；完整帮助可运行 `uv run doc-forge html-site --help` 查看。
 
 ## 从 Markdown 文件夹生成离线文档站
 
