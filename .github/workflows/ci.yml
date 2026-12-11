@@ -55,6 +55,7 @@ jobs:
           pdftotext -layout dist/中文长文.pdf dist/中文长文.txt
           uv run python -c "from pathlib import Path; text = Path('dist/中文长文.txt').read_text(); assert '离线文档交付指南' in text and '交付检查表' in text"
       - run: uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
+      - run: uv run python scripts/smoke-reading-site.py
       - run: uv run python scripts/smoke-api-reference.py
       - run: uv run python examples/openapi_handbook/smoke.py
       - run: uv run python scripts/smoke-epub-export.py

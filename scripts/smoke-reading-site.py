@@ -48,12 +48,12 @@ def _check_browser(site: Path, screenshots: Path | None) -> None:
             page.locator("main").get_by_role("link", name="更新资料", exact=True).click()
             update_page = site / "指南" / "维护" / "更新资料.html"
             expect(page).to_have_url(update_page.as_uri() + "#" + quote("更新资料"))
-            expect(page.locator("main h2#更新资料")).to_be_visible()
+            expect(page.locator("main h2#更新资料")).to_be_in_viewport()
             page.get_by_role("navigation", name="页内导航").get_by_role(
                 "link", name="资料校对", exact=True
             ).click()
             expect(page).to_have_url(update_page.as_uri() + "#" + quote("资料校对"))
-            expect(page.locator("main h2#资料校对")).to_be_visible()
+            expect(page.locator("main h2#资料校对")).to_be_in_viewport()
             print("PASS 跨文档链接与标题锚点")
             if screenshots:
                 page.screenshot(path=screenshots / "标题锚点.png", full_page=True)
@@ -66,11 +66,35 @@ def _check_browser(site: Path, screenshots: Path | None) -> None:
             result = page.locator("#search-results a.search-result").first
             expect(result).to_be_visible()
             expect(result.locator(".search-result-path")).to_contain_text("更新资料.html")
+            if screenshots:
+                page.screenshot(path=screenshots / "中文搜索.png", full_page=True)
             result.click()
             expect(page).to_have_url(update_page.as_uri() + "#" + quote("资料校对"))
-            expect(page.locator("main h2#资料校对")).to_be_visible()
+            expect(page.locator("main h2#资料校对")).to_be_in_viewport()
             expect(page.locator("main")).to_contain_text("资料校对需要同时检查内容与路径")
             print("PASS 中文搜索结果指向真实文档与段落")
+
+            # Traverse ../../ into another directory and load its ../assets image.
+            page.locator("main").get_by_role("link", name="常见问题", exact=True).click()
+            expect(page).to_have_url((site / "参考" / "常见问题.html").as_uri())
+            image = page.locator("main img").first
+            expect(image).to_be_visible()
+            expect(image).to_have_js_property("complete", True)
+            assert image.evaluate("img => img.naturalWidth") > 0, "子目录本地 SVG 未加载"
+            print("PASS 多级文档相对链接与子目录图片")
+
+            # A body-only query from two levels down must resolve back to the root.
+            page.locator("main").get_by_role("link", name="更新资料", exact=True).click()
+            expect(page).to_have_url(update_page.as_uri() + "#" + quote("资料校对"))
+            search.fill("交付前检查三个动作")
+            results = page.locator("#search-results a.search-result")
+            expect(results).to_have_count(1)
+            expect(results.locator(".search-result-excerpt mark")).to_have_text("交付前检查三个动作")
+            results.click()
+            expect(page).to_have_url(home.as_uri() + "#" + quote("离线交接"))
+            expect(page.locator("main h2#离线交接")).to_be_in_viewport()
+            expect(page.locator("main")).to_contain_text("交付前检查三个动作")
+            print("PASS 深层页面中文正文搜索与跨目录段落跳转")
 
             page.goto(home.as_uri())
             image = page.locator("main img").first
