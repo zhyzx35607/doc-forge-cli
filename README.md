@@ -1,6 +1,6 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册、带章节导航的离线文档站或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档，或将任务清单制作为可勾选并记住进度的操作手册。
+Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册、带章节导航的离线文档站或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档或带目录书签的中文 PDF，也能将任务清单制作为可勾选并记住进度的操作手册。
 
 - **离线演示：** 用 `---` 分页，键盘翻页、目录跳转、查看讲者备注、切换明暗主题并放大图片，浏览器按每页一张打印为 PDF。
 - **文档交付：** 从 Markdown 文件夹构建可搜索手册或带前后篇导航的离线文档站，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 转为可编辑的 Word 文档或排版为带目录和书签的 PDF。
@@ -17,6 +17,8 @@ doc-forge slides examples/slides_export/talk.md --out dist/slides
 doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 doc-forge site-export examples/site_export --out dist/site-export
 doc-forge html-site examples/site_export --out dist/阅读站点
+# PDF 需先按下方说明安装系统渲染库和中文字体
+doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 ```
 
 安装项目时会同时安装 Markdown 解析器和 DOCX 生成所需的 `python-docx`。导出 DOCX 不需要另外安装 Word、LibreOffice 或系统排版库。
@@ -277,46 +279,52 @@ uv run doc-forge release-notes --from v2.3.0 --to v2.4.0 --source ./handbook \
 
 ## 将 Markdown 长文导出为 PDF
 
-直接把单个 Markdown 文件生成可打印的 PDF：
+`doc-forge pdf 输入文件 -o 输出文件` 将单篇 Markdown 排版为可打印、可离线阅读的 PDF，保留本地图片、表格和代码块。文首目录包含可点击的章节名和页码，PDF 书签按标题层级排列；长代码行自动换行，长表格按行跨页并重复表头。
+
+PDF 使用 WeasyPrint 排版。除 `python3 -m pip install .` 或 `uv sync` 安装的 Python 依赖外，还需要系统渲染库和中文字体。Ubuntu 或 Debian 可安装：
 
 ```sh
-uv run doc-forge pdf examples/pdf_export/长文示例.md \
+sudo apt update
+sudo apt install fonts-noto-cjk fontconfig libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
+```
+
+macOS 可使用 Homebrew：
+
+```sh
+brew install pango fontconfig
+brew install --cask font-noto-sans-cjk-sc
+```
+
+Windows 请先按 [WeasyPrint 安装文档](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation) 配置系统库，再运行命令。安装后可用 `fc-list :lang=zh family` 查看 Fontconfig 识别到的中文字体；缺少常见中文字体时，命令会提示安装字体或使用 `--font`。
+
+依赖准备好后，运行以下命令生成原创中文长文示例：
+
+```sh
+doc-forge pdf examples/pdf_export/长文示例.md \
   -o dist/离线文档交付指南.pdf --title "离线文档交付指南" \
   --page-size A4 --margin 20mm
 ```
 
-命令会保留 Markdown 标题、表格、代码块和本地图片，按标题层级生成可点击的目录及 PDF 书签。相对图片路径按 Markdown 文件所在目录解析；远程图片会报错，请先保存到本机再引用。长代码行会在页面内换行，长表格会按行跨页并重复表头。
+标题默认取首个一级标题或文件名。纸张支持 A3、A4、A5、Letter 和 Legal，横向可写 `--page-size 'A4 landscape'`。页边距支持一至四个非负 CSS 长度值；两个值依次为上下、左右，四个值按上、右、下、左排列，例如 `--margin '15mm 20mm'` 或 `--margin '15mm 18mm 20mm 18mm'`。
 
-PDF 使用项目依赖中的 WeasyPrint 排版，并通过系统 Fontconfig/Pango 查找中文字体。使用 `python3 -m pip install .` 或 `uv sync` 安装 Python 依赖后，还需安装操作系统的 Pango、Fontconfig 等渲染库。Ubuntu 或 Debian 环境可运行：
-
-```sh
-sudo apt install fonts-noto-cjk libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libfontconfig1
-```
-
-macOS 可通过 Homebrew 安装 Pango 和 Noto CJK 字体：
+也可指定本地中文字体文件，支持 TTF、OTF、TTC 和 OTC。字体须包含文档使用的中文字形，生成后会嵌入 PDF，阅读时无需再安装同款字体：
 
 ```sh
-brew install pango
-brew install --cask font-noto-sans-cjk
-```
-
-上述命令同时安装 Noto CJK 中文字体。安装后执行 `fc-list :lang=zh family` 可查看系统识别到的中文字体。系统中没有支持中文的字体时，PDF 命令会给出提示。也可通过 `--font` 指定并嵌入本地 TTF、OTF、TTC 或 OTC 字体文件：
-
-```sh
-uv run doc-forge pdf examples/pdf_export/长文示例.md \
+doc-forge pdf examples/pdf_export/长文示例.md \
   -o dist/长文示例.pdf --font ./fonts/NotoSansCJKsc-Regular.otf
 ```
 
-页面尺寸支持 A3、A4、A5、Letter 和 Legal，可在尺寸后指定 `portrait` 或 `landscape`，例如 `--page-size 'A4 landscape'`。边距接受一至四个 CSS 长度值，例如 `--margin 20mm`、`--margin 0.75in` 或 `--margin '15mm 20mm'`。本地图片按 Markdown 文件所在目录解析，远程图片会被拒绝。字体和图片均从本机读取，导出过程无需联网。
+相对图片路径以 Markdown 文件所在目录为准，路径中的中文和空格可保留；远程图片会报错，请先下载为本地图片再引用。安装依赖、备齐字体与图片后，可断网直接运行已安装的 `doc-forge` 命令再次生成。PDF 阅读不需要网络，文档中的外部链接仍指向原网址。
 
-可运行 `doc-forge pdf --help` 查看全部中文参数说明。生成后使用 `pdfinfo` 查看页数和页面信息，使用 `pdftotext` 检查中文文本，再用 PDF 阅读器点击目录条目并检查书签跳转、图片、跨页表头和长代码换行：
+运行 `doc-forge pdf --help` 可查看完整中文帮助。使用 Poppler 提供的 `pdfinfo`、`pdftotext`、`pdffonts` 检查页数、中文文本及字体嵌入情况（Ubuntu、Debian 可安装 `poppler-utils`，macOS 可安装 `poppler`）：
 
 ```sh
 pdfinfo dist/离线文档交付指南.pdf
 pdftotext dist/离线文档交付指南.pdf - | head -n 40
+pdffonts dist/离线文档交付指南.pdf
 ```
 
-[`examples/pdf_export/README.md`](examples/pdf_export/README.md) 提供原创长文和复核步骤，覆盖本地图片、跨页表格与长代码。
+再用 PDF 阅读器打开文件，点击目录与书签确认章节定位，查看本地图片、跨页表头和长代码末尾。示例源文与复核步骤见 [`examples/pdf_export/README.md`](examples/pdf_export/README.md)。
 
 ## 将 Markdown 导出为可编辑的 Word 文档
 
