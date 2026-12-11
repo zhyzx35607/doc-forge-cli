@@ -151,6 +151,16 @@ def _html_site(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reading_site(args: argparse.Namespace) -> int:
+    from doc_forge.reading_site import build_reading_site
+
+    index = build_reading_site(args.source.resolve(), args.out.resolve(), args.title)
+    print(f"已生成可搜索的离线阅读站：{index}")
+    print("直接用浏览器打开 index.html，即可通过文件树、页内目录和中文关键词搜索阅读。")
+    print("无需启动服务或联网；移动或分享时请复制整个输出目录。")
+    return 0
+
+
 def _site_export(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     if not source.is_dir():
@@ -656,6 +666,33 @@ def make_parser() -> argparse.ArgumentParser:
         help="离线阅读站点输出目录",
     )
     html_site.set_defaults(handler=_html_site)
+
+    site = commands.add_parser(
+        "site",
+        help="将 Markdown 目录生成可搜索的离线阅读站",
+        description=(
+            "将项目中的 Markdown 目录生成普通阅读布局的静态文档站，"
+            "提供文件树、页内标题目录和中文关键词全文搜索。"
+            "搜索结果可直接跳转到文档段落，保留文档间相对链接、代码块和本地图片。"
+            "生成后通过 file:// 直接打开，无需部署服务或安装前端工具。"
+        ),
+        epilog=(
+            "示例：doc-forge site 文档目录 --out 离线阅读站\n"
+            "      doc-forge site examples/reading_site/documents -o .tmp/reading-site --title 项目手册\n"
+            "构建完成后直接打开“离线阅读站/index.html”；搜索和导航均可断网使用。\n"
+            "移动或分享时请复制整个输出目录。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    site.add_argument(
+        "source", type=Path, metavar="文档目录", help="递归读取其中的 UTF-8 Markdown 文档"
+    )
+    site.add_argument(
+        "-o", "--out", "--output", dest="out", required=True, type=Path,
+        metavar="输出目录", help="离线阅读站输出目录，生成后直接打开其中的 index.html",
+    )
+    site.add_argument("--title", metavar="标题", help="站点标题，默认读取文档配置或目录名")
+    site.set_defaults(handler=_reading_site)
 
     site_export = commands.add_parser(
         "site-export",
