@@ -12,8 +12,8 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 
 ```sh
 python3 -m pip install .
+doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
 doc-forge slides examples/slides_export/talk.md --out dist/slides
-doc-forge docx examples/docx_export/示例.md --out dist/项目交接说明.docx --title "项目交接说明" --toc
 doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 doc-forge site-export examples/site_export --out dist/site-export
 doc-forge html-site examples/site_export --out dist/阅读站点
@@ -29,8 +29,8 @@ doc-forge html-site examples/site_export --out dist/阅读站点
 
 ```sh
 uv sync
+uv run doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
 uv run doc-forge slides examples/slides_export/talk.md --out dist/slides
-uv run doc-forge docx examples/docx_export/示例.md --out dist/项目交接说明.docx --title "项目交接说明" --toc
 uv run doc-forge epub examples/epub_export/book --output dist/山海之间的离线手册.epub
 uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 uv run doc-forge html-site examples/site_export --out dist/阅读站点
@@ -318,28 +318,34 @@ pdftotext dist/离线文档交付指南.pdf - | head -n 40
 
 [`examples/pdf_export/README.md`](examples/pdf_export/README.md) 提供原创长文和复核步骤，覆盖本地图片、跨页表格与长代码。
 
-## 将 Markdown 导出为 Word
+## 将 Markdown 导出为可编辑的 Word 文档
 
-用 `docx` 将单个 Markdown 文件生成可继续编辑的 DOCX 文档。输入文件、输出文件和引用的图片都在本机处理：
+将一篇 UTF-8 Markdown 文档直接交付为 DOCX：
 
 ```sh
-uv run doc-forge docx examples/docx_export/示例.md \
-  --out dist/项目交接说明.docx \
-  --title "项目交接说明" \
-  --toc \
-  --header "Doc Forge 文档工坊"
+doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
 ```
 
-导出会保留标题层级、段落、有序与无序列表、表格、可点击链接、粗体、斜体、行内代码、代码块和本地图片。文档使用中文标题样式、页眉和中文页码，并保持标题与后续正文尽量排在一起。`--title` 设置文档标题，省略时使用首个一级标题或源文件名；`--toc` 在正文前插入可跳转并可在 Word 中更新的目录；`--header` 设置页眉文字，省略时使用文档标题。`-o`、`--out` 和 `--output` 均可指定输出文件。完整参数可运行 `uv run doc-forge docx --help` 查看。
+用 Word、LibreOffice 或兼容办公软件打开生成文件，即可继续修改正文、列表、代码和表格。导出会保留标题层级、段落、有序与无序列表、粗体、斜体、行内代码、代码块、表格、可点击链接和本地图片，并设置中文字体、页眉和页码。图片嵌入 DOCX，交付时只需发送生成的文件。
 
-常用参数如下：
+| 参数 | 用途 |
+| --- | --- |
+| `-o 路径`、`--out 路径`、`--output 路径` | 必填，指定 `.docx` 输出文件，自动创建上级目录 |
+| `--title "项目交接说明"` | 设置文档属性与默认页眉的标题；默认取首个一级标题或源文件名，正文标题仍以 Markdown 为准 |
+| `--toc` | 在正文前插入可跳转的目录，后续可在办公软件中更新 |
+| `--header "文档维护组"` | 自定义页眉文字，默认使用文档标题 |
 
-- `--title 标题` 设置文档标题，默认取首个一级标题或源文件名。
-- `--toc` 在正文前插入可在 Word 或 LibreOffice 中更新的目录。
-- `--header 页眉` 设置页眉文字，默认使用文档标题。
-- `-o 输出文件`、`--out 输出文件` 或 `--output 输出文件` 指定 DOCX 路径。
+例如，需要目录和自定义页眉时：
 
-生成后可在 Word 或 LibreOffice 中打开 DOCX，检查目录跳转、标题层级、表格、代码和图片，并按需更新目录。仓库示例包含一张随文嵌入的本地图片，可直接用于检查导出结果，详见 [`examples/docx_export/README.md`](examples/docx_export/README.md)。
+```sh
+doc-forge docx examples/docx_export/示例.md \
+  -o dist/项目交接说明.docx --title "项目交接说明" \
+  --toc --header "文档维护组"
+```
+
+图片路径相对于 Markdown 文件所在目录解析，推荐使用 PNG 或 JPEG。路径包含空格时可写为 `![交付流程](<assets/交付 流程.png>)`。远程图片需先下载到本地；SVG 图片需先转为 PNG 或 JPEG。导出过程在本机完成，无需联网。
+
+生成后检查标题导航、表格、代码和图片；使用 `--toc` 时，可在办公软件中“更新目录”以刷新页码。完整参数见 `doc-forge docx --help`，中文图文示例及复核步骤见 [`examples/docx_export/README.md`](examples/docx_export/README.md)。
 
 ## 发布 HTML、PDF 和 EPUB
 

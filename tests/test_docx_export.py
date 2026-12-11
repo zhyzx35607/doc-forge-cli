@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import struct
 import subprocess
 import sys
 import zipfile
-import zlib
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -12,17 +10,6 @@ from docx import Document
 import pytest
 
 from doc_forge.docx_export import export_docx
-
-
-def _tiny_png() -> bytes:
-    def chunk(kind: bytes, payload: bytes) -> bytes:
-        checksum = zlib.crc32(kind + payload)
-        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", checksum)
-
-    signature = b"\x89PNG\r\n\x1a\n"
-    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
-    pixels = zlib.compress(b"\x00\x20\x70\xaa")
-    return signature + chunk(b"IHDR", header) + chunk(b"IDAT", pixels) + chunk(b"IEND", b"")
 
 
 def test_docx_cli_exports_editable_markdown_formatting(tmp_path: Path) -> None:
@@ -88,20 +75,16 @@ def test_docx_cli_exports_editable_markdown_formatting(tmp_path: Path) -> None:
     )
 
 
-def test_docx_cli_embeds_local_image_and_table(tmp_path: Path) -> None:
-    image = tmp_path / "流程图.png"
-    image.write_bytes(_tiny_png())
-    source = tmp_path / "图文说明.md"
-    source.write_text(
-        "# 图文交付说明\n\n"
-        "| 阶段 | 交付物 |\n| --- | --- |\n| 校对 | 可编辑文档 |\n\n"
-        "![本地流程图](流程图.png)\n",
-        encoding="utf-8",
-    )
-    output = tmp_path / "图文说明.docx"
+def test_docx_cli_exports_real_example_and_reopens_for_editing(tmp_path: Path) -> None:
+    source = Path(__file__).resolve().parents[1] / "examples/docx_export/示例.md"
+    output = tmp_path / "交付文档" / "审阅稿.docx"
 
     result = subprocess.run(
-        [sys.executable, "-m", "doc_forge.cli", "docx", str(source), "-o", str(output)],
+        [
+            sys.executable, "-m", "doc_forge.cli", "docx", str(source),
+            "--output", str(output), "--title", "交接审阅稿",
+        ],
+        cwd=tmp_path,
         text=True,
         capture_output=True,
         check=False,
@@ -110,15 +93,53 @@ def test_docx_cli_embeds_local_image_and_table(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert output.is_file() and output.stat().st_size > 1_000
     document = Document(output)
-    assert "图文交付说明" in [paragraph.text for paragraph in document.paragraphs]
+    paragraphs = {paragraph.text: paragraph for paragraph in document.paragraphs}
+    assert paragraphs["项目交接说明"].style.name == "Heading 1"
+    assert paragraphs["交付流程"].style.name == "Heading 2"
+    assert paragraphs["导出前"].style.name == "Heading 3"
+    assert any("供同事接手时查阅和更新" in text for text in paragraphs)
+    assert any("uv run doc-forge docx" in text and "--title" in text for text in paragraphs)
+    assert document.core_properties.title == "交接审阅稿"
+    assert document.sections[0].header.paragraphs[0].text == "交接审阅稿"
     assert len(document.tables) == 1
-    assert [cell.text for cell in document.tables[0].rows[1].cells] == ["校对", "可编辑文档"]
+    assert [cell.text for cell in document.tables[0].rows[1].cells] == [
+        "标题与目录", "章节层级清晰，目录可导航", "文档维护人",
+    ]
     assert len(document.inline_shapes) == 1
 
     with zipfile.ZipFile(output) as archive:
         image_paths = [name for name in archive.namelist() if name.startswith("word/media/")]
         assert len(image_paths) == 1
-        assert archive.read(image_paths[0]) == image.read_bytes()
+        assert archive.read(image_paths[0]) == (source.parent / "assets/交付流程.png").read_bytes()
+        numbering = ElementTree.fromstring(archive.read("word/numbering.xml"))
+
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    word = "{" + ns["w"] + "}"
+    list_ids = []
+    for text, expected_start in (
+        ("整理 Markdown 正文和需要随文交付的本地图片。", "1"),
+        ("在 Word 或 LibreOffice 中打开导出的 DOCX。", "1"),
+        ("更新目录，并检查标题与正文是否对应。", "3"),
+    ):
+        num_id = paragraphs[text]._p.pPr.numPr.numId.val
+        list_ids.append(num_id)
+        num = numbering.find(f"w:num[@w:numId='{num_id}']/w:abstractNumId", ns)
+        abstract_id = num.get(f"{word}val")
+        start = numbering.find(
+            f"w:abstractNum[@w:abstractNumId='{abstract_id}']/w:lvl/w:start", ns,
+        )
+        assert start.get(f"{word}val") == expected_start
+    assert len(set(list_ids)) == 3
+    continuation = paragraphs["这段说明属于同一个步骤，继续编辑时不应多出编号。"]
+    assert continuation._p.pPr.numPr is None
+    nested = paragraphs["表格复核时，逐项检查交付要求与复核人。"]
+    assert nested.style.name == "List Bullet 2" and nested._p.pPr.numPr is not None
+
+    document.tables[0].cell(1, 1).text = "已完成复核"
+    document.save(output)
+    reopened = Document(output)
+    assert reopened.tables[0].cell(1, 1).text == "已完成复核"
+    assert len(reopened.inline_shapes) == 1
 
 
 def test_docx_export_rejects_wrong_extensions_and_overwrite(tmp_path: Path) -> None:

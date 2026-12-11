@@ -563,7 +563,9 @@ def make_parser() -> argparse.ArgumentParser:
         ),
         epilog=(
             "示例：doc-forge docx 文档.md -o 文档.docx --title 文档标题 --toc\n"
-            "      doc-forge docx 文档.md -o 文档.docx --header 部门名称"
+            "      doc-forge docx 文档.md -o 文档.docx --header 部门名称\n\n"
+            "本地 PNG、JPEG 等图片按 Markdown 所在目录解析并嵌入文档；"
+            "SVG 图片请先转换为 PNG，远程图片请先下载到本地。"
         ),
     )
     docx.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
@@ -571,7 +573,10 @@ def make_parser() -> argparse.ArgumentParser:
         "-o", "--output", "--out", dest="out", required=True, type=Path,
         metavar="输出文件", help="输出的 .docx 文件路径",
     )
-    docx.add_argument("--title", metavar="标题", help="文档标题，默认使用首个一级标题或文件名")
+    docx.add_argument(
+        "--title", metavar="标题",
+        help="文档属性与默认页眉的标题，默认使用首个一级标题或文件名",
+    )
     docx.add_argument("--toc", action="store_true", help="在正文前生成可更新的目录")
     docx.add_argument("--header", metavar="页眉", help="设置页眉文字，默认使用文档标题")
     docx.set_defaults(handler=_docx)

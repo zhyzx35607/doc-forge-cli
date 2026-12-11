@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 from pygments.formatters import HtmlFormatter
 from markdown_it.token import Token
 
-from doc_forge.render import _inline_text, _make_markdown, _set_heading_ids
+from doc_forge.render import _inline_text, _make_markdown, _set_heading_ids, resolve_local_image
 
 _PAGE_SIZES_MM = {
     "A3": (297, 420), "A4": (210, 297), "A5": (148, 210),
@@ -95,15 +95,7 @@ class _ResourceParser(HTMLParser):
         parsed = urlsplit(value)
         if parsed.scheme == "data":
             return value
-        if parsed.scheme and parsed.scheme.lower() != "file":
-            raise ValueError(f"PDF 仅嵌入本地图片，无法离线读取：{value}")
-        if parsed.netloc not in {"", "localhost"}:
-            raise ValueError(f"不支持网络路径图片：{value}")
-        path = Path(unquote(parsed.path)) if parsed.scheme else self.source_dir / unquote(parsed.path)
-        path = path.resolve()
-        if not path.is_file():
-            raise ValueError(f"图片文件不存在：{path}")
-        return path.as_uri()
+        return resolve_local_image(self.source_dir, value).as_uri()
 
     def _render_start(self, tag: str, attrs: list[tuple[str, str | None]], ending: str) -> None:
         rendered = []

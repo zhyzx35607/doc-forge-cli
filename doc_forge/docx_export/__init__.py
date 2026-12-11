@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 from docx import Document
 from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
@@ -16,7 +15,8 @@ from docx.image.exceptions import (
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
-from markdown_it import MarkdownIt
+
+from doc_forge.render import MARKDOWN_SUFFIXES, _make_markdown, resolve_local_image
 
 
 _MAX_IMAGE_WIDTH = Inches(6.25)
@@ -94,28 +94,14 @@ def _formatting_run(paragraph, text: str, marks: set[str], link: str | None = No
             properties.append(fonts)
 
 
-def _image_path(source_dir: Path, src: str) -> Path:
-    parsed = urlsplit(src)
-    if parsed.scheme and parsed.scheme.lower() != "file":
-        raise ValueError(f"DOCX 仅支持嵌入本地图片：{src}")
-    if parsed.netloc not in {"", "localhost"}:
-        raise ValueError(f"不支持网络路径图片：{src}")
-    decoded_path = unquote(parsed.path)
-    path = Path(decoded_path) if parsed.scheme else source_dir / decoded_path
-    path = path.resolve()
-    if not path.is_file():
-        raise ValueError(f"图片文件不存在：{path}")
-    return path
-
-
-def _append_image(paragraph, source_dir: Path, token) -> None:
+def _append_image(paragraph, source_dir: Path, token, max_width: int) -> None:
     src = token.attrGet("src") or ""
-    path = _image_path(source_dir, src)
+    path = resolve_local_image(source_dir, src)
     try:
         image = paragraph.add_run().add_picture(str(path))
         scale = min(
             1,
-            _MAX_IMAGE_WIDTH / image.width,
+            max_width / image.width,
             _MAX_IMAGE_HEIGHT / image.height,
         )
         if scale < 1:
@@ -134,7 +120,10 @@ def _append_image(paragraph, source_dir: Path, token) -> None:
         image._inline.docPr.set("descr", alt)
 
 
-def _append_inline(paragraph, token, source_dir: Path, bold: bool = False) -> None:
+def _append_inline(
+    paragraph, token, source_dir: Path, bold: bool = False,
+    image_width: int = _MAX_IMAGE_WIDTH,
+) -> None:
     marks: list[set[str]] = [set()]
     links: list[str | None] = []
     openings = {"strong_open": "strong", "em_open": "em", "s_open": "strike"}
@@ -164,7 +153,7 @@ def _append_inline(paragraph, token, source_dir: Path, bold: bool = False) -> No
                 current.add("strong")
             _formatting_run(paragraph, child.content, current, links[-1] if links else None)
         elif child.type == "image":
-            _append_image(paragraph, source_dir, child)
+            _append_image(paragraph, source_dir, child, image_width)
         elif child.type == "softbreak":
             paragraph.add_run(" ")
         elif child.type == "hardbreak":
@@ -173,11 +162,50 @@ def _append_inline(paragraph, token, source_dir: Path, bold: bool = False) -> No
             _formatting_run(paragraph, child.content, set(marks[-1]))
 
 
-def _list_style(list_types: list[str]) -> str:
-    kind = "Number" if list_types[-1] == "ordered_list_open" else "Bullet"
-    level = min(len(list_types), 3)
-    suffix = f" {level}" if level > 1 else ""
-    return f"List {kind}{suffix}"
+def _add_list_numbering(document, ordered: bool, depth: int, start: int) -> int:
+    """Give each Markdown list its own editable numbering sequence."""
+    numbering = document.part.numbering_part.element
+    abstract_id = max(
+        int(item.get(qn("w:abstractNumId")))
+        for item in numbering.findall(qn("w:abstractNum"))
+    ) + 1
+    abstract = OxmlElement("w:abstractNum")
+    abstract.set(qn("w:abstractNumId"), str(abstract_id))
+    level_type = OxmlElement("w:multiLevelType")
+    level_type.set(qn("w:val"), "singleLevel")
+    abstract.append(level_type)
+    level = OxmlElement("w:lvl")
+    level.set(qn("w:ilvl"), "0")
+    for tag, value in (("start", str(start)), ("numFmt", "decimal" if ordered else "bullet"),
+                       ("lvlText", "%1." if ordered else "•"), ("lvlJc", "left")):
+        element = OxmlElement(f"w:{tag}")
+        element.set(qn("w:val"), value)
+        level.append(element)
+    properties = OxmlElement("w:pPr")
+    indent = OxmlElement("w:ind")
+    indent.set(qn("w:left"), str(720 * depth))
+    indent.set(qn("w:hanging"), "360")
+    properties.append(indent)
+    level.append(properties)
+    abstract.append(level)
+    numbering.insert_element_before(abstract, "w:num")
+    return numbering.add_num(abstract_id).numId
+
+
+def _format_list_paragraph(paragraph, item: dict, depth: int) -> None:
+    paragraph.paragraph_format.left_indent = Inches(0.5 * depth)
+    if item["first_paragraph"]:
+        kind = "Number" if item["ordered"] else "Bullet"
+        suffix = f" {min(depth, 3)}" if depth > 1 else ""
+        paragraph.style = f"List {kind}{suffix}"
+        paragraph.paragraph_format.first_line_indent = Inches(-0.25)
+        numbering = paragraph._p.get_or_add_pPr().get_or_add_numPr()
+        numbering.get_or_add_ilvl().val = 0
+        numbering.get_or_add_numId().val = item["num_id"]
+        item["first_paragraph"] = False
+    else:
+        paragraph.style = "List Paragraph"
+        paragraph.paragraph_format.first_line_indent = Inches(0)
 
 
 def _set_cell_shading(cell, color: str) -> None:
@@ -187,21 +215,21 @@ def _set_cell_shading(cell, color: str) -> None:
     properties.append(shading)
 
 
-def _add_code(document, content: str) -> None:
-    for line in content.rstrip("\n").split("\n") or [""]:
-        paragraph = document.add_paragraph()
-        paragraph.paragraph_format.left_indent = Inches(0.25)
-        paragraph.paragraph_format.right_indent = Inches(0.15)
-        paragraph.paragraph_format.space_before = Pt(0)
-        paragraph.paragraph_format.space_after = Pt(0)
-        paragraph.paragraph_format.keep_together = True
-        properties = paragraph._p.get_or_add_pPr()
-        shading = OxmlElement("w:shd")
-        shading.set(qn("w:fill"), "F2F4F7")
-        properties.append(shading)
-        run = paragraph.add_run(line or " ")
-        _set_run_fonts(run, "Consolas")
-        run.font.size = Pt(9)
+def _add_code(document, content: str, list_depth: int = 0):
+    paragraph = document.add_paragraph()
+    paragraph.paragraph_format.left_indent = Inches(0.25 + 0.5 * list_depth)
+    paragraph.paragraph_format.right_indent = Inches(0.15)
+    paragraph.paragraph_format.space_before = Pt(0)
+    paragraph.paragraph_format.space_after = Pt(6)
+    paragraph.paragraph_format.line_spacing = 1
+    properties = paragraph._p.get_or_add_pPr()
+    shading = OxmlElement("w:shd")
+    shading.set(qn("w:fill"), "F2F4F7")
+    properties.append(shading)
+    run = paragraph.add_run(content.removesuffix("\n"))
+    _set_run_fonts(run, "Consolas")
+    run.font.size = Pt(9)
+    return paragraph
 
 
 def _add_table(document, tokens: list, start: int, source_dir: Path) -> int:
@@ -247,7 +275,10 @@ def _add_table(document, tokens: list, start: int, source_dir: Path) -> int:
                     _set_cell_shading(cell, "E8EEF7")
                 cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
                 if cell_token is not None:
-                    _append_inline(cell.paragraphs[0], cell_token, source_dir, bold=is_header)
+                    _append_inline(
+                        cell.paragraphs[0], cell_token, source_dir, bold=is_header,
+                        image_width=max(Inches(0.1), (cell.width or _MAX_IMAGE_WIDTH) - Inches(0.2)),
+                    )
     return index
 
 
@@ -435,7 +466,7 @@ def export_docx(
     output = Path(output).expanduser().resolve()
     if not source.is_file():
         raise ValueError(f"Markdown 文件不存在：{source}")
-    if source.suffix.lower() not in {".md", ".markdown", ".mdown"}:
+    if source.suffix.lower() not in MARKDOWN_SUFFIXES:
         raise ValueError("DOCX 源文件必须是 Markdown 文件")
     if source == output:
         raise ValueError("DOCX 输出文件不能覆盖 Markdown 源文件")
@@ -447,7 +478,9 @@ def export_docx(
         raise ValueError("页眉内容不能为空")
 
     markdown = source.read_text(encoding="utf-8")
-    tokens = MarkdownIt("default", {"html": False, "linkify": False}).parse(markdown)
+    parser = _make_markdown("zh")
+    parser.options["html"] = False
+    tokens = parser.parse(markdown)
     headings = _heading_tokens(tokens)
     first_heading = next((label for level, label in headings if level == 1), None)
     document_title = (title.strip() if title else None) or first_heading or source.stem
@@ -456,7 +489,7 @@ def export_docx(
     if toc and headings:
         _add_toc(document, headings)
 
-    list_types: list[str] = []
+    lists: list[dict] = []
     quote_depth = 0
     pending_style: str | None = None
     heading_index = 0
@@ -468,27 +501,46 @@ def export_docx(
         if token.type == "heading_open":
             pending_style = f"Heading {token.tag[1:]}"
         elif token.type == "paragraph_open":
-            if list_types:
-                pending_style = _list_style(list_types)
-            elif quote_depth:
+            if quote_depth:
                 pending_style = "Quote"
             else:
                 pending_style = None
         elif token.type == "inline":
             paragraph = document.add_paragraph(style=pending_style)
             paragraph.paragraph_format.widow_control = True
-            _append_inline(paragraph, token, source_dir)
+            if lists:
+                _format_list_paragraph(paragraph, lists[-1], len(lists))
+                if pending_style and pending_style.startswith("Heading "):
+                    paragraph.style = pending_style
+            _append_inline(
+                paragraph, token, source_dir,
+                image_width=max(Inches(0.1), _MAX_IMAGE_WIDTH - Inches(0.5 * len(lists))),
+            )
             if pending_style and pending_style.startswith("Heading "):
                 _add_bookmark(paragraph, heading_index + 1, f"docforge_heading_{heading_index + 1}")
                 heading_index += 1
             pending_style = None
         elif token.type in {"fence", "code_block"}:
-            _add_code(document, token.content)
+            paragraph = _add_code(document, token.content, len(lists))
+            if lists and lists[-1]["first_paragraph"]:
+                _format_list_paragraph(paragraph, lists[-1], len(lists))
         elif token.type in {"bullet_list_open", "ordered_list_open"}:
-            list_types.append(token.type)
+            ordered = token.type == "ordered_list_open"
+            start_number = token.attrGet("start")
+            lists.append({
+                "ordered": ordered,
+                "num_id": _add_list_numbering(
+                    document, ordered, len(lists) + 1,
+                    start_number if start_number is not None else 1,
+                ),
+                "first_paragraph": True,
+            })
+        elif token.type == "list_item_open":
+            lists[-1]["first_paragraph"] = True
+            if tokens[index + 1].type in {"bullet_list_open", "ordered_list_open", "table_open", "hr", "list_item_close"}:
+                _format_list_paragraph(document.add_paragraph(), lists[-1], len(lists))
         elif token.type in {"bullet_list_close", "ordered_list_close"}:
-            if list_types:
-                list_types.pop()
+            lists.pop()
         elif token.type == "blockquote_open":
             quote_depth += 1
         elif token.type == "blockquote_close":

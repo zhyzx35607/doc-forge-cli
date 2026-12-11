@@ -160,6 +160,21 @@ def _local_target(href: str, source_page: Path, source_root: Path) -> tuple[Path
     return target, parsed.path, parsed.fragment
 
 
+def resolve_local_image(source_dir: Path, src: str) -> Path:
+    """Resolve an offline image URL relative to its Markdown document."""
+    parsed = urlsplit(src)
+    if parsed.scheme and parsed.scheme.lower() != "file":
+        raise ValueError(f"仅支持嵌入本地图片：{src}")
+    if parsed.netloc not in {"", "localhost"}:
+        raise ValueError(f"不支持网络路径图片：{src}")
+    decoded_path = unquote(parsed.path)
+    path = Path(decoded_path) if parsed.scheme else source_dir / decoded_path
+    path = path.resolve()
+    if not path.is_file():
+        raise ValueError(f"图片文件不存在：{path}")
+    return path
+
+
 def _rewrite_local_links(tokens: list, page: Page, source_root: Path, output_root: Path, page_by_source: dict[Path, Page], warnings: list[str]) -> None:
     for token in tokens:
         if token.type == "inline" and token.children:
