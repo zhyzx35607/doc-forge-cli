@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="220" viewBox="0 0 900 220" role="img" aria-labelledby="title desc">
+  <title id="title">资料流转图</title>
+  <desc id="desc">整理本地 Markdown 与图片，构建阅读站，复制目录后离线阅读。</desc>
+  <rect width="900" height="220" rx="20" fill="#f3f6fb"/>
+  <g font-family="sans-serif" text-anchor="middle">
+    <rect x="30" y="46" width="240" height="128" rx="14" fill="#ffffff" stroke="#b6c8e0" stroke-width="2"/>
+    <rect x="330" y="46" width="240" height="128" rx="14" fill="#e6eefb" stroke="#6e95d2" stroke-width="2"/>
+    <rect x="630" y="46" width="240" height="128" rx="14" fill="#e6f4ee" stroke="#70a88d" stroke-width="2"/>
+    <g fill="#17304e" font-size="25" font-weight="700">
+      <text x="150" y="98">整理资料</text>
+      <text x="450" y="98">构建阅读站</text>
+      <text x="750" y="98">离线阅读</text>
+    </g>
+    <g fill="#42556d" font-size="18">
+      <text x="150" y="137">Markdown · 本地图片</text>
+      <text x="450" y="137">doc-forge site</text>
+      <text x="750" y="137">目录 · 搜索 · 跳转</text>
+    </g>
+  </g>
+  <g fill="#6e95d2">
+    <path d="M283 105h24V96l16 14-16 14v-9h-24z"/>
+    <path d="M583 105h24V96l16 14-16 14v-9h-24z"/>
+  </g>
+</svg>
