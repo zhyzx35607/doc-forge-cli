@@ -25,3 +25,14 @@ pdftotext -layout .tmp/长文示例.pdf .tmp/长文示例.txt
 - 查看本地流程图是否显示、文字是否清晰；检查长代码末尾的 `报告.pdf`、`PRINTABLEEND` 都在纸张内。
 
 确认机器已安装项目的 Python 依赖、WeasyPrint 所需的系统渲染库和中文字体后，断开网络，再次运行生成命令并打开 PDF。图片和指定字体使用本地文件，不需要远程资源。
+
+## 实测记录
+
+本次验证环境为 WeasyPrint 70.0、Pango 1.52.1、Fontconfig 2.15.0、Poppler 24.02.0、pypdf 7.2.0、fonttools 4.69.1。普通导出产物 `.tmp/artifacts/中文长文.pdf` 与断网产物 `.tmp/artifacts/中文长文-断网.pdf` 均为 A4 共 7 页；已检查中文文本提取、字体嵌入和本地图片。阅读器中实际用鼠标点击目录“收集本地资源”后定位到第 3/7 页，点击书签“代码示例”后定位到第 5/7 页。
+
+普通导出与独立网络命名空间中的断网生成命令均已成功：
+
+```sh
+.tmp/venv/bin/doc-forge pdf examples/pdf_export/长文示例.md -o .tmp/artifacts/中文长文.pdf
+TMPDIR="$PWD/.tmp" XDG_CACHE_HOME="$PWD/.tmp/cache" unshare -n .tmp/venv/bin/doc-forge pdf examples/pdf_export/长文示例.md -o .tmp/artifacts/中文长文-断网.pdf
+```
