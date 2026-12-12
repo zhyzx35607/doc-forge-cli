@@ -3,7 +3,7 @@
 Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markdown 文件夹构建为可搜索的离线手册、带章节导航的离线文档站或 EPUB 电子书，从 OpenAPI 3.0 或 3.1 文件生成接口手册，把讲稿导出为离线 HTML 幻灯片，将单篇 Markdown 转为可编辑的 Word 文档或带目录书签的中文 PDF，也能将任务清单制作为可勾选并记住进度的操作手册，并把 Markdown 表格批量导出为 CSV。
 
 - **离线演示：** 用 `---` 分页，键盘翻页、目录跳转、查看讲者备注、切换明暗主题并放大图片，浏览器按每页一张打印为 PDF。
-- **离线阅读：** 用 `doc-forge site` 将 Markdown 文件夹生成带文件树、页内标题导航和中文全文搜索的阅读站，直接打开首页即可使用。
+- **离线阅读：** 用 `doc-forge site build` 将 Markdown 文件夹生成带文件树、页内标题导航和中文全文搜索的阅读站，直接打开首页即可使用。
 - **文档交付：** 从 Markdown 文件夹构建可搜索手册或带前后篇导航的离线文档站，打包本地资源，导出 HTML、PDF 和 EPUB，也可将单篇 Markdown 转为可编辑的 Word 文档或排版为带目录和书签的 PDF。
 - **内容整理：** 从 OpenAPI 生成接口手册，用 CSV 与模板批量生成文档，将 Markdown 表格导出为 CSV，比较手册版本并起草发布说明。
 
@@ -13,7 +13,7 @@ Doc Forge 是一组在本机运行的 Markdown 文档工具。它可以将 Markd
 
 ```sh
 python3 -m pip install .
-doc-forge site examples/reading_site --out dist/reading-site
+doc-forge site build examples/reading_site --out dist/reading-site
 doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
 table-export examples/table_export/documents/交付计划.md -o dist/tables
 doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
@@ -36,7 +36,7 @@ doc-forge pdf examples/pdf_export/长文示例.md -o dist/长文示例.pdf
 
 ```sh
 uv sync
-uv run doc-forge site examples/reading_site --out dist/reading-site
+uv run doc-forge site build examples/reading_site --out dist/reading-site
 uv run doc-forge docx examples/docx_export/示例.md -o dist/项目交接说明.docx
 uv run table-export examples/table_export/documents/交付计划.md -o dist/tables
 uv run doc-forge slides examples/slides_export/talk.md -o dist/offline-talk
@@ -160,10 +160,10 @@ PY
 将项目资料按目录放好，运行：
 
 ```sh
-doc-forge site examples/reading_site --out dist/reading-site
+doc-forge site build examples/reading_site --out dist/reading-site
 ```
 
-直接用浏览器打开输出目录中的 `index.html`。页面提供文件树、当前文档的标题目录和中文全文搜索；搜索结果附带正文片段，点击即可跳到对应文档中的段落。所有页面、搜索数据、样式和脚本都在本地，通过 `file://` 打开也能搜索和跳转。
+直接用浏览器打开 `dist/reading-site/index.html`，不需要启动本机服务器。页面提供文件树、当前文档的标题目录和中文全文搜索；搜索结果附带正文片段，点击即可阅读对应内容。所有页面、搜索数据、样式和脚本都在本地，通过 `file://` 打开也能搜索和跳转；手机或窄窗口也可收起导航后阅读。
 
 源目录可以保留现有层级，例如：
 
@@ -182,9 +182,11 @@ doc-forge site examples/reading_site --out dist/reading-site
 
 文档间使用相对链接，例如 `[更新资料](维护/更新资料.md#更新资料)`；图片路径相对于当前 Markdown 文件，例如 `![资料流转图](../assets/资料流转.svg)`。生成时会转换文档链接并复制本地图片，保留代码块和标题层级。需要离线显示的图片应先保存在文档目录中。
 
-`--out`（也可写作 `-o` 或 `--output`）指定输出目录；用 `--title "项目资料库"` 设置站点名称。完整参数见 `doc-forge site --help`。
+`--out`（也可写作 `-o` 或 `--output`）指定输出目录；用 `--title "项目资料库"` 设置站点名称。完整参数见 `doc-forge site build --help`。原有的 `doc-forge site 源目录 --out 输出目录` 写法仍可使用。
 
-仓库的 [`examples/reading_site`](examples/reading_site) 包含多级中文文档、跨文档标题链接、代码和本地图片。构建后断开网络，再打开首页，搜索“离线交接”，点击结果并确认跳到正文；随后沿“开始阅读 → 更新资料 → 常见问题”的链接阅读，并查看资料流转图。把整个输出目录复制到另一台电脑后，仍可直接打开阅读。
+仓库的 [`examples/reading_site`](examples/reading_site) 包含多级中文文档、跨文档标题链接、代码和本地图片。构建后断开网络，再打开首页，搜索“离线交接”，点击结果并阅读正文；随后沿“开始阅读 → 更新资料 → 常见问题”的链接阅读，点击页内标题目录，并确认资料流转图正常显示。
+
+交给同事时，将整个 `dist/reading-site/` 目录打包或复制到移动存储设备，接收方解压后打开其中的 `index.html` 即可。请保留生成目录中的资源文件及目录层级。源 Markdown 修改后，重新运行同一条构建命令并分发更新后的整个目录；搜索索引也会随之更新。文中的外部网址仍需网络访问，要离线交付的图片请放在源目录中。
 
 ## 构建 Markdown 手册
 

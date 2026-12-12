@@ -93,6 +93,20 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
     )
     if not files:
         raise ValueError(f"目录中没有 Markdown 文档：{source}")
+    output_sources: dict[Path, Path] = {}
+    output_paths: dict[Path, Path] = {}
+    for file in files:
+        relative = file.relative_to(source)
+        output_relative = relative.with_suffix(".html")
+        if relative.parent == Path(".") and relative.stem.casefold() == "index":
+            output_relative = Path("index.html")
+        previous = output_sources.get(output_relative)
+        if previous is not None:
+            first = previous.relative_to(source).as_posix()
+            second = relative.as_posix()
+            raise ValueError(f"文档输出路径冲突：{first} 与 {second} 都将生成 {output_relative.as_posix()}")
+        output_sources[output_relative] = file
+        output_paths[file] = output_relative
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
@@ -101,9 +115,7 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
     pages: list[Page] = []
     for file in files:
         relative = file.relative_to(source)
-        output_relative = relative.with_suffix(".html")
-        if relative.parent == Path(".") and relative.stem.casefold() == "index":
-            output_relative = Path("index.html")
+        output_relative = output_paths[file]
         page_output = output / output_relative
         page = Page(file, relative, page_output, markdown.parse(file.read_text(encoding="utf-8")))
         page.title, page.headings = _set_heading_ids(page.tokens)

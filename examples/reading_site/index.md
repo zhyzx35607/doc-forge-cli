@@ -19,7 +19,7 @@
 在安装了 Doc Forge 的项目目录中运行：
 
 ```sh
-doc-forge site examples/reading_site --out dist/reading-site
+doc-forge site build examples/reading_site --out dist/reading-site
 ```
 
 用浏览器直接打开 `dist/reading-site/index.html`。如果源资料发生变化，重新运行同一条命令即可更新阅读站。
