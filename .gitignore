@@ -10,6 +10,7 @@ dist/
 
 # Temporary output from real browser smoke checks.
 /doc-forge-checklist-*/
+/doc-forge-openapi-smoke-*/
 **/browser-profile/
 **/chrome-profile/
 **/playwright_*profile*/
