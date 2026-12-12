@@ -7,8 +7,6 @@
 from __future__ import annotations
 
 import html
-import json
-import os
 import shutil
 import warnings
 from pathlib import Path
@@ -17,62 +15,16 @@ from urllib.parse import quote, urlsplit
 from doc_forge.render import (
     MARKDOWN_SUFFIXES,
     Page,
-    _inline_text,
     _make_markdown,
     _plain_text,
     _rewrite_local_links,
     _set_heading_ids,
     _local_target,
 )
-from doc_forge.reading_site import _display_name, _sections, _toc, _tree
+from doc_forge.reading_site import _display_name, _search_script, _sections, _toc, _tree
 
 _ASSET_DIR = Path(__file__).parent / "assets"
 _STATIC_DIR = "_offline_site"
-
-
-def _fallback_template() -> str:
-    """资源未安装时仍生成一个可读的最小页面。
-
-    正常安装会从 ``offline_site/assets/template.html`` 读取完整模板；回退模板
-    让源码检出后直接运行构建命令也能得到可用页面。
-    """
-    return (
-        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>{{TITLE}} · {{SITE_TITLE}}</title>'
-        '<link rel="stylesheet" href="{{ASSET_PREFIX}}_offline_site/offline-site.css">'
-        '</head><body data-site-root="{{ASSET_PREFIX}}"><header>'
-        '<a href="{{ASSET_PREFIX}}index.html">{{SITE_TITLE}}</a>'
-        '<label for="site-search">搜索</label><input id="site-search" type="search" '
-        'placeholder="搜索文档、段落…"></header><aside>{{TREE}}</aside>'
-        '<main><article>{{CONTENT}}</article><nav>{{TOC}}</nav></main>'
-        '<section id="search-panel" hidden><p id="search-status"></p>'
-        '<ol id="search-results"></ol><p id="search-empty"></p></section>'
-        '<div id="search-backdrop" hidden></div>'
-        '<script src="{{ASSET_PREFIX}}_offline_site/search-index.js" defer></script>'
-        '<script src="{{ASSET_PREFIX}}_offline_site/offline-site.js" defer></script>'
-        '</body></html>'
-    )
-
-
-def _load_template() -> str:
-    template = _ASSET_DIR / "template.html"
-    return template.read_text(encoding="utf-8") if template.is_file() else _fallback_template()
-
-
-def _copy_assets(static: Path) -> None:
-    static.mkdir(parents=True, exist_ok=True)
-    fallback_css = (
-        "body{font:16px/1.6 system-ui,sans-serif;max-width:72rem;margin:auto;padding:1rem}"
-        "img{max-width:100%;height:auto}pre{overflow:auto;background:#f4f4f4;padding:1rem}"
-    )
-    fallback_js = ""
-    for name, fallback in (("offline-site.css", fallback_css), ("offline-site.js", fallback_js)):
-        source = _ASSET_DIR / name
-        if source.is_file():
-            shutil.copy2(source, static / name)
-        else:
-            (static / name).write_text(fallback, encoding="utf-8")
 
 
 def _iter_tokens(tokens: list):
@@ -119,23 +71,8 @@ def _copy_referenced_assets(assets: set[Path], source_root: Path, output_root: P
         shutil.copy2(asset, destination)
 
 
-def _search_script(pages: list[Page], output: Path) -> str:
-    data = {
-        "pages": [
-            {
-                "title": page.title,
-                "path": quote(page.output.relative_to(output).as_posix(), safe="/@:+-._~"),
-                "sections": page._sections,  # type: ignore[attr-defined]
-            }
-            for page in pages
-        ]
-    }
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    return f"window.DOC_FORGE_SEARCH={payload};\n"
-
-
 def build_offline_site(source: Path, output: Path, title: str | None = None) -> Path:
-    """将 Markdown 目录构建为自包含离线站，返回生成的 ``index.html`` 路径."""
+    """将 Markdown 目录构建为自包含离线站，返回生成的 ``index.html`` 路径。"""
     source = Path(source).resolve()
     output = Path(output).resolve()
     if not source.is_dir():
@@ -163,7 +100,10 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
     pages: list[Page] = []
     for file in files:
         relative = file.relative_to(source)
-        page_output = output / relative.with_suffix(".html")
+        output_relative = relative.with_suffix(".html")
+        if relative.parent == Path(".") and relative.stem.casefold() == "index":
+            output_relative = Path("index.html")
+        page_output = output / output_relative
         page = Page(file, relative, page_output, markdown.parse(file.read_text(encoding="utf-8")))
         page.title, page.headings = _set_heading_ids(page.tokens)
         page.title = page.title or _display_name(relative)
@@ -206,7 +146,7 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
         index_output = root_index.output
     site_title = title or source.name.replace("-", " ").replace("_", " ").strip() or "离线文档"
 
-    template = _load_template()
+    template = (_ASSET_DIR / "template.html").read_text(encoding="utf-8")
     for page in pages:
         page.output.parent.mkdir(parents=True, exist_ok=True)
         prefix = "../" * len(page.output.parent.relative_to(output).parts)
@@ -224,7 +164,9 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
         page.output.write_text(rendered, encoding="utf-8")
 
     static = output / _STATIC_DIR
-    _copy_assets(static)
+    static.mkdir(parents=True, exist_ok=True)
+    for name in ("offline-site.css", "offline-site.js"):
+        shutil.copy2(_ASSET_DIR / name, static / name)
     (static / "search-index.js").write_text(_search_script(pages, output), encoding="utf-8")
     for warning in dict.fromkeys(link_warnings):
         warnings.warn(warning, UserWarning, stacklevel=2)
