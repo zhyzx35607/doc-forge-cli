@@ -41,31 +41,46 @@ class Page:
 
 
 class _TextExtractor(HTMLParser):
+    block_tags = {
+        "address", "article", "aside", "blockquote", "body", "br", "caption", "dd",
+        "details", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer",
+        "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main",
+        "nav", "ol", "p", "pre", "section", "summary", "table", "tbody", "td",
+        "tfoot", "th", "thead", "tr", "ul",
+    }
+
     def __init__(self, *, include_code: bool = False) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
-        self.hidden = 0
+        self.suppressed: list[str] = []
         self.hidden_tags = {"script", "style"} if include_code else {"script", "style", "pre"}
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self.hidden_tags:
-            self.hidden += 1
+        if not self.suppressed and tag in self.block_tags:
+            self.parts.append(" ")
+        if tag in self.hidden_tags or (
+            tag == "a" and "heading-anchor" in (dict(attrs).get("class") or "").split()
+        ):
+            self.suppressed.append(tag)
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in self.hidden_tags and self.hidden:
-            self.hidden -= 1
+        if self.suppressed:
+            if self.suppressed[-1] == tag:
+                self.suppressed.pop()
+            return
+        if tag in self.block_tags:
+            self.parts.append(" ")
 
     def handle_data(self, data: str) -> None:
-        if not self.hidden:
-            value = " ".join(data.split())
-            if value:
-                self.parts.append(value)
+        if not self.suppressed:
+            self.parts.append(data)
 
 
 def _plain_text(markup: str, *, include_code: bool = False) -> str:
     parser = _TextExtractor(include_code=include_code)
     parser.feed(markup)
-    return " ".join(parser.parts)
+    parser.close()
+    return " ".join("".join(parser.parts).split())
 
 
 def _slug(text: str) -> str:
