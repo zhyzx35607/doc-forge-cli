@@ -316,6 +316,21 @@ def _chapter_ids(page_files: list[Path], source: Path) -> dict[str, str]:
     }
 
 
+def _pdf_code_spacing(markup: str) -> str:
+    def preserve_spacing(match: re.Match[str]) -> str:
+        opening, content, closing = match.groups()
+        if not re.search(r'\bclass="[^\"]*\bcodehilite\b[^\"]*"', opening):
+            return match.group(0)
+        content = re.sub(
+            r'</span>(?:<span class="w">([ \t]+)</span>|([ \t]+))(?=<span\b)',
+            lambda separator: f"{separator.group(1) or separator.group(2)}</span>",
+            content,
+        )
+        return f"{opening}{content}{closing}"
+
+    return re.sub(r"(<pre\b[^>]*>)(.*?)(</pre>)", preserve_spacing, markup, flags=re.DOTALL)
+
+
 def _pdf_markup(
     site: Path,
     page_files: list[Path],
@@ -376,7 +391,7 @@ def _pdf_markup(
                 return urlunsplit((target.scheme, target.netloc, target.path, parsed.query, parsed.fragment))
             return value
 
-        converted = _serialize(body, transform)
+        converted = _pdf_code_spacing(_serialize(body, transform))
         headings = _HeadingParser()
         headings.feed(body)
         document_pages.append((relative, chapter_ids[relative], converted, headings.headings))

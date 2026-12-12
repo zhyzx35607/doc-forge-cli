@@ -159,7 +159,7 @@ def main() -> int:
     if "openapi-docs" not in help_text:
         raise RuntimeError("当前安装的 doc-forge 未注册 openapi-docs 命令，请重新安装当前仓库。")
 
-    with tempfile.TemporaryDirectory(prefix="doc-forge-openapi-smoke-", dir=ROOT) as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="doc-forge-openapi-smoke-") as temp_dir:
         base = Path(temp_dir)
         outputs = []
         for extension in ("json", "yaml"):
