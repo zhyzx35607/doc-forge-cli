@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="纸舟图书服务 API 离线手册">
+  <title>Loan · 纸舟图书服务 API</title>
+  <link rel="stylesheet" href="../_docforge/style.css">
+  
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="../">纸舟图书服务 API</a><div class="tools"><a href="../_docforge/search.html">搜索</a><a download="handbook.zip" href="../handbook.zip">下载 ZIP</a></div></header>
+  <div class="layout"><aside class="sidebar"><nav aria-label="手册页面"><ul><li><a href="../index.html">纸舟图书服务 API 接口手册</a></li><li class="folder"><span>报告</span><ul><li><a href="../reports/openapi-report.html">OpenAPI 生成报告：纸舟图书服务</a></li></ul></li><li class="folder"><span>数据结构</span><ul><li><a href="api-error.html">ApiError</a></li><li><a href="book.html">Book</a></li><li><a href="create-loan.html">CreateLoan</a></li><li><a href="loan.html" aria-current="page">Loan</a></li></ul></li><li class="folder"><span>标签</span><ul><li class="folder"><span>借阅管理</span><ul><li><a href="../tags/item-2/create-loan.html">创建借阅记录</a></li><li><a href="../tags/item-2/index.html">借阅管理 接口</a></li></ul></li><li class="folder"><span>书目管理</span><ul><li><a href="../tags/item/get-book.html">查看图书详情</a></li><li><a href="../tags/item/index.html">书目管理 接口</a></li><li><a href="../tags/item/list-books.html">查询书目</a></li></ul></li></ul></li></ul></nav></aside>
+    <main class="content"><h1 id="loan">Loan<a class="heading-anchor" href="#loan" aria-label="跳转到此标题">#</a></h1><p>已登记的借阅记录。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型</th>
+<th>必填</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>string</td>
+<td>是</td>
+<td>借阅记录编号。</td>
+</tr>
+<tr>
+<td><code>bookId</code></td>
+<td>string</td>
+<td>是</td>
+<td>借阅图书编号。</td>
+</tr>
+<tr>
+<td><code>memberId</code></td>
+<td>string</td>
+<td>是</td>
+<td>借阅人编号。</td>
+</tr>
+<tr>
+<td><code>dueDate</code></td>
+<td>string (date)</td>
+<td>是</td>
+<td>应还日期。</td>
+</tr>
+</tbody>
+</table>
+<footer><a href="../_docforge/search.html">搜索本手册</a><span>由 Doc Forge 生成</span></footer></main>
+  </div>
+  
+  <script src="../_docforge/app.js" defer></script>
+  
+</body></html>

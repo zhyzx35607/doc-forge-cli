@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="纸舟图书服务 API 离线手册">
+  <title>查询书目 · 纸舟图书服务 API</title>
+  <link rel="stylesheet" href="../../_docforge/style.css">
+  
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="../../">纸舟图书服务 API</a><div class="tools"><a href="../../_docforge/search.html">搜索</a><a download="handbook.zip" href="../../handbook.zip">下载 ZIP</a></div></header>
+  <div class="layout"><aside class="sidebar"><nav aria-label="手册页面"><ul><li><a href="../../index.html">纸舟图书服务 API 接口手册</a></li><li class="folder"><span>报告</span><ul><li><a href="../../reports/openapi-report.html">OpenAPI 生成报告：纸舟图书服务</a></li></ul></li><li class="folder"><span>数据结构</span><ul><li><a href="../../schemas/api-error.html">ApiError</a></li><li><a href="../../schemas/book.html">Book</a></li><li><a href="../../schemas/create-loan.html">CreateLoan</a></li><li><a href="../../schemas/loan.html">Loan</a></li></ul></li><li class="folder"><span>标签</span><ul><li class="folder"><span>借阅管理</span><ul><li><a href="../item-2/create-loan.html">创建借阅记录</a></li><li><a href="../item-2/index.html">借阅管理 接口</a></li></ul></li><li class="folder"><span>书目管理</span><ul><li><a href="get-book.html">查看图书详情</a></li><li><a href="index.html">书目管理 接口</a></li><li><a href="list-books.html" aria-current="page">查询书目</a></li></ul></li></ul></li></ul></nav></aside>
+    <main class="content"><h1 id="查询书目">查询书目<a class="heading-anchor" href="#%E6%9F%A5%E8%AF%A2%E4%B9%A6%E7%9B%AE" aria-label="跳转到此标题">#</a></h1><p><code>GET /books</code></p>
+<p>按关键词筛选图书，并返回分页结果。</p>
+<h2 id="认证方式">认证方式<a class="heading-anchor" href="#%E8%AE%A4%E8%AF%81%E6%96%B9%E5%BC%8F" aria-label="跳转到此标题">#</a></h2><p>可使用以下任一组认证要求：</p>
+<ol>
+<li><code>bearerAuth</code> (HTTP 认证（bearer）)</li>
+</ol>
+<h2 id="参数">参数<a class="heading-anchor" href="#%E5%8F%82%E6%95%B0" aria-label="跳转到此标题">#</a></h2><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>位置</th>
+<th>类型</th>
+<th>必填</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>q</code></td>
+<td>查询</td>
+<td>string</td>
+<td>否</td>
+<td>匹配书名或作者的关键词。</td>
+</tr>
+<tr>
+<td><code>limit</code></td>
+<td>查询</td>
+<td>integer</td>
+<td>否</td>
+<td>最多返回的图书数量。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="响应">响应<a class="heading-anchor" href="#%E5%93%8D%E5%BA%94" aria-label="跳转到此标题">#</a></h2><h3 id="200-符合条件的图书列表"><code>200</code> — 符合条件的图书列表。<a class="heading-anchor" href="#200-%E7%AC%A6%E5%90%88%E6%9D%A1%E4%BB%B6%E7%9A%84%E5%9B%BE%E4%B9%A6%E5%88%97%E8%A1%A8" aria-label="跳转到此标题">#</a></h3><p>媒体类型： <code>application/json</code>；数据结构： <code>array of object</code>.</p>
+<p><strong>两本匹配的图书</strong></p>
+<pre class="codehilite"><code><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"author"</span><span class="p">:</span><span class="w"> </span><span class="s2">"林夏"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"available"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"bk-1042"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"publishedYear"</span><span class="p">:</span><span class="w"> </span><span class="mi">2021</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"海边的房间"</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"author"</span><span class="p">:</span><span class="w"> </span><span class="s2">"周予"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"available"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"bk-1077"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"publishedYear"</span><span class="p">:</span><span class="w"> </span><span class="mi">2019</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"海边邮局"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">]</span>
+</code></pre>
+<p>数据结构：</p>
+<ul>
+<li><a href="../../schemas/book.html">Book</a> — 馆藏图书的公开信息。</li>
+</ul>
+<h3 id="401-缺少或无效的访问令牌"><code>401</code> — 缺少或无效的访问令牌。<a class="heading-anchor" href="#401-%E7%BC%BA%E5%B0%91%E6%88%96%E6%97%A0%E6%95%88%E7%9A%84%E8%AE%BF%E9%97%AE%E4%BB%A4%E7%89%8C" aria-label="跳转到此标题">#</a></h3><p>媒体类型： <code>application/json</code>；数据结构： <code>object</code>.</p>
+<p>数据结构：</p>
+<ul>
+<li><a href="../../schemas/api-error.html">ApiError</a> — 接口错误信息。</li>
+</ul>
+<h2 id="curl-示例">cURL 示例<a class="heading-anchor" href="#curl-%E7%A4%BA%E4%BE%8B" aria-label="跳转到此标题">#</a></h2><p><code>YOUR_</code> 开头的值是自动生成的占位符，不是规范提供的示例。运行命令前请替换凭据占位值。</p>
+<pre class="codehilite"><code>curl<span class="w"> </span>--globoff<span class="w"> </span>-X<span class="w"> </span>GET<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Authorization: Bearer YOUR_TOKEN'</span><span class="w"> </span><span class="s1">'https://api.bookboat.example/v1/books?q=%E6%B5%B7%E8%BE%B9&amp;limit=10'</span>
+</code></pre>
+<footer><a href="../../_docforge/search.html">搜索本手册</a><span>由 Doc Forge 生成</span></footer></main>
+  </div>
+  
+  <script src="../../_docforge/app.js" defer></script>
+  
+</body></html>
