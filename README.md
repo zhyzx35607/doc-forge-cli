@@ -34,7 +34,7 @@ PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲�
 doc-forge site build examples/reading_site --out dist/reading-site
 ```
 
-用浏览器打开 `dist/reading-site/index.html` 即可浏览示例、搜索内容并沿文档链接阅读。分享时复制整个 `dist/reading-site/` 目录。
+用浏览器打开 `dist/reading-site/index.html` 即可浏览示例、搜索内容并沿文档链接阅读。试着搜索“步骤是否连贯”，点击结果即可跳到《开始阅读》的“中文关键词搜索”一节。分享时复制整个 `dist/reading-site/` 目录。
 
 ## 常用命令
 

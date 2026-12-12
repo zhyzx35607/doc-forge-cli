@@ -10,6 +10,9 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 
+SEARCH_QUERIES = ("离线检索短语", "请返回首页继续阅读", "print('本地代码')")
+
+
 def _make_documents(root: Path) -> Path:
     source = root / "中文资料"
     (source / "docs" / "嵌套").mkdir(parents=True)
@@ -25,7 +28,7 @@ def _make_documents(root: Path) -> Path:
         "离线检索短语可以在没有网络时使用。\n\n"
         "```python\nprint('本地代码')\n```\n\n"
         "![嵌套目录中的图片](../../assets/流程.svg)\n\n"
-        "[返回首页](../../index.md#离线手册)\n",
+        "请[返回首页](../../index.md#离线手册)**继续**阅读。\n",
         encoding="utf-8",
     )
     (source / "assets" / "流程.svg").write_text(
@@ -93,7 +96,8 @@ def test_site_build_writes_local_pages_assets_and_search_index(offline_site: Pat
     pages = json.loads(payload.group(1))["pages"]
     guide_entry = next(page for page in pages if page["title"] == "部署指南")
     section = next(item for item in guide_entry["sections"] if item["id"] == "关键步骤")
-    assert "离线检索短语" in section["text"] and "本地代码" in section["text"]
+    for query in SEARCH_QUERIES:
+        assert query in section["text"]
     assert guide_entry["path"].endswith("docs/%E5%B5%8C%E5%A5%97/%E6%8C%87%E5%8D%97.html")
 
     for path in offline_site.rglob("*"):
@@ -146,5 +150,28 @@ def test_file_url_search_reaches_section_and_loads_image(offline_site: Path) -> 
         assert page.locator(".tree").is_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert network_requests == []
+        context.close()
+        browser.close()
+
+
+@pytest.mark.parametrize("query", SEARCH_QUERIES[1:])
+def test_file_url_search_matches_inline_and_highlighted_code(offline_site: Path, query: str) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    with playwright.sync_playwright() as runner:
+        try:
+            browser = runner.chromium.launch(headless=True)
+        except Exception as error:  # pragma: no cover - depends on CI browser cache
+            pytest.skip(f"Chromium 不可用：{error}")
+        context = browser.new_context(offline=True)
+        page = context.new_page()
+        page.goto((offline_site / "index.html").as_uri())
+        page.locator("#site-search").fill(query)
+        result = page.locator("#search-results a.search-result").first
+        assert result.is_visible(), query
+        assert query in result.locator(".search-result-excerpt").inner_text()
+        assert "指南.html" in result.locator(".search-result-path").inner_text()
+        result.click()
+        assert page.locator("h2", has_text="关键步骤").is_visible()
+        assert unquote(urlsplit(page.url).fragment) == "关键步骤"
         context.close()
         browser.close()
