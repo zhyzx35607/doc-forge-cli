@@ -18,6 +18,7 @@ from doc_forge.api_reference import generate_reference
 from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.epub_export import export_epub
+from doc_forge.frontmatter_catalog import build_catalog
 from doc_forge.html_site_export import export_html_site
 from doc_forge.link_audit import (
     render_markdown as render_link_audit_markdown,
@@ -237,6 +238,17 @@ def _table_export(args: argparse.Namespace) -> int:
 def _checklist_handbook(args: argparse.Namespace) -> int:
     index = build_checklist_handbook(args.source.resolve(), args.out.resolve(), args.title)
     print(f"已生成离线清单手册：{index}")
+    return 0
+
+
+def _catalog(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    output = args.out.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
+
+    catalog = build_catalog(source, output, args.title)
+    print(f"已生成文档元数据目录：{catalog}")
     return 0
 
 
@@ -502,7 +514,7 @@ def make_parser() -> argparse.ArgumentParser:
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
-            "或用 CSV 名单批量生成个性化文档。"
+            "生成 Markdown 文档元数据目录，或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -788,6 +800,16 @@ def make_parser() -> argparse.ArgumentParser:
         "--title", help="手册标题，默认使用首个一级标题；没有一级标题时使用文件名"
     )
     checklist_handbook.set_defaults(handler=_checklist_handbook)
+
+    catalog = commands.add_parser(
+        "catalog",
+        help="根据 Markdown 文档生成元数据目录",
+        description="扫描文档目录中的 Markdown 文件，生成 YAML 前置元数据目录。",
+    )
+    catalog.add_argument("source", type=Path, metavar="文档目录", help="包含 Markdown 文档的目录")
+    catalog.add_argument("--out", required=True, type=Path, metavar="输出路径", help="目录文件的输出路径")
+    catalog.add_argument("--title", metavar="标题", help="目录标题")
+    catalog.set_defaults(handler=_catalog)
 
     merge = commands.add_parser(
         "merge",

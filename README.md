@@ -5,6 +5,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 ## 功能亮点
 
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
+- **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **文档工作流：** 从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
@@ -36,11 +37,35 @@ doc-forge site build examples/reading_site --out dist/reading-site
 
 用浏览器打开 `dist/reading-site/index.html` 即可浏览示例、搜索内容并沿文档链接阅读。试着搜索“步骤是否连贯”，点击结果即可跳到《开始阅读》的“中文关键词搜索”一节。分享时复制整个 `dist/reading-site/` 目录。
 
+也可以一键生成 Front Matter 目录：
+
+```sh
+doc-forge catalog examples/frontmatter_catalog --out dist/frontmatter-catalog.html
+```
+
+打开生成的 HTML，即可离线搜索关键词、按标签筛选；点击条目链接可打开对应的原 Markdown。源目录与输出 HTML 的相对位置会影响这些链接，请在移动或分享文件时一并保留正确的相对位置。
+
+### Front Matter 格式
+
+在 Markdown 文件开头用 YAML Front Matter 填写目录信息，常用字段包括 `title`、`tags`、`date` 和 `category`：
+
+```yaml
+---
+title: "开始阅读"
+tags:
+  - 入门
+  - 指南
+date: 2026-12-12
+category: 文档入门
+---
+```
+
 ## 常用命令
 
 | 需求 | 命令 |
 | --- | --- |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
+| 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
 | 生成可勾选的操作手册 | `doc-forge checklist-handbook 清单.md --out 输出目录` |
