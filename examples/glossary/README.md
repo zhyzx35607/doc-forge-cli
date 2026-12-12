@@ -8,7 +8,7 @@
 uv run doc-forge glossary examples/glossary/documents
 ```
 
-也可以只检索自定义术语并导出 Markdown 术语表：
+也可以补充自定义术语并导出 Markdown 术语表：
 
 ```sh
 uv run doc-forge glossary examples/glossary/documents \

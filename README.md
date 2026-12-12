@@ -6,7 +6,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
 - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
-- **术语表：** 从 Markdown 文档中提取指定或自动识别的术语，导出带原始来源链接的 Markdown 术语表。
+- **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **文档工作流：** 从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
@@ -48,7 +48,7 @@ doc-forge catalog examples/frontmatter_catalog --out dist/frontmatter-catalog.ht
 
 ### 术语表
 
-从文档目录中的 Markdown 文件提取术语；未提供术语清单时会自动提取。也可用 `--terms-file` 指定 UTF-8 纯文本清单（每行一个术语），或重复使用 `--term` 指定术语：
+命令会自动提取文档标题和加粗术语；也可用 `--terms-file` 指定 UTF-8 纯文本清单（每行一个术语），或重复使用 `--term` 补充指定词条：
 
 ```sh
 doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md
