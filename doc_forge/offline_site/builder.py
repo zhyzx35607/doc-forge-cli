@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import html
+import re
 import shutil
 import warnings
 from pathlib import Path
@@ -159,8 +160,11 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
             "{{TOC}}": _toc(page),
             "{{ASSET_PREFIX}}": prefix or "./",
         }
-        for marker, value in replacements.items():
-            rendered = rendered.replace(marker, value)
+        rendered = re.sub(
+            r"\{\{(?:TITLE|SITE_TITLE|CONTENT|TREE|TOC|ASSET_PREFIX)\}\}",
+            lambda match: replacements[match[0]],
+            rendered,
+        )
         page.output.write_text(rendered, encoding="utf-8")
 
     static = output / _STATIC_DIR
