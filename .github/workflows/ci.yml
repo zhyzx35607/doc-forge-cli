@@ -2,11 +2,21 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       TMPDIR: ${{ github.workspace }}/.tmp
       UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.tmp/venv
@@ -14,13 +24,15 @@ jobs:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/browsers
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: astral-sh/setup-uv@v5
       - run: mkdir -p "$TMPDIR"
       - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk fontconfig libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b poppler-utils
-      - run: uv sync --extra test
+      - run: uv sync --extra test --locked
       - run: uv run playwright install --with-deps chromium
         env:
-          PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST: https://npmmirror.com/mirrors/playwright
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 180000
       - run: uv run pytest
       - name: 批量导出 Markdown 表格并回读 CSV
