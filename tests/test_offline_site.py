@@ -96,9 +96,8 @@ def test_site_build_writes_local_pages_assets_and_search_index(offline_site: Pat
     pages = json.loads(payload.group(1))["pages"]
     guide_entry = next(page for page in pages if page["title"] == "部署指南")
     section = next(item for item in guide_entry["sections"] if item["id"] == "关键步骤")
-    indexed_text = re.sub(r"\s+", "", section["text"])
     for query in SEARCH_QUERIES:
-        assert query in indexed_text
+        assert query in section["text"]
     assert guide_entry["path"].endswith("docs/%E5%B5%8C%E5%A5%97/%E6%8C%87%E5%8D%97.html")
 
     for path in offline_site.rglob("*"):

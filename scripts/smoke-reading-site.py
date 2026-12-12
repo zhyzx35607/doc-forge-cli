@@ -32,6 +32,7 @@ def _check_browser(site: Path, screenshots: Path | None) -> None:
 
             home = site / "index.html"
             page.goto(home.as_uri())
+            assert not page.evaluate("navigator.onLine"), "浏览器未处于断网状态"
             expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
 
             tree = page.get_by_role("navigation", name="文档目录")
@@ -39,10 +40,15 @@ def _check_browser(site: Path, screenshots: Path | None) -> None:
             expect(tree_links).to_have_count(4)
             expect(tree.get_by_role("link", name="开始阅读", exact=True)).to_be_visible()
             tree.get_by_role("link", name="开始阅读", exact=True).click()
-            expect(page).to_have_url((site / "指南" / "开始阅读.html").as_uri())
+            guide = site / "指南" / "开始阅读.html"
+            expect(page).to_have_url(guide.as_uri())
             expect(page.locator("main h1")).to_contain_text("开始阅读")
             expect(page.locator(".toc")).to_contain_text("文件树与标题导航")
             print("PASS 多文档文件树与页内导航")
+            code = page.locator("main pre.codehilite code")
+            expect(code).to_be_visible()
+            assert "for document in documents:\n    print(document.as_posix())" in code.inner_text()
+            print("PASS Python 代码块保留换行和缩进")
 
             # Follow a regular Markdown link across directories and into a heading.
             page.locator("main").get_by_role("link", name="更新资料", exact=True).click()
@@ -66,6 +72,7 @@ def _check_browser(site: Path, screenshots: Path | None) -> None:
             result = page.locator("#search-results a.search-result").first
             expect(result).to_be_visible()
             expect(result.locator(".search-result-path")).to_contain_text("更新资料.html")
+            expect(result.locator(".search-result-excerpt")).to_contain_text("资料校对需要同时检查内容与路径")
             if screenshots:
                 page.screenshot(path=screenshots / "中文搜索.png", full_page=True)
             result.click()
@@ -104,6 +111,28 @@ def _check_browser(site: Path, screenshots: Path | None) -> None:
             print("PASS 本地图片")
             if screenshots:
                 page.screenshot(path=screenshots / "首页.png", full_page=True)
+
+            page.set_viewport_size({"width": 390, "height": 844})
+            menu = page.locator(".document-tree > summary")
+            menu.click()
+            expect(tree).to_be_hidden()
+            menu.click()
+            expect(tree).to_be_visible()
+            search.fill("步骤是否连贯")
+            expect(results).to_have_count(1)
+            excerpt = results.locator(".search-result-excerpt")
+            expect(excerpt).to_contain_text("步骤是否连贯、文件是否齐全")
+            expect(excerpt.locator("mark")).to_have_text("步骤是否连贯")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            if screenshots:
+                page.screenshot(path=screenshots / "移动端搜索.png")
+            results.click()
+            expect(page).to_have_url(guide.as_uri() + "#" + quote("中文关键词搜索"))
+            expect(page.locator("main h2#中文关键词搜索")).to_be_in_viewport()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            if screenshots:
+                page.screenshot(path=screenshots / "移动端正文.png")
+            print("PASS 390×844 目录折叠与展开、正文搜索摘要高亮及段落跳转，页面无横向溢出")
 
             external = [url for url in requests if urlsplit(url).scheme not in {"", "file", "data"}]
             if external or failures or page_errors:
