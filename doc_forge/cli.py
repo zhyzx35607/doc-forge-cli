@@ -161,6 +161,18 @@ def _reading_site(args: argparse.Namespace) -> int:
     return 0
 
 
+def _offline_site(args: argparse.Namespace) -> int:
+    """使用新的离线阅读站构建器生成可通过 ``file://`` 打开的站点。"""
+    from doc_forge.offline_site import build_offline_site
+
+    source = args.source.resolve()
+    output = args.out.resolve()
+    index = build_offline_site(source, output, args.title)
+    print(f"已生成可搜索的离线阅读站：{index}")
+    print("直接打开 index.html 即可阅读；无需联网，分享时请复制整个输出目录。")
+    return 0
+
+
 def _site_export(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     if not source.is_dir():
@@ -677,22 +689,35 @@ def make_parser() -> argparse.ArgumentParser:
             "生成后通过 file:// 直接打开，无需部署服务或安装前端工具。"
         ),
         epilog=(
-            "示例：doc-forge site 文档目录 --out 离线阅读站\n"
-            "      doc-forge site examples/reading_site/documents -o .tmp/reading-site --title 项目手册\n"
+            "示例：doc-forge site build 文档目录 --out 离线阅读站\n"
             "构建完成后直接打开“离线阅读站/index.html”；搜索和导航均可断网使用。\n"
-            "移动或分享时请复制整个输出目录。"
+            "移动或分享时请复制整个输出目录。旧版 site 文档目录 写法仍可使用。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    site.add_argument(
+    site_commands = site.add_subparsers(dest="site_command", required=True, title="站点命令")
+    site_build = site_commands.add_parser(
+        "build",
+        help="将 Markdown 目录构建为可离线搜索的阅读站",
+        description=(
+            "将 Markdown 目录生成可通过 file:// 打开的静态阅读站，"
+            "包含中文导航、标题目录和无需联网的全文搜索。"
+        ),
+        epilog=(
+            "示例：doc-forge site build 文档目录 --out 离线阅读站\n"
+            "构建完成后直接打开“离线阅读站/index.html”；分享时请复制整个输出目录。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    site_build.add_argument(
         "source", type=Path, metavar="文档目录", help="递归读取其中的 UTF-8 Markdown 文档"
     )
-    site.add_argument(
+    site_build.add_argument(
         "-o", "--out", "--output", dest="out", required=True, type=Path,
         metavar="输出目录", help="离线阅读站输出目录，生成后直接打开其中的 index.html",
     )
-    site.add_argument("--title", metavar="标题", help="站点标题，默认读取文档配置或目录名")
-    site.set_defaults(handler=_reading_site)
+    site_build.add_argument("--title", metavar="标题", help="站点标题，默认使用文档目录名")
+    site_build.set_defaults(handler=_offline_site)
 
     site_export = commands.add_parser(
         "site-export",
@@ -831,7 +856,17 @@ def make_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = make_parser()
-    args = parser.parse_args(argv)
+    values = list(sys.argv[1:] if argv is None else argv)
+    legacy_site = (
+        len(values) >= 2 and values[0] == "site"
+        and values[1] not in {"build", "-h", "--help"}
+    )
+    if legacy_site:
+        # 兼容旧版 ``site 文档目录`` 的入口及输出布局。
+        values.insert(1, "build")
+    args = parser.parse_args(values)
+    if legacy_site:
+        args.handler = _reading_site
     try:
         return args.handler(args)
     except (OSError, TypeError, ValueError, tomllib.TOMLDecodeError) as error:

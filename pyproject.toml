@@ -35,6 +35,7 @@ include = ["doc_forge*"]
 "doc_forge.checklist_handbook" = ["*.js", "*.css"]
 "doc_forge.pdf_export" = ["*.css"]
 "doc_forge.reading_site" = ["*.html", "*.css", "*.js"]
+"doc_forge.offline_site" = ["assets/*.html", "assets/*.css", "assets/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
