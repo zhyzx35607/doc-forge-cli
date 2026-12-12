@@ -19,6 +19,11 @@ from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.epub_export import export_epub
 from doc_forge.frontmatter_catalog import build_catalog
+from doc_forge.glossary import (
+    render_markdown as render_glossary_markdown,
+    render_terminal as render_glossary_terminal,
+    scan_glossary,
+)
 from doc_forge.html_site_export import export_html_site
 from doc_forge.link_audit import (
     render_markdown as render_link_audit_markdown,
@@ -328,6 +333,35 @@ def _link_audit(args: argparse.Namespace) -> int:
     return 1 if issues else 0
 
 
+def _glossary(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
+
+    terms: list[str] = list(args.term)
+    if args.terms_file is not None:
+        terms_file = args.terms_file.resolve()
+        if not terms_file.is_file():
+            raise ValueError(f"术语文件不存在：{terms_file}")
+        terms.extend(
+            line.strip()
+            for line in terms_file.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        )
+
+    entries = scan_glossary(source, terms)
+    if args.out is not None:
+        output = args.out.resolve()
+        output.write_text(
+            render_glossary_markdown(entries, relative_to=output.parent), encoding="utf-8"
+        )
+        print(f"已导出简体中文术语表：{output}")
+    else:
+        output = render_glossary_terminal(entries)
+        print(output, end="" if output.endswith("\n") else "\n")
+    return 0
+
+
 def _api_target(section: Path, name: str, manifest: Path) -> Path:
     relative = PurePosixPath(name)
     if (
@@ -514,7 +548,7 @@ def make_parser() -> argparse.ArgumentParser:
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
-            "生成 Markdown 文档元数据目录，或用 CSV 名单批量生成个性化文档。"
+            "生成 Markdown 文档元数据目录和简体中文术语表，或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -869,6 +903,34 @@ def make_parser() -> argparse.ArgumentParser:
         "--report", type=Path, metavar="报告文件", help="将结果导出为简体中文 Markdown 报告"
     )
     link_audit.set_defaults(handler=_link_audit)
+
+    glossary = commands.add_parser(
+        "glossary",
+        help="从 Markdown 文档提取简体中文术语表",
+        description=(
+            "扫描 Markdown 文档并生成简体中文术语表。可通过 --terms-file 按行提供术语，"
+            "也可用 --term 重复指定术语；不指定术语时自动提取。"
+        ),
+        epilog=(
+            "示例：doc-forge glossary 文档目录\n"
+            "      doc-forge glossary 文档目录 --term API --term Markdown\n"
+            "      doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    glossary.add_argument(
+        "source", type=Path, metavar="Markdown目录", help="包含 UTF-8 Markdown 文档的文件夹"
+    )
+    glossary.add_argument(
+        "--terms-file", type=Path, metavar="术语文件", help="按行列出要查找的术语（UTF-8）"
+    )
+    glossary.add_argument(
+        "--term", action="append", default=[], metavar="术语", help="要查找的术语（可重复指定）"
+    )
+    glossary.add_argument(
+        "--out", type=Path, metavar="输出文件", help="将简体中文 Markdown 术语表写入文件"
+    )
+    glossary.set_defaults(handler=_glossary)
 
     api_reference = commands.add_parser(
         "api-reference", help="从本地 OpenAPI 3.x 文档生成手册页面"

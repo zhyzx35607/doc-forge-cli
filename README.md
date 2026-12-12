@@ -6,6 +6,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
 - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
+- **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **文档工作流：** 从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
@@ -45,6 +46,17 @@ doc-forge catalog examples/frontmatter_catalog --out dist/frontmatter-catalog.ht
 
 打开生成的 HTML，即可离线搜索关键词、按标签筛选；点击条目链接可打开对应的原 Markdown。源目录与输出 HTML 的相对位置会影响这些链接，请在移动或分享文件时一并保留正确的相对位置。
 
+### 术语表
+
+命令会自动提取文档标题和加粗术语；也可用 `--terms-file` 指定 UTF-8 纯文本清单（每行一个术语），或重复使用 `--term` 补充指定词条：
+
+```sh
+doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md
+doc-forge glossary 文档目录 --term "离线交付" --out 术语表.md
+```
+
+省略 `--out` 时结果输出到终端；指定 `--out` 则导出 Markdown 文件，术语条目会链接回原始 Markdown 来源。完整示例见 [术语表示例](examples/glossary)。
+
 ### Front Matter 格式
 
 在 Markdown 文件开头用 YAML Front Matter 填写目录信息，常用字段包括 `title`、`tags`、`date` 和 `category`：
@@ -66,6 +78,7 @@ category: 文档入门
 | --- | --- |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
 | 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |
+| 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
 | 生成可勾选的操作手册 | `doc-forge checklist-handbook 清单.md --out 输出目录` |
@@ -88,6 +101,7 @@ doc-forge 命令 --help
 
 - [离线阅读站示例](examples/reading_site)
 - [离线手册示例](examples/handbook)
+- [术语表示例](examples/glossary)
 - [幻灯片示例与写法](examples/slides_export/README.md)
 - [EPUB 示例与说明](examples/epub_export/README.md)
 - [Word 导出示例与说明](examples/docx_export/README.md)
