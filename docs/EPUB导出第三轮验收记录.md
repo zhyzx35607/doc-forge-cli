@@ -25,7 +25,7 @@ git diff --check
 ## 脱敏与敏感信息扫描
 
 ```sh
-python3 /opt/goal-runner/goal-cards/scripts/desensitize_check.py "$PWD"
+python3 "$(find /opt -path '*/goal-cards/scripts/desensitize_check.py' -print -quit)" "$PWD"
 gitleaks detect --no-git --source . --redact --no-banner
 gitleaks detect --source . --redact --no-banner
 ```
