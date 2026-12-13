@@ -1,9 +1,24 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+
+from doc_forge.link_audit import LinkIssue, render_html, render_json, scan_links
+
+
+def _json_issues(report: str) -> list[dict[str, object]]:
+    payload = json.loads(report)
+    if isinstance(payload, dict):
+        issues = payload.get("issues")
+    else:
+        issues = payload
+
+    assert isinstance(issues, list)
+    assert all(isinstance(issue, dict) for issue in issues)
+    return issues
 
 
 def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(
@@ -81,3 +96,163 @@ def test_link_audit_checks_web_links_against_an_http_server(tmp_path: Path) -> N
         server.shutdown()
         server.server_close()
         server_thread.join(timeout=2)
+
+
+def test_link_audit_checks_relative_files_and_heading_anchors(tmp_path: Path) -> None:
+    source = tmp_path / "docs"
+    (source / "guides").mkdir(parents=True)
+    (source / "guides" / "target.md").write_text(
+        "# Overview\n\n## Usage Guide\n\n## Usage Guide\n",
+        encoding="utf-8",
+    )
+    (source / "index.md").write_text(
+        "# Link audit fixture\n\n"
+        "[valid file](guides/target.md)\n"
+        "[valid anchor](guides/target.md#usage-guide)\n"
+        "[valid duplicate anchor](guides/target.md#usage-guide-1)\n"
+        "[valid local anchor](#link-audit-fixture)\n"
+        "[missing file](guides/missing.md)\n"
+        "[missing anchor](guides/target.md#not-present)\n",
+        encoding="utf-8",
+    )
+
+    issues = scan_links(source, check_web=False)
+
+    assert [(issue.path, issue.line, issue.url) for issue in issues] == [
+        ("index.md", 7, "guides/missing.md"),
+        ("index.md", 8, "guides/target.md#not-present"),
+    ]
+    assert [issue.reason for issue in issues] == ["目标文件不存在", "标题锚点不存在"]
+
+
+def test_link_audit_renders_json_and_html_reports() -> None:
+    issue = LinkIssue(
+        "guide&ref.md",
+        7,
+        "missing.md?x=1&y=2",
+        "目标文件不存在",
+    )
+
+    json_report = render_json([issue])
+    issues = _json_issues(json_report)
+    assert len(issues) == 1
+    assert issues[0]["path"] == "guide&ref.md"
+    assert issues[0]["line"] == 7
+    assert issues[0]["url"] == "missing.md?x=1&y=2"
+    assert issues[0]["reason"] == "目标文件不存在"
+
+    html_report = render_html([issue])
+    assert "<table" in html_report.lower()
+    assert "guide&amp;ref.md" in html_report
+    assert "missing.md?x=1&amp;y=2" in html_report
+    assert "目标文件不存在" in html_report
+
+    escaped_report = render_html(
+        [LinkIssue('<img src="x">', 1, "<script>alert(1)</script>", "<broken>")]
+    )
+    assert "&lt;img src=&quot;x&quot;&gt;" in escaped_report
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in escaped_report
+    assert "&lt;broken&gt;" in escaped_report
+
+
+def test_link_audit_cli_json_output_only_failed_and_exit_codes(tmp_path: Path) -> None:
+    source = tmp_path / "docs"
+    source.mkdir()
+    (source / "target.md").write_text("# Target\n", encoding="utf-8")
+    (source / "index.md").write_text(
+        "[valid](target.md)\n[broken](missing.md)\n",
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        [
+            "doc-forge",
+            "link-audit",
+            str(source),
+            "--skip-web",
+            "--format",
+            "json",
+            "--only-failed",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    failed_issues = _json_issues(result.stdout)
+    assert len(failed_issues) == 1
+    assert failed_issues[0]["path"] == "index.md"
+    assert failed_issues[0]["line"] == 2
+    assert failed_issues[0]["url"] == "missing.md"
+
+    json_output = tmp_path / "link-audit.json"
+    file_result = subprocess.run(
+        [
+            "doc-forge",
+            "link-audit",
+            str(source),
+            "--skip-web",
+            "--format",
+            "json",
+            "--output",
+            str(json_output),
+            "--only-failed",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert file_result.returncode == 1, file_result.stdout + file_result.stderr
+    saved_issues = _json_issues(json_output.read_text(encoding="utf-8"))
+    assert saved_issues == failed_issues
+
+
+def test_link_audit_cli_writes_html_and_returns_zero_for_valid_links(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "docs"
+    source.mkdir()
+    (source / "target.md").write_text("# Target\n", encoding="utf-8")
+    (source / "index.md").write_text("[valid](target.md)\n", encoding="utf-8")
+
+    html_output = tmp_path / "link-audit.html"
+    html_result = subprocess.run(
+        [
+            "doc-forge",
+            "link-audit",
+            str(source),
+            "--skip-web",
+            "--format",
+            "html",
+            "--output",
+            str(html_output),
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert html_result.returncode == 0, html_result.stdout + html_result.stderr
+    html_report = html_output.read_text(encoding="utf-8")
+    assert "<html" in html_report.lower()
+    assert "未发现失效链接" in html_report
+
+    json_result = subprocess.run(
+        [
+            "doc-forge",
+            "link-audit",
+            str(source),
+            "--skip-web",
+            "--format",
+            "json",
+            "--only-failed",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert json_result.returncode == 0, json_result.stdout + json_result.stderr
+    assert _json_issues(json_result.stdout) == []

@@ -26,12 +26,10 @@ from doc_forge.glossary import (
 )
 from doc_forge.html_site_export import export_html_site
 from doc_forge.link_audit import (
+    render_html as render_link_audit_html,
+    render_json as render_link_audit_json,
     render_markdown as render_link_audit_markdown,
-)
-from doc_forge.link_audit import (
     render_terminal as render_link_audit_terminal,
-)
-from doc_forge.link_audit import (
     scan_links,
 )
 from doc_forge.openapi_handbook import generate_handbook
@@ -323,13 +321,28 @@ def _link_audit(args: argparse.Namespace) -> int:
         raise ValueError(f"Markdown 文档目录不存在：{source}")
 
     issues = scan_links(source, check_web=not args.skip_web)
-    output = render_link_audit_terminal(issues)
-    print(output, end="" if output.endswith("\n") else "\n")
-
     if args.report:
         report = args.report.resolve()
+        report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(render_link_audit_markdown(issues), encoding="utf-8")
+        output = render_link_audit_terminal(issues)
+        print(output, end="" if output.endswith("\n") else "\n")
         print(f"已导出简体中文检查报告：{report}")
+    else:
+        renderers = {
+            "html": render_link_audit_html,
+            "json": render_link_audit_json,
+            "markdown": render_link_audit_markdown,
+            "terminal": render_link_audit_terminal,
+        }
+        output = renderers[args.format](issues)
+        if args.output:
+            output_path = args.output.resolve()
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(output, encoding="utf-8")
+            print(f"已写入 {args.format} 链接检查报告：{output_path}", file=sys.stderr)
+        else:
+            print(output, end="" if output.endswith("\n") else "\n")
     return 1 if issues else 0
 
 
@@ -883,12 +896,15 @@ def make_parser() -> argparse.ArgumentParser:
         "link-audit",
         help="检查 Markdown 文档中的相对链接和网页链接",
         description=(
-            "递归检查 Markdown 文档引用的相对文件和网页链接，输出失效链接所在文件及行号。"
-            "可导出简体中文 Markdown 报告，并通过 --skip-web 跳过网络检查。"
+            "递归检查 Markdown 文档引用的相对文件、标题锚点和网页链接，输出失效链接所在文件及行号。"
+            "支持 HTML、JSON、终端和 Markdown 格式；可通过 --skip-web 跳过网络检查。"
         ),
         epilog=(
-            "示例：doc-forge link-audit 文档目录 --skip-web\n"
-            "      doc-forge link-audit 文档目录 --report 链接检查报告.md\n"
+            "示例：\n"
+            "  doc-forge link-audit 文档目录 --skip-web\n"
+            "  doc-forge link-audit 文档目录 --format json --output 链接检查.json\n"
+            "  doc-forge link-audit 文档目录 --format html --output 链接检查.html\n"
+            "  doc-forge link-audit 文档目录 --report 链接检查报告.md  （兼容旧用法）\n"
             "发现失效链接时返回状态码 1；全部有效时返回 0。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -897,10 +913,28 @@ def make_parser() -> argparse.ArgumentParser:
         "source", type=Path, metavar="Markdown目录", help="递归检查其中的 UTF-8 Markdown 文档"
     )
     link_audit.add_argument(
-        "--skip-web", action="store_true", help="跳过网页链接网络检查，只检查相对文件链接"
+        "--format",
+        choices=("html", "json", "terminal", "markdown"),
+        default="terminal",
+        help="报告格式（默认：terminal）",
+    )
+    output_options = link_audit.add_mutually_exclusive_group()
+    output_options.add_argument(
+        "--output", type=Path, metavar="PATH", help="将所选格式的报告写入文件"
+    )
+    output_options.add_argument(
+        "--report",
+        type=Path,
+        metavar="PATH",
+        help="兼容旧用法：将 Markdown 报告写入文件并在终端输出摘要",
     )
     link_audit.add_argument(
-        "--report", type=Path, metavar="报告文件", help="将结果导出为简体中文 Markdown 报告"
+        "--skip-web", action="store_true", help="跳过网页链接网络检查，只检查本地文件和锚点"
+    )
+    link_audit.add_argument(
+        "--only-failed",
+        action="store_true",
+        help="显式仅输出失效项（报告默认只包含失效项）",
     )
     link_audit.set_defaults(handler=_link_audit)
 

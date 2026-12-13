@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from html import escape
+import json
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlsplit, urlunsplit
@@ -74,8 +76,10 @@ def _target_issue(
     source: Path,
     root: Path,
     check_web: bool,
+    check_anchors: bool,
     timeout: float,
     web_cache: dict[str, str | None],
+    anchor_cache: dict[Path, set[str]],
 ) -> str | None:
     try:
         parsed = urlsplit(url)
@@ -100,11 +104,31 @@ def _target_issue(
         return None
 
     if not parsed.path:
+        if check_anchors and parsed.fragment:
+            return _anchor_issue(source, parsed.fragment, anchor_cache)
         return None
     relative_path = Path(unquote(parsed.path).lstrip("/"))
     target = (root / relative_path) if parsed.path.startswith("/") else (source.parent / relative_path)
     if not target.exists():
         return "目标文件不存在"
+    if check_anchors and parsed.fragment and target.suffix.lower() == ".md":
+        return _anchor_issue(target, parsed.fragment, anchor_cache)
+    return None
+
+
+def _heading_anchors(path: Path) -> set[str]:
+    from doc_forge.render import _make_markdown, _set_heading_ids
+
+    markdown = _make_markdown("zh")
+    tokens = markdown.parse(path.read_text(encoding="utf-8"))
+    return _set_heading_ids(tokens)[1]
+
+
+def _anchor_issue(target: Path, fragment: str, anchor_cache: dict[Path, set[str]]) -> str | None:
+    if target not in anchor_cache:
+        anchor_cache[target] = _heading_anchors(target)
+    if unquote(fragment) not in anchor_cache[target]:
+        return "标题锚点不存在"
     return None
 
 
@@ -118,8 +142,10 @@ def _scan_document(
     relative_path: str,
     root: Path,
     check_web: bool,
+    check_anchors: bool,
     timeout: float,
     web_cache: dict[str, str | None],
+    anchor_cache: dict[Path, set[str]],
 ) -> list[LinkIssue]:
     text = source.read_text(encoding="utf-8")
     markdown = MarkdownIt()
@@ -141,7 +167,9 @@ def _scan_document(
                 if all_targets[target] == 0:
                     continue
                 all_targets[target] -= 1
-                reason = _target_issue(target, source, root, check_web, timeout, web_cache)
+                reason = _target_issue(
+                    target, source, root, check_web, check_anchors, timeout, web_cache, anchor_cache
+                )
                 if reason:
                     issues.append(LinkIssue(relative_path, line_number, target, reason))
 
@@ -153,7 +181,9 @@ def _scan_document(
                 if target in line:
                     occurrence_line = start_line + offset + 1
                     break
-            reason = _target_issue(target, source, root, check_web, timeout, web_cache)
+            reason = _target_issue(
+                target, source, root, check_web, check_anchors, timeout, web_cache, anchor_cache
+            )
             if reason:
                 issues.extend(
                     LinkIssue(relative_path, occurrence_line, target, reason) for _ in range(remaining)
@@ -162,8 +192,13 @@ def _scan_document(
     return issues
 
 
-def scan_links(root: Path, check_web: bool = True, timeout: float = 5.0) -> list[LinkIssue]:
-    """Scan Markdown files and return broken relative or HTTP(S) links."""
+def scan_links(
+    root: Path,
+    check_web: bool = True,
+    timeout: float = 5.0,
+    check_anchors: bool = True,
+) -> list[LinkIssue]:
+    """Scan Markdown files for broken relative links, heading anchors, and HTTP(S) links."""
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"扫描目录不存在：{root}")
@@ -173,6 +208,7 @@ def scan_links(root: Path, check_web: bool = True, timeout: float = 5.0) -> list
         key=lambda path: path.relative_to(root).as_posix().casefold(),
     )
     web_cache: dict[str, str | None] = {}
+    anchor_cache: dict[Path, set[str]] = {}
     issues = [
         issue
         for source in files
@@ -181,8 +217,10 @@ def scan_links(root: Path, check_web: bool = True, timeout: float = 5.0) -> list
             source.relative_to(root).as_posix(),
             root,
             check_web,
+            check_anchors,
             timeout,
             web_cache,
+            anchor_cache,
         )
     ]
     return sorted(issues, key=lambda issue: (issue.path.casefold(), issue.line, issue.url))
@@ -216,4 +254,60 @@ def render_markdown(issues: Sequence[LinkIssue]) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["LinkIssue", "render_markdown", "render_terminal", "scan_links"]
+def render_json(issues: Sequence[LinkIssue]) -> str:
+    """Render a UTF-8-friendly JSON array of link issues."""
+    records = [
+        {"path": issue.path, "line": issue.line, "url": issue.url, "reason": issue.reason}
+        for issue in issues
+    ]
+    return json.dumps(records, ensure_ascii=False, indent=2) + "\n"
+
+
+def render_html(issues: Sequence[LinkIssue]) -> str:
+    """Render a self-contained Simplified Chinese HTML report."""
+    lines = [
+        "<!doctype html>",
+        '<html lang="zh-CN">',
+        "<head>",
+        '  <meta charset="utf-8">',
+        '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+        "  <title>Markdown 链接检查报告</title>",
+        "  <style>",
+        "    :root { color-scheme: light; font-family: system-ui, sans-serif; }",
+        "    body { margin: 2rem auto; max-width: 72rem; padding: 0 1rem; color: #202124; }",
+        "    h1 { font-size: 1.6rem; }",
+        "    table { border-collapse: collapse; width: 100%; }",
+        "    th, td { border: 1px solid #d0d7de; padding: .55rem .7rem; text-align: left; vertical-align: top; }",
+        "    th { background: #f6f8fa; }",
+        "    code { overflow-wrap: anywhere; }",
+        "  </style>",
+        "</head>",
+        "<body>",
+        "  <h1>Markdown 链接检查报告</h1>",
+        f"  <p>检查结果：发现 {len(issues)} 个失效链接。</p>",
+    ]
+    if not issues:
+        lines.append("  <p>未发现失效链接。</p>")
+    else:
+        lines.extend(
+            [
+                "  <table>",
+                "    <thead><tr><th>文件</th><th>行号</th><th>链接</th><th>原因</th></tr></thead>",
+                "    <tbody>",
+            ]
+        )
+        for issue in issues:
+            lines.append(
+                "      <tr>"
+                f"<td><code>{escape(issue.path, quote=True)}</code></td>"
+                f"<td>{escape(str(issue.line), quote=True)}</td>"
+                f"<td><code>{escape(issue.url, quote=True)}</code></td>"
+                f"<td>{escape(issue.reason, quote=True)}</td>"
+                "</tr>"
+            )
+        lines.extend(["    </tbody>", "  </table>"])
+    lines.extend(["</body>", "</html>", ""])
+    return "\n".join(lines)
+
+
+__all__ = ["LinkIssue", "render_html", "render_json", "render_markdown", "render_terminal", "scan_links"]
