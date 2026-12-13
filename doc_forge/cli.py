@@ -42,6 +42,11 @@ from doc_forge.pdf_export import export_pdf
 from doc_forge.publish import publish
 from doc_forge.release_notes import create_release_notes
 from doc_forge.render import build_site
+from doc_forge.rename_heading import (
+    AmbiguousHeadingError,
+    apply_rename_heading,
+    plan_rename_heading,
+)
 from doc_forge.site_export import export_site
 from doc_forge.slides_export import export_slides
 from doc_forge.table_export import export_tables
@@ -392,6 +397,43 @@ def _move(args: argparse.Namespace) -> int:
     issues = scan_links(root, check_web=False)
     print(render_link_audit_terminal(issues))
     return 1 if issues else 0
+
+
+def _rename_heading(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    try:
+        plan = plan_rename_heading(root, args.document, args.old_title, args.new_title, args.line)
+    except AmbiguousHeadingError as error:
+        print("原标题对应多个章节，请使用 --line 指定章节。")
+        candidate_lines = error.candidate_lines
+        if candidate_lines:
+            print(f"候选行号：{'、'.join(map(str, candidate_lines))}")
+        return 2
+
+    print("章节重命名计划：")
+    print(f"文档：{args.document}")
+    print(f"标题行：{plan.heading_line}")
+    print(f"原标题：{args.old_title}")
+    print(f"新标题：{args.new_title}")
+    print(f"锚点：{plan.old_anchor} → {plan.new_anchor}")
+    if plan.changes:
+        print("文件更改：")
+        for change in plan.changes:
+            print(f"  {change.path}：")
+            print(f"    - {change.before}")
+            print(f"    + {change.after}")
+    else:
+        print("没有其他文件需要更新。")
+    for warning in plan.warnings:
+        print(f"警告：{warning}")
+
+    if not args.apply:
+        print("预览模式未修改任何文件；确认后使用 --apply 执行。")
+        return 0
+
+    apply_rename_heading(root, plan)
+    print("已应用章节重命名。")
+    return 0
 
 
 def _glossary(args: argparse.Namespace) -> int:
@@ -1082,6 +1124,30 @@ def make_parser() -> argparse.ArgumentParser:
     )
     move.add_argument("--apply", action="store_true", help="执行移动并离线检查链接")
     move.set_defaults(handler=_move)
+
+    rename_heading = commands.add_parser(
+        "rename-heading",
+        help="重命名 Markdown 章节并更新相关锚点链接",
+        description=(
+            "重命名 Markdown 章节标题，并更新文档中的相关锚点链接。"
+            "默认仅预览；指定 --apply 后才写入文件。"
+        ),
+        epilog=(
+            "示例：doc-forge rename-heading 指南/安装.md 安装 配置 --root 文档目录\n"
+            "      doc-forge rename-heading 指南/安装.md 安装 配置 --line 12 --apply\n"
+            "文档路径相对于 --root；标题重复时使用 --line 指定章节所在行。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    rename_heading.add_argument("document", type=Path, metavar="文档", help="要修改的 Markdown 文档路径")
+    rename_heading.add_argument("old_title", metavar="原章节", help="现有章节标题，不含 Markdown 标题标记")
+    rename_heading.add_argument("new_title", metavar="新标题", help="要设置的新章节标题")
+    rename_heading.add_argument(
+        "--root", type=Path, default=Path("."), metavar="文档目录", help="文档根目录（默认：当前目录）"
+    )
+    rename_heading.add_argument("--line", type=int, metavar="行号", help="重复标题时指定原章节所在行号")
+    rename_heading.add_argument("--apply", action="store_true", help="写入章节标题及相关链接更改")
+    rename_heading.set_defaults(handler=_rename_heading)
 
     glossary = commands.add_parser(
         "glossary",
