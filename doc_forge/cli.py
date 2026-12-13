@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import http.server
 import json
+import os
 import re
 import socketserver
 import sys
@@ -13,6 +14,7 @@ import webbrowser
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 
 from doc_forge.api_reference import generate_reference
 from doc_forge.checklist_handbook import build_checklist_handbook
@@ -25,6 +27,7 @@ from doc_forge.glossary import (
     render_terminal as render_glossary_terminal,
     scan_glossary,
 )
+from doc_forge.heading_index import insert_toc, render_toc
 from doc_forge.html_site_export import export_html_site
 from doc_forge.link_audit import (
     render_html as render_link_audit_html,
@@ -236,6 +239,37 @@ def _table_export(args: argparse.Namespace) -> int:
         print(f"已导出 {len(exported)} 个 CSV 文件到：{output}")
     else:
         print(f"没有在 Markdown 文档中找到表格：{source}")
+    return 0
+
+
+def _toc(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    if not source.is_file():
+        raise ValueError(f"Markdown 输入文件不存在：{source}")
+    markdown = source.read_text(encoding="utf-8")
+    output = args.out.resolve() if args.out is not None else None
+    link_prefix = ""
+    if output is not None:
+        if output == source:
+            raise ValueError("--out 不能覆盖输入文件；如需写回原文，请使用 --in-place")
+        link_prefix = quote(os.path.relpath(source, output.parent).replace(os.sep, "/"), safe="/")
+    toc = render_toc(
+        markdown,
+        max_depth=args.max_depth,
+        title=args.title,
+        link_prefix=link_prefix,
+    )
+
+    if args.in_place:
+        updated = insert_toc(markdown, toc)
+        source.write_text(updated, encoding="utf-8")
+        print(f"已更新原文目录：{source}")
+    elif output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(toc + "\n", encoding="utf-8")
+        print(f"已写入 Markdown 目录：{output}")
+    else:
+        print(toc)
     return 0
 
 
@@ -719,6 +753,39 @@ def make_parser() -> argparse.ArgumentParser:
         help="只导出指定标题或序号（从 1 开始），可重复指定；同名标题会全部导出",
     )
     table_export.set_defaults(handler=_table_export)
+
+    toc = commands.add_parser(
+        "toc",
+        aliases=["目录"],
+        help="从 Markdown 标题生成可点击目录",
+        description=(
+            "从 Markdown 标题生成可点击的锚点目录。默认只预览，不修改文件；"
+            "可将目录写入新文件，或用 --in-place 在原文中插入并更新目录。"
+        ),
+        epilog=(
+            "示例：doc-forge toc 长文.md\n"
+            "      doc-forge toc 长文.md --out 目录.md\n"
+            "      doc-forge toc 长文.md --in-place\n"
+            "重复运行 --in-place 会更新 Doc Forge 标记范围内的目录，不会重复插入。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    toc.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
+    toc_target = toc.add_mutually_exclusive_group()
+    toc_target.add_argument(
+        "-o", "--out", "--output", type=Path, metavar="输出文件",
+        help="将目录单独写入指定的 Markdown 文件",
+    )
+    toc_target.add_argument(
+        "--in-place", action="store_true",
+        help="在输入文件中插入或更新目录（首次插在文档标题后）",
+    )
+    toc.add_argument(
+        "--max-depth", type=int, choices=range(1, 7), default=3, metavar="级数",
+        help="最多包含几级标题（1–6，默认 3）",
+    )
+    toc.add_argument("--title", default="目录", metavar="标题", help="生成目录使用的标题（默认：目录）")
+    toc.set_defaults(handler=_toc)
 
     slides = commands.add_parser(
         "slides",
