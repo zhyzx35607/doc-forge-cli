@@ -5,6 +5,7 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 from doc_forge.link_audit import LinkIssue, render_html, render_json, scan_links
 
@@ -41,7 +42,6 @@ def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(
             "doc-forge",
             "link-audit",
             str(source),
-            "--skip-web",
             "--report",
             str(report),
         ],
@@ -62,9 +62,12 @@ def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(
     assert "example.invalid" not in markdown_report
 
 
-def test_link_audit_checks_web_links_against_an_http_server(tmp_path: Path) -> None:
+def test_link_audit_skips_web_by_default_and_checks_only_when_requested(tmp_path: Path) -> None:
+    requests: list[str] = []
+
     class MissingPageHandler(BaseHTTPRequestHandler):
         def do_HEAD(self) -> None:
+            requests.append(self.path)
             self.send_response(404)
             self.end_headers()
 
@@ -82,20 +85,81 @@ def test_link_audit_checks_web_links_against_an_http_server(tmp_path: Path) -> N
             encoding="utf-8",
         )
 
-        result = subprocess.run(
-            ["doc-forge", "link-audit", str(source)],
+        default_result = subprocess.run(
+            ["doc-forge", "link-audit", str(source), "--format", "json"],
             text=True,
             capture_output=True,
             check=False,
         )
 
-        assert result.returncode == 1, result.stdout + result.stderr
-        assert "index.md:1" in result.stdout
-        assert "HTTP 状态码 404" in result.stdout
+        assert default_result.returncode == 0, default_result.stdout + default_result.stderr
+        assert json.loads(default_result.stdout) == []
+        assert requests == []
+
+        web_result = subprocess.run(
+            ["doc-forge", "link-audit", str(source), "--check-web"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+        assert web_result.returncode == 1, web_result.stdout + web_result.stderr
+        assert "index.md:1" in web_result.stdout
+        assert "HTTP 状态码 404" in web_result.stdout
+        assert requests == ["/missing"]
     finally:
         server.shutdown()
         server.server_close()
         server_thread.join(timeout=2)
+
+
+def test_link_audit_cli_checks_one_file_or_recurses_into_subdirectories(tmp_path: Path) -> None:
+    guides = tmp_path / "guides"
+    guides.mkdir()
+    (guides / "target.mdown").write_text("# 安装\n[失效](sibling.md)\n", encoding="utf-8")
+    index = guides / "index.markdown"
+    index.write_text(
+        "# 概览\n"
+        "[文内](#概览) [跨文档](target.mdown#安装)\n"
+        "[多行](\n"
+        "  #缺少小节)\n"
+        "[![图](缺图.png)](\n"
+        "  target.mdown#不存在)\n"
+        "[首次][ref] [再次][ref]\n"
+        "`[忽略](inline.md)`\n"
+        "```md\n[忽略](fence.md)\n```\n\n"
+        "[ref]:\n  缺少.md\n\n"
+        "当数量 < 10 时，参阅\n[说明](说明.md)\n否则数量 > 9。\n",
+        encoding="utf-8",
+    )
+
+    single = subprocess.run(
+        ["doc-forge", "link-audit", str(index), "--format", "json"],
+        text=True,
+        capture_output=True,
+    )
+    assert single.returncode == 1, single.stdout + single.stderr
+    results = _json_issues(single.stdout)
+    assert {row["path"] for row in results} == {index.name}
+    assert [(row["line"], unquote(str(row["url"])), row["reason"]) for row in results] == [
+        (2, "#概览", None),
+        (2, "target.mdown#安装", None),
+        (4, "#缺少小节", "标题锚点不存在"),
+        (5, "缺图.png", "目标文件不存在"),
+        (6, "target.mdown#不存在", "标题锚点不存在"),
+        (14, "缺少.md", "目标文件不存在"),
+        (17, "说明.md", "目标文件不存在"),
+    ]
+
+    directory = subprocess.run(
+        ["doc-forge", "link-audit", str(tmp_path)], text=True, capture_output=True
+    )
+    assert directory.returncode == 1, directory.stdout + directory.stderr
+    assert "发现 6 个失效链接" in directory.stdout
+    assert "guides/index.markdown:6" in directory.stdout
+    assert "target.mdown#不存在" in directory.stdout
+    assert "guides/target.mdown:2" in directory.stdout
+    assert "sibling.md" in directory.stdout
 
 
 def test_link_audit_checks_relative_files_and_heading_anchors(tmp_path: Path) -> None:
@@ -116,7 +180,7 @@ def test_link_audit_checks_relative_files_and_heading_anchors(tmp_path: Path) ->
         encoding="utf-8",
     )
 
-    issues = scan_links(source, check_web=False)
+    issues = scan_links(source)
 
     assert [(issue.path, issue.line, issue.url) for issue in issues] == [
         ("index.md", 7, "guides/missing.md"),
@@ -164,12 +228,31 @@ def test_link_audit_cli_json_output_only_failed_and_exit_codes(tmp_path: Path) -
         encoding="utf-8",
     )
 
+    default_result = subprocess.run(
+        [
+            "doc-forge",
+            "link-audit",
+            str(source),
+            "--format",
+            "json",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert default_result.returncode == 1, default_result.stdout + default_result.stderr
+    all_results = _json_issues(default_result.stdout)
+    assert [(result["url"], result["reason"]) for result in all_results] == [
+        ("target.md", None),
+        ("missing.md", "目标文件不存在"),
+    ]
+
     result = subprocess.run(
         [
             "doc-forge",
             "link-audit",
             str(source),
-            "--skip-web",
             "--format",
             "json",
             "--only-failed",
@@ -192,7 +275,6 @@ def test_link_audit_cli_json_output_only_failed_and_exit_codes(tmp_path: Path) -
             "doc-forge",
             "link-audit",
             str(source),
-            "--skip-web",
             "--format",
             "json",
             "--output",
@@ -223,7 +305,6 @@ def test_link_audit_cli_writes_html_and_returns_zero_for_valid_links(
             "doc-forge",
             "link-audit",
             str(source),
-            "--skip-web",
             "--format",
             "html",
             "--output",
@@ -238,6 +319,9 @@ def test_link_audit_cli_writes_html_and_returns_zero_for_valid_links(
     html_report = html_output.read_text(encoding="utf-8")
     assert "<html" in html_report.lower()
     assert "未发现失效链接" in html_report
+    assert "<table" in html_report.lower()
+    assert "target.md" in html_report
+    assert "有效" in html_report
 
     json_result = subprocess.run(
         [
@@ -281,7 +365,6 @@ def test_link_audit_cli_writes_failed_html_and_json_then_passes_after_repairs(
                 "doc-forge",
                 "link-audit",
                 str(source),
-                "--skip-web",
                 "--only-failed",
                 "--format",
                 format,

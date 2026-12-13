@@ -1,29 +1,37 @@
-"""Find broken links in a directory of Markdown documents."""
+"""Find broken links in a Markdown document or directory."""
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from html import escape, unescape
+from html import escape
 import json
 from pathlib import Path
-import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import unquote, urlsplit, urlunsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 from urllib.request import Request, urlopen
 
 from markdown_it import MarkdownIt
+from markdown_it.common.utils import normalizeReference
+from markdown_it.helpers import parseLinkDestination, parseLinkTitle
+from markdown_it.token import Token
+
+from doc_forge.render import MARKDOWN_SUFFIXES, _make_markdown, _set_heading_ids
 
 
 @dataclass(frozen=True)
-class LinkIssue:
-    """A broken link and its location in a Markdown document."""
+class LinkResult:
+    """A checked link and its location, with no reason when the link is valid."""
 
     path: str
     line: int
     url: str
-    reason: str
+    reason: str | None
+
+
+LinkIssue = LinkResult
 
 
 @dataclass(frozen=True)
@@ -36,18 +44,12 @@ class MarkdownLinkTarget:
     line: int
 
 
-def _link_targets(token: object) -> list[str]:
-    targets: list[str] = []
-    for child in getattr(token, "children", None) or []:
-        if child.type == "link_open":
-            target = child.attrGet("href")
-        elif child.type == "image":
-            target = child.attrGet("src")
-        else:
-            continue
-        if target:
-            targets.append(target)
-    return targets
+def _link_target(token: Token) -> str | None:
+    if token.type == "link_open":
+        return token.attrGet("href")
+    if token.type == "image":
+        return token.attrGet("src")
+    return None
 
 
 def _is_escaped(text: str, index: int) -> bool:
@@ -96,124 +98,46 @@ def _skip_space(text: str, index: int, end: int) -> int:
     return index
 
 
-def _inline_destination(
-    text: str, opening: int, end: int
-) -> tuple[int, int, int] | None:
-    """Return destination span and closing-paren offset for ``(...)`` links."""
-    if opening >= end or text[opening] != "(":
+def _destination(text: str, index: int, end: int) -> tuple[int, int, int] | None:
+    """Return the URL span without optional angle brackets, plus the next offset."""
+    start = _skip_space(text, index, end)
+    parsed = parseLinkDestination(text, start, end)
+    if not parsed.ok:
         return None
-    index = _skip_space(text, opening + 1, end)
-    if index >= end:
+    if text[start] == "<":
+        return start + 1, parsed.pos - 1, parsed.pos
+    return start, parsed.pos, parsed.pos
+
+
+def _inline_destination(text: str, opening: int, end: int) -> tuple[int, int, int] | None:
+    destination = _destination(text, opening + 1, end)
+    if destination is None:
         return None
-
-    if text[index] == "<":
-        start = index + 1
-        index = start
-        while index < end:
-            if text[index] == ">" and not _is_escaped(text, index):
-                target_end = index
-                index += 1
-                break
-            if text[index] in "\r\n":
-                return None
-            index += 1
-        else:
+    start, target_end, after = destination
+    index = _skip_space(text, after, end)
+    if index > after and index < end and text[index] != ")":
+        title = parseLinkTitle(text, index, end)
+        if not title.ok:
             return None
-    else:
-        start = index
-        nesting = 0
-        while index < end:
-            char = text[index]
-            if _is_escaped(text, index):
-                index += 1
-            elif char in " \t\r\n" and nesting == 0:
-                break
-            elif char == "(":
-                nesting += 1
-            elif char == ")":
-                if nesting == 0:
-                    break
-                nesting -= 1
-            index += 1
-        target_end = index
-
-    index = _skip_space(text, index, end)
-    if index < end and text[index] != ")":
-        title_start = index
-        if text[index] in "\"'":
-            quote = text[index]
-            index += 1
-            while index < end:
-                if text[index] == quote and not _is_escaped(text, index):
-                    index += 1
-                    break
-                index += 1
-        elif text[index] == "(":
-            index += 1
-            depth = 1
-            while index < end and depth:
-                if not _is_escaped(text, index):
-                    if text[index] == "(":
-                        depth += 1
-                    elif text[index] == ")":
-                        depth -= 1
-                index += 1
-        else:
-            return None
-        if index == title_start or index > end:
-            return None
-        index = _skip_space(text, index, end)
-
+        index = _skip_space(text, title.pos, end)
     if index >= end or text[index] != ")":
         return None
     return start, target_end, index
 
 
-def _reference_key(label: str) -> str:
-    label = unescape(label)
-    label = re.sub(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~])", r"\1", label)
-    return " ".join(label.split()).upper()
-
-
 def _reference_destinations(
-    text: str, references: dict[str, object], excluded_lines: set[int]
+    text: str, references: dict, line_starts: list[int]
 ) -> dict[str, tuple[int, int]]:
-    normalized_references = {_reference_key(key): value for key, value in references.items()}
     found: dict[str, tuple[int, int]] = {}
-    line_start = 0
-    for line_number, line in enumerate(text.splitlines(keepends=True)):
-        if line_number not in excluded_lines:
-            prefix_length = len(line) - len(line.lstrip(" "))
-            if prefix_length <= 3 and prefix_length < len(line) and line[prefix_length] == "[":
-                line_end = len(line.rstrip("\r\n"))
-                closing = _closing_bracket(line, prefix_length, line_end)
-                if closing is not None and closing + 1 < line_end and line[closing + 1] == ":":
-                    key = _reference_key(line[prefix_length + 1 : closing])
-                    index = _skip_space(line, closing + 2, line_end)
-                    if key in normalized_references and key not in found and index < line_end:
-                        if line[index] == "<":
-                            target_start = index + 1
-                            target_end = line.find(">", target_start, line_end)
-                        else:
-                            target_start = index
-                            nesting = 0
-                            while index < line_end:
-                                if _is_escaped(line, index):
-                                    index += 1
-                                elif line[index] in " \t":
-                                    break
-                                elif line[index] == "(":
-                                    nesting += 1
-                                    index += 1
-                                elif line[index] == ")" and nesting:
-                                    nesting -= 1
-                                    index += 1
-                                else:
-                                    index += 1
-                            target_end = index
-                        if target_end is not None and target_end >= target_start:
-                            found[key] = (line_start + target_start, line_start + target_end)
-        line_start += len(line)
+    for key, reference in references.items():
+        first, last = reference["map"]
+        end = line_starts[last]
+        opening = text.index("[", line_starts[first], end)
+        closing = _closing_bracket(text, opening, end)
+        if closing is not None:
+            destination = _destination(text, closing + 2, end)
+            if destination:
+                found[key] = destination[:2]
     return found
 
 
@@ -232,38 +156,30 @@ def parse_markdown_links(text: str) -> list[MarkdownLinkTarget]:
     if not isinstance(references, dict):
         references = {}
 
-    expected: Counter[str] = Counter()
-    for token in tokens:
-        if token.type == "inline":
-            expected.update(_link_targets(token))
-
-    code_lines = {
-        line
-        for token in tokens
-        if token.type in {"fence", "code_block"} and token.map
-        for line in range(token.map[0], token.map[1])
-    }
-    definition_spans = _reference_destinations(text, references, code_lines)
     line_starts = [0]
     line_starts.extend(index + 1 for index, char in enumerate(text) if char == "\n")
+    line_starts.append(len(text))
+    definition_spans = _reference_destinations(text, references, line_starts)
     found: list[MarkdownLinkTarget] = []
 
-    def add_candidate(snippet: str, target_span: tuple[int, int]) -> None:
-        parsed = parser.parseInline(snippet, {"references": references})
-        targets = _link_targets(parsed[0]) if parsed else []
-        for target in targets:
-            if expected[target] <= 0:
-                continue
-            expected[target] -= 1
-            start, end = target_span
-            line = text.count("\n", 0, start) + 1
-            found.append(MarkdownLinkTarget(target, start, end, line))
+    def add_candidate(snippet: str, target_span: tuple[int, int]) -> bool:
+        inline = parser.parseInline(snippet, {"references": references})[0]
+        target = _link_target(inline.children[0]) if inline.children else None
+        if not target or not expected[target]:
+            return False
+        expected[target] -= 1
+        start, end = target_span
+        found.append(MarkdownLinkTarget(target, start, end, bisect_right(line_starts, start)))
+        return True
 
     for token in tokens:
         if token.type != "inline" or not token.map:
             continue
+        expected = Counter(target for child in token.children or [] if (target := _link_target(child)))
+        if not expected:
+            continue
         start = line_starts[token.map[0]]
-        end = line_starts[token.map[1]] if token.map[1] < len(line_starts) else len(text)
+        end = line_starts[token.map[1]]
         index = start
         while index < end:
             if text[index] == "`":
@@ -271,8 +187,7 @@ def parse_markdown_links(text: str) -> list[MarkdownLinkTarget]:
                 continue
             if text[index] == "<" and not _is_escaped(text, index):
                 close = text.find(">", index + 1, end)
-                if close >= 0:
-                    add_candidate(text[index : close + 1], (index + 1, close))
+                if close >= 0 and add_candidate(text[index : close + 1], (index + 1, close)):
                     index = close + 1
                     continue
 
@@ -283,9 +198,8 @@ def parse_markdown_links(text: str) -> list[MarkdownLinkTarget]:
                 closing = _closing_bracket(text, opening, end)
                 if closing is not None:
                     after = closing + 1
-                    link_open = _skip_space(text, after, end)
-                    if link_open < end and text[link_open] == "(":
-                        destination = _inline_destination(text, link_open, end)
+                    if after < end and text[after] == "(":
+                        destination = _inline_destination(text, after, end)
                         if destination is not None:
                             target_start, target_end, link_end = destination
                             snippet_start = index if image else opening
@@ -293,12 +207,12 @@ def parse_markdown_links(text: str) -> list[MarkdownLinkTarget]:
                     else:
                         reference_end = after
                         label = text[opening + 1 : closing]
-                        reference_key = _reference_key(label)
+                        reference_key = normalizeReference(label)
                         if after < end and text[after] == "[":
                             reference_close = _closing_bracket(text, after, end)
                             if reference_close is not None:
                                 explicit_label = text[after + 1 : reference_close]
-                                reference_key = _reference_key(explicit_label or label)
+                                reference_key = normalizeReference(explicit_label or label)
                                 reference_end = reference_close + 1
                         if reference_key in definition_spans:
                             snippet_start = index if image else opening
@@ -343,38 +257,13 @@ def _web_issue(url: str, timeout: float) -> str | None:
     return None
 
 
-def _target_issue(
-    url: str,
+def _local_issue(
+    parsed: SplitResult,
     source: Path,
     root: Path,
-    check_web: bool,
     check_anchors: bool,
-    timeout: float,
-    web_cache: dict[str, str | None],
     anchor_cache: dict[Path, set[str]],
 ) -> str | None:
-    try:
-        parsed = urlsplit(url)
-    except ValueError:
-        return "链接格式无效"
-
-    scheme = parsed.scheme.lower()
-    if scheme in {"http", "https"}:
-        if not check_web:
-            return None
-        if url not in web_cache:
-            web_cache[url] = _web_issue(url, timeout)
-        return web_cache[url]
-    if not scheme and parsed.netloc:
-        if not check_web:
-            return None
-        web_url = urlunsplit(("https", parsed.netloc, parsed.path, parsed.query, parsed.fragment))
-        if web_url not in web_cache:
-            web_cache[web_url] = _web_issue(web_url, timeout)
-        return web_cache[web_url]
-    if scheme:
-        return None
-
     if not parsed.path:
         if check_anchors and parsed.fragment:
             return _anchor_issue(source, parsed.fragment, anchor_cache)
@@ -383,14 +272,12 @@ def _target_issue(
     target = (root / relative_path) if parsed.path.startswith("/") else (source.parent / relative_path)
     if not target.exists():
         return "目标文件不存在"
-    if check_anchors and parsed.fragment and target.suffix.lower() == ".md":
+    if check_anchors and parsed.fragment and target.suffix.lower() in MARKDOWN_SUFFIXES:
         return _anchor_issue(target, parsed.fragment, anchor_cache)
     return None
 
 
 def _heading_anchors(path: Path) -> set[str]:
-    from doc_forge.render import _make_markdown, _set_heading_ids
-
     markdown = _make_markdown("zh")
     tokens = markdown.parse(path.read_text(encoding="utf-8"))
     return _set_heading_ids(tokens)[1]
@@ -404,112 +291,67 @@ def _anchor_issue(target: Path, fragment: str, anchor_cache: dict[Path, set[str]
     return None
 
 
-def _line_links(text: str, references: dict[str, object]) -> list[str]:
-    tokens = MarkdownIt().parseInline(text, {"references": references})
-    return _link_targets(tokens[0]) if tokens else []
-
-
-def _scan_document(
-    source: Path,
-    relative_path: str,
-    root: Path,
-    check_web: bool,
-    check_anchors: bool,
-    timeout: float,
-    web_cache: dict[str, str | None],
-    anchor_cache: dict[Path, set[str]],
-) -> list[LinkIssue]:
-    text = source.read_text(encoding="utf-8")
-    markdown = MarkdownIt()
-    environment: dict[str, object] = {}
-    tokens = markdown.parse(text, environment)
-    issues: list[LinkIssue] = []
-
-    for token in tokens:
-        if token.type != "inline" or not token.map:
-            continue
-
-        all_targets = Counter(_link_targets(token))
-        start_line = token.map[0]
-        lines = token.content.splitlines()
-        for offset, line in enumerate(lines):
-            line_number = start_line + offset + 1
-            line_targets = _line_links(line, environment.get("references", {}))
-            for target in line_targets:
-                if all_targets[target] == 0:
-                    continue
-                all_targets[target] -= 1
-                reason = _target_issue(
-                    target, source, root, check_web, check_anchors, timeout, web_cache, anchor_cache
-                )
-                if reason:
-                    issues.append(LinkIssue(relative_path, line_number, target, reason))
-
-        for target, remaining in all_targets.items():
-            if not remaining:
-                continue
-            occurrence_line = start_line + 1
-            for offset, line in enumerate(lines):
-                if target in line:
-                    occurrence_line = start_line + offset + 1
-                    break
-            reason = _target_issue(
-                target, source, root, check_web, check_anchors, timeout, web_cache, anchor_cache
-            )
-            if reason:
-                issues.extend(
-                    LinkIssue(relative_path, occurrence_line, target, reason) for _ in range(remaining)
-                )
-
-    return issues
-
-
 def scan_links(
     root: Path,
-    check_web: bool = True,
+    check_web: bool = False,
     timeout: float = 5.0,
     check_anchors: bool = True,
-) -> list[LinkIssue]:
-    """Scan Markdown files for broken relative links, heading anchors, and HTTP(S) links."""
+    *,
+    include_valid: bool = False,
+) -> list[LinkResult]:
+    """Report broken Markdown links, optionally including successful checks."""
     root = Path(root).resolve()
-    if not root.is_dir():
-        raise ValueError(f"扫描目录不存在：{root}")
-
-    files = sorted(
-        (path for path in root.rglob("*") if path.is_file() and path.suffix.lower() == ".md"),
-        key=lambda path: path.relative_to(root).as_posix().casefold(),
-    )
+    if root.is_file() and root.suffix.lower() in MARKDOWN_SUFFIXES:
+        files = [root]
+        root = root.parent
+    elif root.is_dir():
+        files = sorted(
+            (path for path in root.rglob("*") if path.suffix.lower() in MARKDOWN_SUFFIXES and path.is_file()),
+            key=lambda path: path.relative_to(root).as_posix().casefold(),
+        )
+    else:
+        raise ValueError(f"请指定现有的 Markdown 文件或文档目录：{root}")
     web_cache: dict[str, str | None] = {}
     anchor_cache: dict[Path, set[str]] = {}
-    issues = [
-        issue
-        for source in files
-        for issue in _scan_document(
-            source,
-            source.relative_to(root).as_posix(),
-            root,
-            check_web,
-            check_anchors,
-            timeout,
-            web_cache,
-            anchor_cache,
-        )
-    ]
-    return sorted(issues, key=lambda issue: (issue.path.casefold(), issue.line, issue.url))
+    results: list[LinkResult] = []
+    for source in files:
+        relative_path = source.relative_to(root).as_posix()
+        links = parse_markdown_links(source.read_text(encoding="utf-8"))
+        for link in dict.fromkeys(links):
+            try:
+                parsed = urlsplit(link.url)
+            except ValueError:
+                reason = "链接格式无效"
+            else:
+                if parsed.scheme or parsed.netloc:
+                    if not check_web or parsed.scheme not in {"", "http", "https"}:
+                        continue
+                    url = link.url if parsed.scheme else f"https:{link.url}"
+                    if url not in web_cache:
+                        web_cache[url] = _web_issue(url, timeout)
+                    reason = web_cache[url]
+                else:
+                    reason = _local_issue(parsed, source, root, check_anchors, anchor_cache)
+            if reason or include_valid:
+                results.append(LinkResult(relative_path, link.line, link.url, reason))
+    return results
 
 
-def render_terminal(issues: Sequence[LinkIssue]) -> str:
+def render_terminal(issues: Sequence[LinkResult]) -> str:
     """Render a concise Simplified Chinese terminal result."""
     if not issues:
         return "链接检查完成，未发现失效链接。"
 
     lines = [f"链接检查完成，发现 {len(issues)} 个失效链接。"]
     for issue in issues:
-        lines.append(f"{issue.path}:{issue.line}  {issue.url}  {issue.reason}")
+        target = unquote(issue.url)
+        if not target.isprintable():
+            target = issue.url
+        lines.append(f"{issue.path}:{issue.line}  {target}  {issue.reason}")
     return "\n".join(lines)
 
 
-def render_markdown(issues: Sequence[LinkIssue]) -> str:
+def render_markdown(issues: Sequence[LinkResult]) -> str:
     """Render a Simplified Chinese Markdown report."""
     lines = ["# Markdown 链接检查报告", "", f"检查结果：发现 {len(issues)} 个失效链接。", ""]
     if not issues:
@@ -520,14 +362,14 @@ def render_markdown(issues: Sequence[LinkIssue]) -> str:
     for issue in issues:
         path = issue.path.replace("|", "\\|").replace("\n", " ")
         url = issue.url.replace("|", "\\|").replace("\n", " ")
-        reason = issue.reason.replace("|", "\\|").replace("\n", " ")
+        reason = (issue.reason or "").replace("|", "\\|").replace("\n", " ")
         lines.append(f"| `{path}` | {issue.line} | `{url}` | {reason} |")
     lines.append("")
     return "\n".join(lines)
 
 
-def render_json(issues: Sequence[LinkIssue]) -> str:
-    """Render a UTF-8-friendly JSON array of link issues."""
+def render_json(issues: Sequence[LinkResult]) -> str:
+    """Render a UTF-8-friendly JSON array of checked links."""
     records = [
         {"path": issue.path, "line": issue.line, "url": issue.url, "reason": issue.reason}
         for issue in issues
@@ -535,8 +377,9 @@ def render_json(issues: Sequence[LinkIssue]) -> str:
     return json.dumps(records, ensure_ascii=False, indent=2) + "\n"
 
 
-def render_html(issues: Sequence[LinkIssue]) -> str:
+def render_html(issues: Sequence[LinkResult]) -> str:
     """Render a self-contained Simplified Chinese HTML report."""
+    failed_count = sum(issue.reason is not None for issue in issues)
     lines = [
         "<!doctype html>",
         '<html lang="zh-CN">',
@@ -556,11 +399,11 @@ def render_html(issues: Sequence[LinkIssue]) -> str:
         "</head>",
         "<body>",
         "  <h1>Markdown 链接检查报告</h1>",
-        f"  <p>检查结果：发现 {len(issues)} 个失效链接。</p>",
+        f"  <p>检查结果：发现 {failed_count} 个失效链接。</p>",
     ]
-    if not issues:
+    if failed_count == 0:
         lines.append("  <p>未发现失效链接。</p>")
-    else:
+    if issues:
         lines.extend(
             [
                 "  <table>",
@@ -569,12 +412,13 @@ def render_html(issues: Sequence[LinkIssue]) -> str:
             ]
         )
         for issue in issues:
+            reason = issue.reason or "有效"
             lines.append(
                 "      <tr>"
                 f"<td><code>{escape(issue.path, quote=True)}</code></td>"
                 f"<td>{escape(str(issue.line), quote=True)}</td>"
                 f"<td><code>{escape(issue.url, quote=True)}</code></td>"
-                f"<td>{escape(issue.reason, quote=True)}</td>"
+                f"<td>{escape(reason, quote=True)}</td>"
                 "</tr>"
             )
         lines.extend(["    </tbody>", "  </table>"])
@@ -584,6 +428,7 @@ def render_html(issues: Sequence[LinkIssue]) -> str:
 
 __all__ = [
     "LinkIssue",
+    "LinkResult",
     "MarkdownLinkTarget",
     "parse_markdown_links",
     "render_html",
