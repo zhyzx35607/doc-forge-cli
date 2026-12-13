@@ -86,7 +86,33 @@ category: 文档入门
 | 导出 EPUB 电子书 | `doc-forge 电子书 文档目录 --output 文档.epub` |
 | 批量生成个性化文档 | `doc-forge merge 模板.md 名单.csv --name-field 姓名 --out 输出目录` |
 | 导出 Markdown 表格 | `doc-forge table-export 文档目录 --out csv目录` |
-| 检查本地文档链接 | `doc-forge link-audit 文档目录 --skip-web` |
+| 检查文档链接 | `doc-forge link-audit Markdown目录 --skip-web` |
+
+### 链接检查
+
+`link-audit` 递归检查指定目录中 Markdown 文档的链接和图片引用。默认也检查 HTTP(S) 网页；加上 `--skip-web` 则全程不联网，仍会检查相对路径、文内锚点（如 `#安装`）和跨文档锚点（如 `guide.md#安装`）。
+
+下面的示例故意留下一条失效链接。更多示例见[链接检查示例目录](examples/link_audit)。
+
+```sh
+mkdir -p /tmp/docforge-demo
+printf '# 首页\n\n[有效](ok.md)\n[失效](missing.md)\n' > /tmp/docforge-demo/README.md
+printf '# 正文\n' > /tmp/docforge-demo/ok.md
+doc-forge link-audit /tmp/docforge-demo --format html --output /tmp/docforge-report.html
+doc-forge link-audit /tmp/docforge-demo --format json --only-failed
+```
+
+用浏览器离线打开 `/tmp/docforge-report.html` 可查看两条链接。第二条检查命令只向终端输出失效项：
+
+```json
+[{"path":"README.md","line":4,"url":"missing.md","reason":"目标文件不存在"}]
+```
+
+- **报告格式**：`--format html` 和 `--format json` 默认列出所有已检查的链接，加 `--only-failed` 只保留失败项。`terminal`（默认）和 `markdown` 始终只列出失败项。
+- **输出位置**：默认输出到终端，`--output 文件路径` 将报告写入文件。旧用法 `--report 报告.md` 仍可在显示终端结果的同时导出 Markdown，与 `--output` 不能同时使用。
+- **退出码**：`0` 表示全部通过，`1` 表示发现失效链接（如本例，报告仍会生成），`2` 表示参数或执行错误。
+
+**逐项修复**：JSON 数组中的每一项都用 `path`（相对于检查目录的源文件路径）和 `line`（行号）定位原文。核对链接目标 `url`，按 `reason` 中的中文原因修正路径或锚点（有效链接的 `reason` 为 `null`）。本例可将 `README.md` 第 4 行的 `missing.md` 改为 `ok.md`，再运行两条检查命令，确认退出码为 `0`。
 
 检查全部命令和参数：
 
