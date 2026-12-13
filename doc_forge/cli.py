@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 from doc_forge.api_reference import generate_reference
 from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
+from doc_forge.document_move import apply_move, plan_move, render_preview as render_move_preview
 from doc_forge.epub_export import export_epub
 from doc_forge.frontmatter_catalog import build_catalog
 from doc_forge.glossary import (
@@ -343,6 +344,21 @@ def _link_audit(args: argparse.Namespace) -> int:
             print(f"已写入 {args.format} 链接检查报告：{output_path}", file=sys.stderr)
         else:
             print(output, end="" if output.endswith("\n") else "\n")
+    return 1 if issues else 0
+
+
+def _move(args: argparse.Namespace) -> int:
+    root = args.root.resolve()
+    plan = plan_move(root, args.source, args.destination)
+    if not args.apply:
+        print(render_move_preview(plan))
+        print("预览模式未修改任何文件。确认后使用 --apply 执行移动。")
+        return 0
+
+    apply_move(plan)
+    print("已完成移动，开始离线检查链接：")
+    issues = scan_links(root, check_web=False)
+    print(render_link_audit_terminal(issues))
     return 1 if issues else 0
 
 
@@ -937,6 +953,30 @@ def make_parser() -> argparse.ArgumentParser:
         help="显式仅输出失效项（报告默认只包含失效项）",
     )
     link_audit.set_defaults(handler=_link_audit)
+
+    move = commands.add_parser(
+        "move",
+        help="移动 Markdown 文件并更新相对链接（默认只预览）",
+        description=(
+            "移动 Markdown 文件，更新其他文档中指向它的链接，并调整该文件中的相对链接。"
+            "默认只预览；加上 --apply 后执行移动并离线检查链接。"
+        ),
+        epilog=(
+            "示例：\n"
+            "  doc-forge move 草稿/旧稿.md 指南/新稿.md --root 文档目录\n"
+            "  doc-forge move 草稿/旧稿.md 指南/新稿.md --root 文档目录 --apply\n"
+            "相对路径以 --root 为基准。源文件和目标文件须在根目录内，目标需包含 .md 文件名。"
+            "目标已存在时拒绝覆盖。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    move.add_argument("source", type=Path, metavar="SOURCE", help="要移动的 Markdown 文件")
+    move.add_argument("destination", type=Path, metavar="DESTINATION", help="完整的目标 .md 文件路径")
+    move.add_argument(
+        "--root", type=Path, default=Path("."), metavar="ROOT", help="文档根目录（默认：当前目录）"
+    )
+    move.add_argument("--apply", action="store_true", help="执行移动并离线检查链接")
+    move.set_defaults(handler=_move)
 
     glossary = commands.add_parser(
         "glossary",

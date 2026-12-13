@@ -9,7 +9,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
-- **文档工作流：** 从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
+- **文档工作流：** 预览并应用 Markdown 文件迁移、离线检查链接；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
 - **维护与追踪：** 检查失效链接、比较手册构建结果，并根据 Git 提交起草发行说明。
 
 ## 安装
@@ -82,6 +82,7 @@ category: 文档入门
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
 | 生成可勾选的操作手册 | `doc-forge checklist-handbook 清单.md --out 输出目录` |
+| 预览 Markdown 文件迁移 | `doc-forge move 原文件.md 目标文件.md --root 文档目录` |
 | 导出 Word 文档 | `doc-forge docx 文档.md --out 文档.docx` |
 | 导出 EPUB 电子书 | `doc-forge 电子书 文档目录 --output 文档.epub` |
 | 批量生成个性化文档 | `doc-forge merge 模板.md 名单.csv --name-field 姓名 --out 输出目录` |
@@ -123,6 +124,35 @@ doc-forge 命令 --help
 
 例如，`doc-forge pdf 文档.md --out 文档.pdf` 可将单篇 Markdown 导出为带目录书签的 PDF；`doc-forge publish 文档目录 --format all --out 发布文件` 可一次生成 HTML、PDF 和 EPUB。PDF 需要上方提到的系统渲染依赖。
 
+### Markdown 文件迁移
+
+`move` 默认只预览，不改动文件或目录。加上 `--apply` 后，命令会移动文件，更新其他文档中指向它的链接，调整它引用的文档和图片的相对路径，并自动执行离线链接检查（相当于 `link-audit 文档目录 --skip-web`）。
+
+`--root` 指定文档根目录（默认当前目录）。原文件和目标文件可用相对于该目录的路径，也可用根目录内的绝对路径。目标须写完整的 `.md` 文件名；应用时会创建缺少的父目录。**若目标已存在，命令会报错，不会覆盖文件。**
+
+安装后，在仓库根目录运行以下命令即可一键验证迁移功能：
+
+```sh
+python scripts/smoke_document_move.py
+```
+
+也可以手动体验。先把示例复制到新的临时目录并预览迁移：
+
+```sh
+demo_root="$(mktemp -d)"
+cp -R examples/document_move/. "$demo_root"
+doc-forge move "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root"
+```
+
+确认预览后，在同一终端应用迁移并复查链接：
+
+```sh
+doc-forge move "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root" --apply
+doc-forge link-audit "$demo_root" --skip-web
+```
+
+应用后，`项目首页.md` 中的入门链接应指向 `指南/快速入门.md#准备清单`，本地图片仍可打开，代码块保持原样。完整布局和预期链接见[Markdown 文件迁移示例](examples/document_move/README.md)。
+
 ## 文档与示例
 
 - [离线阅读站示例](examples/reading_site)
@@ -134,6 +164,7 @@ doc-forge 命令 --help
 - [PDF 导出示例与说明](examples/pdf_export/README.md)
 - [表格导出示例与说明](examples/table_export/README.md)
 - [操作清单示例与说明](examples/checklist_handbook/README.md)
+- [Markdown 文件迁移示例与说明](examples/document_move/README.md)
 
 Markdown 文档中的相对链接和图片会随构建处理；需要离线交付的素材请保存在源文档目录中。生成后请整体复制输出目录，以保留页面依赖的样式、脚本、图片和搜索数据。
 

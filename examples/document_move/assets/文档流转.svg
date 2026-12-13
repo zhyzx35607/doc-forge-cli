@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" role="img" aria-labelledby="title description">
+  <title id="title">文档流转示意图</title>
+  <desc id="description">草稿经过复核后成为发布资料</desc>
+  <rect x="10" y="30" width="130" height="60" rx="8" fill="#e8f0fe" stroke="#4169a1" />
+  <text x="75" y="66" text-anchor="middle" font-family="sans-serif" font-size="18">草稿</text>
+  <path d="M150 60h65m-12-10 12 10-12 10" fill="none" stroke="#4169a1" stroke-width="3" />
+  <rect x="220" y="30" width="130" height="60" rx="8" fill="#e7f5ec" stroke="#3b7d50" />
+  <text x="285" y="66" text-anchor="middle" font-family="sans-serif" font-size="18">复核</text>
+  <path d="M360 60h65m-12-10 12 10-12 10" fill="none" stroke="#4169a1" stroke-width="3" />
+  <rect x="430" y="30" width="80" height="60" rx="8" fill="#fff2df" stroke="#a66a18" />
+  <text x="470" y="66" text-anchor="middle" font-family="sans-serif" font-size="18">发布</text>
+</svg>
