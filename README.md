@@ -7,6 +7,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
 - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
 - **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
+- **Markdown 目录：** 从标题层级生成带可点击锚点的目录；可先预览，再导出单独文件或安全地插入、更新原文目录。
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **文档工作流：** 预览并应用 Markdown 文件迁移、离线检查链接；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
@@ -79,6 +80,7 @@ category: 文档入门
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
 | 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
+| 从 Markdown 标题生成可点击目录 | `doc-forge toc 长文.md` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
 | 生成可勾选的操作手册 | `doc-forge checklist-handbook 清单.md --out 输出目录` |
@@ -124,6 +126,29 @@ doc-forge 命令 --help
 
 例如，`doc-forge pdf 文档.md --out 文档.pdf` 可将单篇 Markdown 导出为带目录书签的 PDF；`doc-forge publish 文档目录 --format all --out 发布文件` 可一次生成 HTML、PDF 和 EPUB。PDF 需要上方提到的系统渲染依赖。
 
+### Markdown 标题目录
+
+`toc` 按 Markdown 标题层级生成可点击锚点，默认包含 1–3 级标题。省略写入选项时只在终端预览，不会改动原文；`--out` 将目录写入明确指定的新 Markdown 文件，并使用相对链接跳回输入文档；`--in-place` 则在原文标题后插入目录。重复执行 `--in-place` 会更新 Doc Forge 管理的目录区块，不会重复添加。可用 `--max-depth 1` 至 `--max-depth 6` 调整层级。
+
+下面的命令可直接复制运行：
+
+```sh
+demo_dir="$(mktemp -d)"
+cp examples/heading_index/示例文档.md "$demo_dir/示例文档.md"
+
+# 预览目录；此命令不修改示例文档。
+doc-forge toc "$demo_dir/示例文档.md"
+
+# 将目录单独写入新文件，并查看生成的可点击 Markdown 链接。
+doc-forge toc "$demo_dir/示例文档.md" --out "$demo_dir/目录.md"
+cat "$demo_dir/目录.md"
+
+# 在副本原文中插入目录；再次运行会更新该区块。
+doc-forge toc "$demo_dir/示例文档.md" --in-place
+```
+
+中文标题会保留在锚点中；重复标题会依次获得 `-1`、`-2` 等后缀。完整示例见[标题目录示例](examples/heading_index/README.md)。
+
 ### Markdown 文件迁移
 
 `move` 默认只预览，不改动文件或目录。加上 `--apply` 后，命令会移动文件，更新其他文档中指向它的链接，调整它引用的文档和图片的相对路径，并自动执行离线链接检查（相当于 `link-audit 文档目录 --skip-web`）。
@@ -158,6 +183,7 @@ doc-forge link-audit "$demo_root" --skip-web
 - [离线阅读站示例](examples/reading_site)
 - [离线手册示例](examples/handbook)
 - [术语表示例](examples/glossary)
+- [Markdown 标题目录示例与用法](examples/heading_index/README.md)
 - [幻灯片示例与写法](examples/slides_export/README.md)
 - [EPUB 示例与说明](examples/epub_export/README.md)
 - [Word 导出示例与说明](examples/docx_export/README.md)
