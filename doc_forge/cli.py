@@ -351,16 +351,13 @@ def _diff(args: argparse.Namespace) -> int:
 
 
 def _link_audit(args: argparse.Namespace) -> int:
-    source = args.source.resolve()
-    if not source.is_dir():
-        raise ValueError(f"Markdown 文档目录不存在：{source}")
-
-    issues = scan_links(source, check_web=not args.skip_web)
+    include_valid = args.format in {"html", "json"} and not args.only_failed and not args.report
+    results = scan_links(args.source, check_web=args.check_web, include_valid=include_valid)
     if args.report:
         report = args.report.resolve()
         report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(render_link_audit_markdown(issues), encoding="utf-8")
-        output = render_link_audit_terminal(issues)
+        report.write_text(render_link_audit_markdown(results), encoding="utf-8")
+        output = render_link_audit_terminal(results)
         print(output, end="" if output.endswith("\n") else "\n")
         print(f"已导出简体中文检查报告：{report}")
     else:
@@ -370,7 +367,7 @@ def _link_audit(args: argparse.Namespace) -> int:
             "markdown": render_link_audit_markdown,
             "terminal": render_link_audit_terminal,
         }
-        output = renderers[args.format](issues)
+        output = renderers[args.format](results)
         if args.output:
             output_path = args.output.resolve()
             output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -378,7 +375,7 @@ def _link_audit(args: argparse.Namespace) -> int:
             print(f"已写入 {args.format} 链接检查报告：{output_path}", file=sys.stderr)
         else:
             print(output, end="" if output.endswith("\n") else "\n")
-    return 1 if issues else 0
+    return 1 if any(result.reason for result in results) else 0
 
 
 def _move(args: argparse.Namespace) -> int:
@@ -977,14 +974,17 @@ def make_parser() -> argparse.ArgumentParser:
 
     link_audit = commands.add_parser(
         "link-audit",
-        help="检查 Markdown 文档中的相对链接和网页链接",
+        help="离线检查 Markdown 文档中的相对链接和锚点",
         description=(
-            "递归检查 Markdown 文档引用的相对文件、标题锚点和网页链接，输出失效链接所在文件及行号。"
-            "支持 HTML、JSON、终端和 Markdown 格式；可通过 --skip-web 跳过网络检查。"
+            "检查单篇 Markdown 文档或递归检查整个目录，报告失效文件链接、图片和标题锚点所在的文件及行号。\n"
+            "默认不访问网络；添加 --check-web 后才检查 HTTP(S) 网页链接。"
+            "支持 HTML、JSON、终端和 Markdown 格式。"
         ),
         epilog=(
             "示例：\n"
-            "  doc-forge link-audit 文档目录 --skip-web\n"
+            "  doc-forge link-audit 文档目录\n"
+            "  doc-forge link-audit README.md\n"
+            "  doc-forge link-audit 文档目录 --check-web\n"
             "  doc-forge link-audit 文档目录 --format json --output 链接检查.json\n"
             "  doc-forge link-audit 文档目录 --format html --output 链接检查.html\n"
             "  doc-forge link-audit 文档目录 --report 链接检查报告.md  （兼容旧用法）\n"
@@ -993,7 +993,7 @@ def make_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     link_audit.add_argument(
-        "source", type=Path, metavar="Markdown目录", help="递归检查其中的 UTF-8 Markdown 文档"
+        "source", type=Path, metavar="文件或目录", help="UTF-8 Markdown 文档或包含文档的目录"
     )
     link_audit.add_argument(
         "--format",
@@ -1011,13 +1011,21 @@ def make_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="兼容旧用法：将 Markdown 报告写入文件并在终端输出摘要",
     )
-    link_audit.add_argument(
-        "--skip-web", action="store_true", help="跳过网页链接网络检查，只检查本地文件和锚点"
+    network_options = link_audit.add_mutually_exclusive_group()
+    network_options.add_argument(
+        "--check-web", action="store_true", help="检查 HTTP(S) 网页链接（可能访问网络）"
     )
+    network_options.add_argument(
+        "--skip-web",
+        action="store_false",
+        dest="check_web",
+        help="兼容旧参数；默认已跳过网页链接网络检查",
+    )
+    link_audit.set_defaults(check_web=False)
     link_audit.add_argument(
         "--only-failed",
         action="store_true",
-        help="显式仅输出失效项（报告默认只包含失效项）",
+        help="HTML/JSON 报告仅输出失效项（默认列出所有已检查的链接）",
     )
     link_audit.set_defaults(handler=_link_audit)
 
