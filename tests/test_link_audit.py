@@ -256,3 +256,84 @@ def test_link_audit_cli_writes_html_and_returns_zero_for_valid_links(
 
     assert json_result.returncode == 0, json_result.stdout + json_result.stderr
     assert _json_issues(json_result.stdout) == []
+
+
+def test_link_audit_cli_writes_failed_html_and_json_then_passes_after_repairs(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "docs"
+    guides = source / "guides"
+    guides.mkdir(parents=True)
+    (guides / "guide.md").write_text("# 指南\n\n## 恢复流程\n", encoding="utf-8")
+    index = source / "index.md"
+    index.write_text(
+        "# 链接检查演练\n\n"
+        "[有效文件](guides/guide.md)\n"
+        "[有效锚点](guides/guide.md#恢复流程)\n"
+        "[缺失文件](guides/missing.md)\n"
+        "[失效锚点](guides/guide.md#不存在的小节)\n",
+        encoding="utf-8",
+    )
+
+    def run_report(format: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                "doc-forge",
+                "link-audit",
+                str(source),
+                "--skip-web",
+                "--only-failed",
+                "--format",
+                format,
+                "--output",
+                str(tmp_path / f"link-audit.{format}"),
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    html_result = run_report("html")
+    json_result = run_report("json")
+    assert html_result.returncode == 1, html_result.stdout + html_result.stderr
+    assert json_result.returncode == 1, json_result.stdout + json_result.stderr
+
+    html_report = (tmp_path / "link-audit.html").read_text(encoding="utf-8")
+    expected_issues = [
+        {
+            "path": "index.md",
+            "line": 5,
+            "url": "guides/missing.md",
+            "reason": "目标文件不存在",
+        },
+        {
+            "path": "index.md",
+            "line": 6,
+            "url": "guides/guide.md#%E4%B8%8D%E5%AD%98%E5%9C%A8%E7%9A%84%E5%B0%8F%E8%8A%82",
+            "reason": "标题锚点不存在",
+        },
+    ]
+    json_report = (tmp_path / "link-audit.json").read_text(encoding="utf-8")
+    assert _json_issues(json_report) == expected_issues
+    assert "发现 2 个失效链接" in html_report
+    assert all(issue["url"] in html_report for issue in expected_issues)
+    assert all(issue["reason"] in html_report for issue in expected_issues)
+    assert "有效文件" not in html_report
+    assert "有效锚点" not in html_report
+
+    index.write_text(
+        index.read_text(encoding="utf-8")
+        .replace("guides/missing.md", "guides/guide.md")
+        .replace("guides/guide.md#不存在的小节", "guides/guide.md#恢复流程"),
+        encoding="utf-8",
+    )
+    repaired_html_result = run_report("html")
+    repaired_json_result = run_report("json")
+    assert repaired_html_result.returncode == 0, (
+        repaired_html_result.stdout + repaired_html_result.stderr
+    )
+    assert repaired_json_result.returncode == 0, (
+        repaired_json_result.stdout + repaired_json_result.stderr
+    )
+    assert "未发现失效链接" in (tmp_path / "link-audit.html").read_text(encoding="utf-8")
+    assert _json_issues((tmp_path / "link-audit.json").read_text(encoding="utf-8")) == []
