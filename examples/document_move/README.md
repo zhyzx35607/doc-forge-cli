@@ -1,35 +1,35 @@
 # Markdown 文件迁移示例
 
-本示例使用虚构的文档和内容，演示如何迁移 Markdown 文件并检查迁移后的本地链接。目录中包含中文文件名、跨层级引用、中文标题锚点、本地 SVG 图片、外部链接和代码块。
+本示例使用虚构的项目手册，演示如何迁移 Markdown 文件并检查迁移后的本地链接。它包含中文目录、跨目录引用、中文标题锚点和本地 SVG 图片。
 
 ## 一键验证
 
 安装 Doc Forge 后，在仓库根目录运行：
 
 ```sh
-python scripts/smoke_document_move.py
+python scripts/smoke_move_document.py
 ```
 
-## 手动预览与应用
+## 预览、应用与复查
 
-在仓库根目录把本示例复制到新的临时目录并预览迁移：
+在仓库根目录把示例复制到临时目录。先预览迁移计划；默认预览不会改动文件或创建目标目录：
 
 ```sh
 demo_root="$(mktemp -d)"
 cp -R examples/document_move/. "$demo_root"
-doc-forge move "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root"
+doc-forge move-doc "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root"
 ```
 
-预览不会移动文件，也不会创建 `指南/` 目录。确认来源和目标后，在同一终端应用迁移，并再次离线检查：
+确认来源、目标和链接改写计划后，明确加上 `--apply` 执行迁移，再单独运行 `link-audit` 检查整个目录：
 
 ```sh
-doc-forge move "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root" --apply
-doc-forge link-audit "$demo_root" --skip-web
+doc-forge move-doc "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root" --apply
+doc-forge link-audit "$demo_root"
 ```
 
-`move` 的 `--root` 默认为当前目录；原文件和目标文件相对于该根目录，也可使用根目录内的绝对路径。目标参数是完整的 `.md` 文件名，不是目录名。应用时会创建缺少的父目录；**如果目标已存在，命令会报错，不会覆盖文件。**
+`move-doc` 的 `--root` 默认为当前目录；源文件和目标文件相对于该根目录，也可使用根目录内的绝对路径。目标必须是完整的 `.md` 文件路径，不是目录名。应用时会创建缺少的父目录；**如果目标已存在，命令会报错，不会覆盖文件。**`--apply` 也会自动执行离线链接检查；显式运行 `link-audit` 可在迁移后再次确认。
 
-`--apply` 会自动离线检查根目录内的链接和锚点，不访问外部网页。预览成功或应用后检查通过时返回 `0`；检查发现失效链接时返回 `1`；目标冲突或其他执行错误返回 `2`。
+预览成功或应用后自动检查通过时返回 `0`；检查发现失效链接时返回 `1`；目标冲突或其他执行错误返回 `2`。`link-audit` 默认离线，不会请求外部网页。
 
 ## 示例文档布局
 
@@ -38,7 +38,7 @@ doc-forge link-audit "$demo_root" --skip-web
 草稿/旧稿/快速入门.md       # 待迁移文件
 交付/发布说明.md
 团队/维护/检查记录.md
-assets/文档流转.svg
+assets/文档流转.svg         # 多篇文档共用的本地图片
 ```
 
 应用后，在临时目录中核对以下链接目标：
