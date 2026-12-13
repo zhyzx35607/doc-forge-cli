@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 from doc_forge.api_reference import generate_reference
 from doc_forge.checklist_handbook import build_checklist_handbook
+from doc_forge.code_snippets import plan_sync, render_diff, write_sync
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.document_move import apply_move, plan_move, render_preview as render_move_preview
 from doc_forge.epub_export import export_epub
@@ -419,6 +420,34 @@ def _glossary(args: argparse.Namespace) -> int:
     else:
         output = render_glossary_terminal(entries)
         print(output, end="" if output.endswith("\n") else "\n")
+    return 0
+
+
+def _sync_snippets(args: argparse.Namespace) -> int:
+    plan = plan_sync(args.markdown)
+    diff = render_diff(plan)
+
+    if args.check:
+        if plan.stale:
+            print(diff, end="" if diff.endswith("\n") else "\n")
+            print(f"代码片段已过期；请运行 doc-forge sync-snippets {args.markdown} --write 更新。")
+            return 1
+        print("代码片段均为最新。")
+        return 0
+
+    if args.write:
+        output = write_sync(plan)
+        if plan.stale:
+            print(f"已更新代码片段：{output}")
+        else:
+            print(f"代码片段均为最新：{output}")
+        return 0
+
+    if plan.stale:
+        print(diff, end="" if diff.endswith("\n") else "\n")
+        print("预览模式：未修改文件；使用 --write 写入更新。")
+    else:
+        print("代码片段均为最新。")
     return 0
 
 
@@ -1081,6 +1110,30 @@ def make_parser() -> argparse.ArgumentParser:
         "--out", type=Path, metavar="输出文件", help="将简体中文 Markdown 术语表写入文件"
     )
     glossary.set_defaults(handler=_glossary)
+
+    sync_snippets = commands.add_parser(
+        "sync-snippets",
+        help="同步 Markdown 中引用的代码片段",
+        description=(
+            "从 Markdown 文件中的代码片段标记读取源文件内容。默认只预览差异；"
+            "使用 --check 检查是否过期，或使用 --write 写入更新。"
+        ),
+        epilog=(
+            "示例：doc-forge sync-snippets README.md\n"
+            "      doc-forge sync-snippets README.md --check\n"
+            "      doc-forge sync-snippets README.md --write"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sync_snippets.add_argument(
+        "markdown", type=Path, metavar="Markdown文件", help="包含代码片段标记的 Markdown 文件"
+    )
+    sync_mode = sync_snippets.add_mutually_exclusive_group()
+    sync_mode.add_argument(
+        "--check", action="store_true", help="检查片段是否过期；过期时返回状态码 1"
+    )
+    sync_mode.add_argument("--write", action="store_true", help="将同步内容写入 Markdown 文件")
+    sync_snippets.set_defaults(handler=_sync_snippets)
 
     api_reference = commands.add_parser(
         "api-reference", help="从本地 OpenAPI 3.x 文档生成手册页面"

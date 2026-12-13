@@ -1,6 +1,6 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
+Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品，也可同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
 ## 功能亮点
 
@@ -10,6 +10,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **Markdown 目录：** 从标题层级生成带可点击锚点的目录；可先预览，再导出单独文件或安全地插入、更新原文目录。
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
+- **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
 - **文档工作流：** 预览并应用 Markdown 文件迁移、离线检查链接；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
 - **维护与追踪：** 检查失效链接、比较手册构建结果，并根据 Git 提交起草发行说明。
 
@@ -29,6 +30,8 @@ uv sync
 
 PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲染库，以及简体中文字体；也可通过 `--font` 指定本地字体文件。其他常用导出功能不需要额外的前端构建工具。
 
+代码片段同步随 `doc-forge` 命令一同安装，无需额外依赖。安装后可用 `doc-forge sync-snippets Markdown文件 --check` 检查文档中的代码片段是否与源文件一致；在仓库内使用 `uv run` 时无需单独安装命令。
+
 ## 一键体验
 
 在仓库根目录运行下面的命令，生成可搜索的中文离线阅读站：
@@ -46,6 +49,29 @@ doc-forge catalog examples/frontmatter_catalog --out dist/frontmatter-catalog.ht
 ```
 
 打开生成的 HTML，即可离线搜索关键词、按标签筛选；点击条目链接可打开对应的原 Markdown。源目录与输出 HTML 的相对位置会影响这些链接，请在移动或分享文件时一并保留正确的相对位置。
+
+### 同步 Markdown 代码片段
+
+标记代码围栏后，可从仓库根目录检查示例是否与源文件一致。标记中的 `path` 相对于 Markdown 文件所在目录；`--check` 只检查并报告差异，不会改动文件，`--write` 才会将源文件内容写入代码围栏：
+
+```sh
+uv run doc-forge sync-snippets examples/code-snippets/README.md --check
+uv run doc-forge sync-snippets examples/code-snippets/README.md --write
+```
+
+完成安装后，也可在干净环境中从仓库根目录运行端到端冒烟验证。脚本会调用 `PATH` 中已安装的真实 `doc-forge` 命令，并在临时目录验证差异检查、默认预览、写入更新及源文件与同步代码的运行结果：
+
+```sh
+python3 scripts/smoke_sync_snippets.py
+```
+
+示例中的 Python 文件也可独立运行：
+
+```sh
+python3 examples/code-snippets/src/quote_total.py
+```
+
+预期输出：`含税合计：39.75 元`。完整的标记写法和操作说明见[代码片段同步示例](examples/code-snippets/README.md)。
 
 ### 术语表
 
@@ -80,6 +106,7 @@ category: 文档入门
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
 | 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
+| 检查 Markdown 代码片段是否与源文件一致（`--write` 写入更新） | `doc-forge sync-snippets 文档.md --check` |
 | 从 Markdown 标题生成可点击目录 | `doc-forge toc 长文.md` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
@@ -189,6 +216,7 @@ doc-forge link-audit "$demo_root"
 - [表格导出示例与说明](examples/table_export/README.md)
 - [操作清单示例与说明](examples/checklist_handbook/README.md)
 - [Markdown 文件迁移示例与说明](examples/document_move/README.md)
+- [Markdown 代码片段同步示例与说明](examples/code-snippets/README.md)
 
 Markdown 文档中的相对链接和图片会随构建处理；需要离线交付的素材请保存在源文档目录中。生成后请整体复制输出目录，以保留页面依赖的样式、脚本、图片和搜索数据。
 
