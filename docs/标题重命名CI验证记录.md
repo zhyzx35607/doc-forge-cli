@@ -4,14 +4,14 @@
 
 ## CI 配置与本地全量结果
 
-`.github/workflows/ci.yml` 配置 `push` 触发分支 `main`、`ai/**`，以及目标分支为 `main` 的 `pull_request`；测试作业超时上限为 6 分钟。本地按该工作流的步骤顺序运行完整命令集，暖缓存总耗时约 5 分 09 秒（小于 6 分钟）。全量步骤均以退出码 0 结束，`uv run pytest` 为 94 项通过（81.61 秒），`uv build` 成功。
+`.github/workflows/ci.yml` 配置 `push` 触发分支 `main`、`ai/**`，以及目标分支为 `main` 的 `pull_request`；测试作业超时上限为 6 分钟。本地按该工作流的步骤顺序运行完整命令集，总耗时 252 秒（小于 6 分钟）。全量步骤均以退出码 0 结束，`uv run pytest` 为 94 项通过（75.20 秒），`uv build` 成功。
 
 | 工作流步骤 | 退出码 |
 | --- | ---: |
 | `sudo apt-get update && sudo apt-get install -y fonts-noto-cjk fontconfig libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b poppler-utils` | 0 |
 | `uv sync --extra test --locked` | 0 |
 | `uv run playwright install --with-deps chromium` | 0 |
-| `uv run pytest` | 0（94 passed） |
+| `uv run pytest` | 0（94 项通过，75.20 秒） |
 | `uv run python scripts/smoke_rename_heading.py` | 0 |
 | `uv run python scripts/smoke_move_document.py` | 0 |
 | `uv run python examples/link_audit/smoke.py` | 0 |
@@ -119,7 +119,7 @@
 | 仓库脱敏检查 | 176 个文件；0 个敏感命中、0 个禁用文件 |
 | `gitleaks detect --no-git --source .github/workflows --redact --no-banner` | 通过；未发现泄漏 |
 | `gitleaks detect --no-git --source docs --redact --no-banner` | 通过；未发现泄漏 |
-| `gitleaks detect --source . --redact --no-banner` | 通过；未发现泄漏 |
+| `gitleaks detect --source . --redact --no-banner` | 全仓库与提交历史扫描通过；未发现泄漏 |
 
 ## 远端状态
 
