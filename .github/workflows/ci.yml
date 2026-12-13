@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "ai/**"]
   pull_request:
     branches: [main]
 
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 6
     env:
       TMPDIR: ${{ github.workspace }}/.tmp
       UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.tmp/venv
@@ -46,6 +46,7 @@ jobs:
         env:
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 180000
       - run: uv run pytest
+      - run: uv run python scripts/smoke_rename_heading.py
       - run: uv run python scripts/smoke_move_document.py
       - run: uv run python examples/link_audit/smoke.py
       - name: 批量导出 Markdown 表格并回读 CSV
