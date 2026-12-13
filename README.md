@@ -11,7 +11,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
-- **文档工作流：** 预览并应用 Markdown 文件迁移、离线检查链接；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
+- **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移、离线检查链接；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
 - **维护与追踪：** 检查失效链接、比较手册构建结果，并根据 Git 提交起草发行说明。
 
 ## 安装
@@ -108,6 +108,7 @@ category: 文档入门
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
 | 检查 Markdown 代码片段是否与源文件一致（`--write` 写入更新） | `doc-forge sync-snippets 文档.md --check` |
 | 从 Markdown 标题生成可点击目录 | `doc-forge toc 长文.md` |
+| 重命名 Markdown 标题并更新本地锚点链接 | `doc-forge rename-heading 文档.md 旧标题 新标题` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
 | 生成可勾选的操作手册 | `doc-forge checklist-handbook 清单.md --out 输出目录` |
@@ -173,6 +174,29 @@ doc-forge toc "$demo_dir/示例文档.md" --in-place
 ```
 
 中文标题会保留在锚点中；重复标题会依次获得 `-1`、`-2` 等后缀。完整示例见[标题目录示例](examples/heading_index/README.md)。
+
+### Markdown 标题重命名
+
+`rename-heading` 重命名 Markdown 标题，并更新项目内 Markdown 文件中指向该标题的本地锚点链接。默认只预览修改计划，不会改动文件；确认后加上 `--apply` 应用。若目标文件中有重复标题，可用 `--line` 指定要重命名标题所在的行。此功能只处理项目内 Markdown 文件的本地锚点，不改写外部链接，也不改动代码块。
+
+在仓库根目录安装并运行真实命令行冒烟验证：
+
+```sh
+python3 -m pip install .
+python scripts/smoke_rename_heading.py
+```
+
+手动体验时，先将示例复制到临时目录，再预览、应用并检查链接。示例中有两个“检查清单”标题，使用 `--line 11` 指定要重命名的第二个标题；默认预览不会改动文件：
+
+```sh
+demo_root="$(mktemp -d)"
+cp -R examples/rename-heading/. "$demo_root"
+doc-forge rename-heading "离线交付手册.md" "检查清单" "归档清单" --root "$demo_root" --line 11
+doc-forge rename-heading "离线交付手册.md" "检查清单" "归档清单" --root "$demo_root" --line 11 --apply
+doc-forge link-audit "$demo_root"
+```
+
+标题重复时，可按目标标题所在行调整 `--line` 的行号。完整示例与文件布局见[Markdown 标题重命名示例](examples/rename-heading/README.md)。
 
 ### Markdown 文件迁移
 

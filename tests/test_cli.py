@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -240,3 +241,91 @@ def test_docx_help_documents_editable_export_options(capsys) -> None:
     assert "可继续编辑的 DOCX" in help_text
     assert "--toc" in help_text and "--header 页眉" in help_text
     assert "本地图片" in help_text
+
+
+def test_rename_heading_cli_previews_and_applies_changes(tmp_path: Path, monkeypatch, capsys) -> None:
+    document = tmp_path / "guide.md"
+    changes = [SimpleNamespace(
+        path=Path("index.md"),
+        before="[安装](guide.md#install)",
+        after="[配置](guide.md#setup)",
+    )]
+    plan = SimpleNamespace(
+        heading_line=7,
+        old_anchor="install",
+        new_anchor="setup",
+        changes=changes,
+        warnings=["存在无法自动验证的外部锚点链接。"],
+    )
+    plan_calls: list[tuple[Path, Path, str, str, int | None]] = []
+    apply_calls: list[tuple[Path, object]] = []
+
+    def make_plan(
+        root: Path,
+        target: Path,
+        old_title: str,
+        new_title: str,
+        line: int | None = None,
+    ) -> SimpleNamespace:
+        plan_calls.append((root, target, old_title, new_title, line))
+        return plan
+
+    def apply_plan(root: Path, rename_plan: SimpleNamespace) -> None:
+        apply_calls.append((root, rename_plan))
+
+    monkeypatch.setattr(cli, "plan_rename_heading", make_plan)
+    monkeypatch.setattr(cli, "apply_rename_heading", apply_plan)
+
+    result = cli.main([
+        "rename-heading", str(document), "安装", "配置", "--root", str(tmp_path), "--line", "7",
+    ])
+
+    preview = capsys.readouterr().out
+    assert result == 0
+    assert plan_calls == [(tmp_path.resolve(), document, "安装", "配置", 7)]
+    assert apply_calls == []
+    assert "预览模式未修改任何文件" in preview
+    assert "guide.md" in preview and "标题行：7" in preview
+    assert "原标题：安装" in preview and "新标题：配置" in preview
+    assert "install → setup" in preview
+    assert "index.md" in preview and "[安装](guide.md#install)" in preview
+    assert "[配置](guide.md#setup)" in preview and "警告：" in preview
+
+    result = cli.main([
+        "rename-heading", str(document), "安装", "配置", "--root", str(tmp_path), "--apply",
+    ])
+
+    applied = capsys.readouterr().out
+    assert result == 0
+    assert apply_calls == [(tmp_path.resolve(), plan)]
+    assert "已应用章节重命名" in applied
+
+
+def test_rename_heading_ambiguous_title_lists_candidate_lines(tmp_path: Path, monkeypatch, capsys) -> None:
+    error = cli.AmbiguousHeadingError("标题重复")
+    error.candidate_lines = [3, 9]
+
+    def make_plan(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(cli, "plan_rename_heading", make_plan)
+
+    result = cli.main(["rename-heading", "guide.md", "安装", "配置", "--root", str(tmp_path)])
+
+    output = capsys.readouterr().out
+    assert result == 2
+    assert "原标题对应多个章节" in output
+    assert "候选行号：3、9" in output
+
+
+def test_rename_heading_help_is_in_chinese(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["rename-heading", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge rename-heading" in help_text
+    assert "文档" in help_text and "原章节" in help_text and "新标题" in help_text
+    assert "--root 文档目录" in help_text
+    assert "--line 行号" in help_text
+    assert "--apply" in help_text and "仅预览" in help_text
