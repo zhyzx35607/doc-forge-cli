@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def _run_move(root: Path, source: str, target: str, *, apply: bool = False) -> subprocess.CompletedProcess[str]:
-    command = ["doc-forge", "move", source, target, "--root", str(root)]
+    command = ["doc-forge", "move-doc", source, target, "--root", str(root)]
     if apply:
         command.append("--apply")
     return subprocess.run(command, text=True, capture_output=True, check=False)
@@ -39,33 +39,39 @@ def test_move_previews_then_rewrites_relative_links_without_touching_code(
     inbound = root / "索引" / "导航.md"
     inbound_text = "[原页](../指南/章节/原页.md#详解)\n\n保留的导航说明。\n"
     inbound.write_text(inbound_text, encoding="utf-8")
-    destination = root / "归档" / "深处" / "新指南.md"
+    destination = root / "归档" / "深处" / "进一步" / "新指南.md"
 
-    preview = _run_move(root, "指南/章节/原页.md", "归档/深处/新指南.md")
+    preview = _run_move(
+        root, "指南/章节/原页.md", "归档/深处/进一步/新指南.md"
+    )
 
     assert preview.returncode == 0, preview.stdout + preview.stderr
+    assert "预览模式未修改任何文件" in preview.stdout
     assert source.read_text(encoding="utf-8") == source_text
     assert inbound.read_text(encoding="utf-8") == inbound_text
     assert not destination.parent.exists()
 
     applied = _run_move(
-        root, "指南/章节/原页.md", "归档/深处/新指南.md", apply=True
+        root,
+        "指南/章节/原页.md",
+        "归档/深处/进一步/新指南.md",
+        apply=True,
     )
 
     assert applied.returncode == 0, applied.stdout + applied.stderr
+    assert "链接检查完成，未发现失效链接。" in applied.stdout
     assert not source.exists()
     assert destination.is_file()
     moved_text = destination.read_text(encoding="utf-8")
-    assert "[相邻章节](../../指南/相邻.md#继续)" in moved_text
-    assert "![地图](../../图片/地图.png)" in moved_text
-    assert "[外部资料](https://example.invalid/guide?q=1#remote)" in moved_text
-    assert "行内代码：`[伪链接](../../不存在.md)`。" in moved_text
-    assert "[代码中的链接](../../也不存在.md)" in moved_text
-    assert "![代码中的图片](../../也不存在.png)" in moved_text
-    assert "此段无关正文应逐字保留。" in moved_text
-    assert "## 详解" in moved_text
+    assert moved_text == source_text.replace(
+        "[相邻章节](../相邻.md#继续)",
+        "[相邻章节](../../../指南/相邻.md#继续)",
+    ).replace(
+        "![地图](../../图片/地图.png)",
+        "![地图](../../../图片/地图.png)",
+    )
     assert inbound.read_text(encoding="utf-8") == (
-        "[原页](../归档/深处/新指南.md#详解)\n\n保留的导航说明。\n"
+        "[原页](../归档/深处/进一步/新指南.md#详解)\n\n保留的导航说明。\n"
     )
 
 

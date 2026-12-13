@@ -84,7 +84,7 @@ category: 文档入门
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
 | 生成可勾选的操作手册 | `doc-forge checklist-handbook 清单.md --out 输出目录` |
-| 预览 Markdown 文件迁移 | `doc-forge move 原文件.md 目标文件.md --root 文档目录` |
+| 预览 Markdown 文件迁移 | `doc-forge move-doc 原文件.md 目标文件.md --root 文档目录` |
 | 导出 Word 文档 | `doc-forge docx 文档.md --out 文档.docx` |
 | 导出 EPUB 电子书 | `doc-forge 电子书 文档目录 --output 文档.epub` |
 | 批量生成个性化文档 | `doc-forge merge 模板.md 名单.csv --name-field 姓名 --out 输出目录` |
@@ -149,14 +149,14 @@ doc-forge toc "$demo_dir/示例文档.md" --in-place
 
 ### Markdown 文件迁移
 
-`move` 默认只预览，不改动文件或目录。加上 `--apply` 后，命令会移动文件，更新其他文档中指向它的链接，调整它引用的文档和图片的相对路径，并自动执行离线链接检查（相当于 `link-audit 文档目录 --skip-web`）。
+`move-doc` 默认只预览，不改动文件或目录。先检查迁移计划，再明确加上 `--apply` 执行移动；命令会更新其他文档中指向它的链接，调整它引用的文档和图片的相对路径，并自动执行离线链接检查。之后可单独运行 `link-audit` 复查整个文档目录；该命令默认离线，不访问外部网页。
 
 `--root` 指定文档根目录（默认当前目录）。原文件和目标文件可用相对于该目录的路径，也可用根目录内的绝对路径。目标须写完整的 `.md` 文件名；应用时会创建缺少的父目录。**若目标已存在，命令会报错，不会覆盖文件。**
 
 安装后，在仓库根目录运行以下命令即可一键验证迁移功能：
 
 ```sh
-python scripts/smoke_document_move.py
+python scripts/smoke_move_document.py
 ```
 
 也可以手动体验。先把示例复制到新的临时目录并预览迁移：
@@ -164,14 +164,14 @@ python scripts/smoke_document_move.py
 ```sh
 demo_root="$(mktemp -d)"
 cp -R examples/document_move/. "$demo_root"
-doc-forge move "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root"
+doc-forge move-doc "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root"
 ```
 
 确认预览后，在同一终端应用迁移并复查链接：
 
 ```sh
-doc-forge move "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root" --apply
-doc-forge link-audit "$demo_root" --skip-web
+doc-forge move-doc "草稿/旧稿/快速入门.md" "指南/快速入门.md" --root "$demo_root" --apply
+doc-forge link-audit "$demo_root"
 ```
 
 应用后，`项目首页.md` 中的入门链接应指向 `指南/快速入门.md#准备清单`，本地图片仍可打开，代码块保持原样。完整布局和预期链接见[Markdown 文件迁移示例](examples/document_move/README.md)。

@@ -78,7 +78,7 @@ def _rewrite_document(
         linked = Path(os.path.abspath(document.parent / decoded))
         if linked == source:
             linked = target
-        elif document != source or not linked.is_relative_to(root):
+        elif document != source:
             continue
         raw = text[link.start:link.end]
         replacement = _relative_url(raw, decoded, parent, linked)

@@ -1030,7 +1030,8 @@ def make_parser() -> argparse.ArgumentParser:
     link_audit.set_defaults(handler=_link_audit)
 
     move = commands.add_parser(
-        "move",
+        "move-doc",
+        aliases=["move"],
         help="移动 Markdown 文件并更新相对链接（默认只预览）",
         description=(
             "移动 Markdown 文件，更新其他文档中指向它的链接，并调整该文件中的相对链接。"
@@ -1038,17 +1039,17 @@ def make_parser() -> argparse.ArgumentParser:
         ),
         epilog=(
             "示例：\n"
-            "  doc-forge move 草稿/旧稿.md 指南/新稿.md --root 文档目录\n"
-            "  doc-forge move 草稿/旧稿.md 指南/新稿.md --root 文档目录 --apply\n"
+            "  doc-forge move-doc 草稿/旧稿.md 指南/新稿.md --root 文档目录\n"
+            "  doc-forge move-doc 草稿/旧稿.md 指南/新稿.md --root 文档目录 --apply\n"
             "相对路径以 --root 为基准。源文件和目标文件须在根目录内，目标需包含 .md 文件名。"
             "目标已存在时拒绝覆盖。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    move.add_argument("source", type=Path, metavar="SOURCE", help="要移动的 Markdown 文件")
-    move.add_argument("destination", type=Path, metavar="DESTINATION", help="完整的目标 .md 文件路径")
+    move.add_argument("source", type=Path, metavar="源文件", help="要移动的 Markdown 文件")
+    move.add_argument("destination", type=Path, metavar="目标文件", help="完整的目标 .md 文件路径")
     move.add_argument(
-        "--root", type=Path, default=Path("."), metavar="ROOT", help="文档根目录（默认：当前目录）"
+        "--root", type=Path, default=Path("."), metavar="文档目录", help="文档根目录（默认：当前目录）"
     )
     move.add_argument("--apply", action="store_true", help="执行移动并离线检查链接")
     move.set_defaults(handler=_move)
