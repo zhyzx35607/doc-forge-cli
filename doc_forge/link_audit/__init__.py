@@ -14,6 +14,7 @@ from urllib.parse import SplitResult, unquote, urlsplit
 from urllib.request import Request, urlopen
 
 from markdown_it import MarkdownIt
+from markdown_it.common.html_re import HTML_TAG_RE
 from markdown_it.common.utils import normalizeReference
 from markdown_it.helpers import parseLinkDestination, parseLinkTitle
 from markdown_it.token import Token
@@ -68,15 +69,30 @@ def _skip_code_span(text: str, index: int, end: int) -> int:
     while run_end < end and text[run_end] == "`":
         run_end += 1
     run = text[index:run_end]
-    closing = text.find(run, run_end, end)
-    return run_end if closing < 0 else closing + len(run)
+    position = run_end
+    while position < end:
+        opening = text.find("`", position, end)
+        if opening < 0:
+            break
+        closing_end = opening + 1
+        while closing_end < end and text[closing_end] == "`":
+            closing_end += 1
+        if closing_end - opening == len(run):
+            return closing_end
+        position = closing_end
+    return run_end
+
+
+def _html_inline_end(text: str, index: int, end: int) -> int | None:
+    match = HTML_TAG_RE.match(text[index:end])
+    return index + match.end() if match else None
 
 
 def _closing_bracket(text: str, opening: int, end: int) -> int | None:
     depth = 0
     index = opening
     while index < end:
-        if text[index] == "`":
+        if text[index] == "`" and not _is_escaped(text, index):
             index = _skip_code_span(text, index, end)
             continue
         if _is_escaped(text, index):
@@ -182,13 +198,17 @@ def parse_markdown_links(text: str) -> list[MarkdownLinkTarget]:
         end = line_starts[token.map[1]]
         index = start
         while index < end:
-            if text[index] == "`":
+            if text[index] == "`" and not _is_escaped(text, index):
                 index = _skip_code_span(text, index, end)
                 continue
             if text[index] == "<" and not _is_escaped(text, index):
                 close = text.find(">", index + 1, end)
                 if close >= 0 and add_candidate(text[index : close + 1], (index + 1, close)):
                     index = close + 1
+                    continue
+                html_end = _html_inline_end(text, index, end)
+                if html_end is not None:
+                    index = html_end
                     continue
 
             image = text[index] == "!" and index + 1 < end and text[index + 1] == "["
