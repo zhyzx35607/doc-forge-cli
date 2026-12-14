@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
 from doc_forge.api_reference import generate_reference
+from doc_forge.assemble_handbook import build_handbook
 from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.code_snippets import plan_sync, render_diff, write_sync
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
@@ -302,6 +303,26 @@ def _toc(args: argparse.Namespace) -> int:
 def _checklist_handbook(args: argparse.Namespace) -> int:
     index = build_checklist_handbook(args.source.resolve(), args.out.resolve(), args.title)
     print(f"已生成离线清单手册：{index}")
+    return 0
+
+
+def _assemble(args: argparse.Namespace) -> int:
+    print("章节顺序预览：")
+    for index, source in enumerate(args.sources, start=1):
+        print(f"  {index}. {source}")
+    print(f"输出路径：{args.out}")
+
+    if not args.yes:
+        try:
+            response = input("确认生成？[y/N] ")
+        except EOFError:
+            response = ""
+        if response.strip().casefold() not in {"y", "yes", "是"}:
+            print("已取消汇编。")
+            return 1
+
+    build_handbook(args.sources, args.out)
+    print(f"已生成汇编手册：{args.out}")
     return 0
 
 
@@ -718,7 +739,8 @@ def make_parser() -> argparse.ArgumentParser:
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
-            "生成 Markdown 文档元数据目录和简体中文术语表，或用 CSV 名单批量生成个性化文档。"
+            "生成 Markdown 文档元数据目录和简体中文术语表，按指定顺序汇编 Markdown 章节，"
+            "或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1059,6 +1081,26 @@ def make_parser() -> argparse.ArgumentParser:
         "--title", help="手册标题，默认使用首个一级标题；没有一级标题时使用文件名"
     )
     checklist_handbook.set_defaults(handler=_checklist_handbook)
+
+    assemble = commands.add_parser(
+        "assemble",
+        help="按指定顺序汇编 Markdown 章节为手册",
+        description=(
+            "按命令行中 Markdown 文件的顺序汇编为一份 Markdown 手册。执行前会显示章节顺序预览并请求确认；"
+            "使用 --yes 可跳过交互确认。"
+        ),
+        epilog=(
+            "示例：doc-forge assemble 序言.md 第一章.md 第二章.md --out 完整手册.md\n"
+            "章节严格按照输入顺序排列。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    assemble.add_argument(
+        "sources", nargs="+", type=Path, metavar="Markdown文件", help="按给定顺序排列的章节文件"
+    )
+    assemble.add_argument("--out", required=True, type=Path, metavar="输出路径", help="汇编 Markdown 文件输出路径")
+    assemble.add_argument("--yes", action="store_true", help="跳过交互确认，直接汇编")
+    assemble.set_defaults(handler=_assemble)
 
     catalog = commands.add_parser(
         "catalog",

@@ -146,6 +146,7 @@ category: 文档入门
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
 | 检查 Markdown 代码片段是否与源文件一致（`--write` 写入更新） | `doc-forge sync-snippets 文档.md --check` |
 | 从 Markdown 标题生成可点击目录 | `doc-forge toc 长文.md` |
+| 按显式输入顺序汇编多篇 Markdown，预览章节顺序后确认生成 | `doc-forge assemble 序言.md 第一章.md 第二章.md --out 完整手册.md` |
 | 按指定标题层级拆分 Markdown 长文并生成章节目录 | `doc-forge split-chapters 长文.md --out 输出目录 --level 2` |
 | 重命名 Markdown 标题并更新本地锚点链接 | `doc-forge rename-heading 文档.md 旧标题 新标题` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
@@ -213,6 +214,31 @@ doc-forge toc "$demo_dir/示例文档.md" --in-place
 ```
 
 中文标题会保留在锚点中；重复标题会依次获得 `-1`、`-2` 等后缀。完整示例见[标题目录示例](examples/heading_index/README.md)。
+
+### 按顺序汇编交付手册
+
+`assemble` 将显式列出的多篇 UTF-8 Markdown 汇成一份带章节目录的 Markdown 手册，保留源文档内容，不改动源文件。**章节严格按命令行中的输入顺序排列**，不会扫描目录或按文件名重新排序；请逐一列出要纳入手册的文件，不依赖通配符决定阅读顺序。`--out` 指定输出 Markdown 文件，而不是站点目录。
+
+默认先显示“章节顺序预览”，再请求确认；核对顺序和输出位置后，输入 `是`、`y` 或 `yes` 才会生成手册，直接回车则取消。`--yes` 跳过交互确认，但仍显示章节顺序，适合已核对输入的重复执行。可用 `doc-forge assemble --help` 查看中文参数说明。
+
+在仓库根目录复制示例到临时目录，再按接班、交班的顺序汇编：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-assemble.XXXXXX")"
+cp -R examples/assemble-handbook/文档/. "$demo_dir/文档"
+
+# 先检查显示的章节顺序，再输入“是”确认生成。
+doc-forge assemble \
+  "$demo_dir/文档/01-接班准备.md" \
+  "$demo_dir/文档/02-交班恢复.md" \
+  --out "$demo_dir/文档/汇编手册.md"
+```
+
+确认顺序后，后续执行可在同一命令末尾加上 `--yes`。生成的 `汇编手册.md` 含有可点击的章节目录；输入文档之间的链接会改为手册内的锚点链接。合并后同名标题按整份手册的出现顺序分配唯一锚点，必要时添加 `-1`、`-2` 等后缀，并同步调整原有的文内、跨文档标题链接。例如两章都有“检查清单”时，第二章会使用 `#检查清单-1`，不会错误跳到第一章。
+
+**汇编不等于打包附件。** 本地图片和未列为输入的附件仍是独立文件，不会复制或内嵌到 Markdown 中；其相对路径会按输出文件的位置调整，外部网址保持不变。上面的输出与示例素材位于同一目录，交付时应一并复制整个 `$demo_dir/文档/`，保留 `服务台示意图.svg` 和未参与汇编的 `轮值联络表.txt`。若将输出放到其他目录，仅发送生成的 Markdown 不能保证图片和附件仍可访问；应一并整理资源并检查相对链接。需要单文件离线阅读时，可另用 `doc-forge html` 导出，注意图片可内嵌，普通附件仍需另行交付。
+
+完整素材与交付说明见[手册汇编示例](examples/assemble-handbook/README.md)。这与 `split-chapters` 的方向相反：`assemble` 按明确顺序把多篇文档汇成一篇，`split-chapters` 则按标题层级把一篇长文拆成多篇。
 
 ### Markdown 长文拆分
 
