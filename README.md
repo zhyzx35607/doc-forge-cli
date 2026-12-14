@@ -65,7 +65,7 @@ uv sync --extra test --locked
 bash scripts/smoke_offline_html.sh
 ```
 
-若浏览器缓存不在默认目录，请先设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录。找不到浏览器时，脚本会报错并停止，不会自动下载。输出文件和浏览器截图保存在 `${TMPDIR:-/tmp}/offline-html-smoke/`，不改动源样例。
+若浏览器缓存不在默认目录，请先设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录。找不到浏览器时，脚本会报错并停止，不会自动下载。生成的 HTML 和浏览器截图保存在 `${TMPDIR:-/tmp}/offline-html-smoke/`，其中截图文件为 `离线阅读.png`。CI 将 `TMPDIR` 设置为工作区下的 `.tmp`，因此截图路径为 `.tmp/offline-html-smoke/离线阅读.png`；上传步骤显式包含该隐藏目录中的指定截图文件。
 
 ### 多篇离线阅读站
 
@@ -271,7 +271,7 @@ doc-forge split-chapters "$demo_dir/输入/北岸巡护指南.md" --out "$demo_d
 bash scripts/smoke_heading_rename.sh
 ```
 
-脚本会调用临时环境中安装的正式 `doc-forge` 命令，先记录预览（含文件和行号差异），再应用改名，最后运行 `link-audit` 核对文内与跨文件链接。预览不会改动夹具；无法确认归属的链接只显示警告，不会被猜测修改。完整运行记录会保存在 `$TMPDIR/doc-forge-heading-rename/verification.log` 中。
+脚本会调用临时环境中安装的正式 `doc-forge` 命令，先记录预览（含文件和行号差异），再应用改名，最后运行 `link-audit` 核对文内与跨文件链接。预览不会改动夹具；无法确认归属的链接只显示警告，不会被猜测修改。完整运行记录会保存在 `${TMPDIR:-/tmp}/doc-forge-heading-rename/verification.log` 中。CI 将 `TMPDIR` 设置为工作区下的 `.tmp`，上传步骤会上传 `.tmp/doc-forge-heading-rename/verification.log`；两项 CI 上传均显式允许隐藏目录，且保留找不到文件即失败的检查。
 
 手动体验时，先将示例复制到临时目录，再预览、应用并检查链接。示例中有两个“检查清单”标题，使用 `--line 11` 指定要重命名的第二个标题；默认预览不会改动文件：
 
