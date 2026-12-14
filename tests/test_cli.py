@@ -452,6 +452,7 @@ def test_rename_heading_cli_previews_and_applies_changes(tmp_path: Path, monkeyp
     assert "install → setup" in preview
     assert "index.md" in preview and "[安装](guide.md#install)" in preview
     assert "[配置](guide.md#setup)" in preview and "警告：" in preview
+    assert "@@ -1 +1 @@" in preview
 
     result = cli.main([
         "rename-heading", str(document), "安装", "配置", "--root", str(tmp_path), "--apply",

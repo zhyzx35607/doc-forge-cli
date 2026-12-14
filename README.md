@@ -265,12 +265,13 @@ doc-forge split-chapters "$demo_dir/输入/北岸巡护指南.md" --out "$demo_d
 
 `rename-heading` 重命名 Markdown 标题，并更新项目内 Markdown 文件中指向该标题的本地锚点链接。默认只预览修改计划，不会改动文件；确认后加上 `--apply` 应用。若目标文件中有重复标题，可用 `--line` 指定要重命名标题所在的行。此功能只处理项目内 Markdown 文件的本地锚点，不改写外部链接，也不改动代码块。
 
-在仓库根目录安装并运行真实命令行冒烟验证：
+在仓库根目录用 uv 创建临时环境，安装项目并运行真实命令行冒烟验证：
 
 ```sh
-python3 -m pip install .
-python scripts/smoke_rename_heading.py
+bash scripts/smoke_heading_rename.sh
 ```
+
+脚本会调用临时环境中安装的正式 `doc-forge` 命令，先记录预览（含文件和行号差异），再应用改名，最后运行 `link-audit` 核对文内与跨文件链接。预览不会改动夹具；无法确认归属的链接只显示警告，不会被猜测修改。完整运行记录会保存在 `$TMPDIR` 中。
 
 手动体验时，先将示例复制到临时目录，再预览、应用并检查链接。示例中有两个“检查清单”标题，使用 `--line 11` 指定要重命名的第二个标题；默认预览不会改动文件：
 
