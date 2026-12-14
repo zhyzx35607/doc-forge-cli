@@ -1,9 +1,10 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品，也可同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
+Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品，既能将单篇文档导出为自包含的 HTML 文件，也能构建多篇文档的离线阅读站；还可同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
 ## 功能亮点
 
+- **单篇离线 HTML：** 将一篇 Markdown 导出为自包含的 HTML 文件，内嵌样式与本地图片；只需分享一个文件，即可断网双击阅读，无 JavaScript 或 CDN 依赖。
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
 - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
 - **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
@@ -34,13 +35,46 @@ PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲�
 
 ## 一键体验
 
-在仓库根目录运行下面的命令，生成可搜索的中文离线阅读站：
+### 单篇离线 HTML
+
+在仓库根目录运行下面的命令，将[离线交付指南](examples/offline_html/离线交付指南.md)导出到临时目录：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-html.XXXXXX")"
+doc-forge html examples/offline_html/离线交付指南.md --out "$demo_dir/离线交付指南.html"
+printf '生成文件：%s\n' "$demo_dir/离线交付指南.html"
+```
+
+`--out` 可简写为 `-o`；省略时，在源 Markdown 所在目录生成同名 `.html` 文件。双击打开生成的 HTML，断网后仍可阅读中文标题、列表、代码块和表格，沿页内链接跳转，并查看已内嵌为 data URI 的本地图片。分享时**只需复制这一个 HTML 文件**，不必携带原 Markdown、图片目录或样式文件。
+
+此命令只转换单篇文档，不构建站点或合并多篇 Markdown。原始 HTML 按文本展示，不会执行；页面不加载 JavaScript、CDN 或外部字体。HTTP(S) 外链保留原地址并附中文联网提示，只有主动点击才会尝试打开外部网页。
+
+导出时不会下载或内嵌网络资源。HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。完整说明见[单篇离线 HTML 示例](examples/offline_html/README.md)。
+
+**可选：断网冒烟验证。** 请先准备好 uv 和 Playwright Chromium。脚本通过 `uv run --no-sync` 使用独立环境，仅用 pip 安装项目无法满足验证要求。在仓库根目录同步测试依赖并运行验证：
+
+```sh
+export TMPDIR="${TMPDIR:-/tmp}"
+export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
+export UV_CACHE_DIR="$TMPDIR/uv-cache"
+mkdir -p "$TMPDIR"
+uv sync --extra test --locked
+bash scripts/smoke_offline_html.sh
+```
+
+若浏览器缓存不在默认目录，请先设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录。找不到浏览器时，脚本会报错并停止，不会自动下载。输出文件和浏览器截图保存在 `${TMPDIR:-/tmp}/offline-html-smoke/`，不改动源样例。
+
+### 多篇离线阅读站
+
+如果需要文档导航和全文搜索，可生成已有的中文离线阅读站：
 
 ```sh
 doc-forge site build examples/reading_site --out dist/reading-site
 ```
 
 用浏览器打开 `dist/reading-site/index.html` 即可浏览示例、搜索内容并沿文档链接阅读。试着搜索“步骤是否连贯”，点击结果即可跳到《开始阅读》的“中文关键词搜索”一节。分享时复制整个 `dist/reading-site/` 目录。
+
+`build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含文件，请使用上方的 `html` 命令。
 
 也可以一键生成 Front Matter 目录：
 
@@ -103,6 +137,7 @@ category: 文档入门
 
 | 需求 | 命令 |
 | --- | --- |
+| 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
 | 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
@@ -229,6 +264,7 @@ doc-forge link-audit "$demo_root"
 
 ## 文档与示例
 
+- [单篇离线 HTML 示例与说明](examples/offline_html/README.md)
 - [离线阅读站示例](examples/reading_site)
 - [离线手册示例](examples/handbook)
 - [术语表示例](examples/glossary)
@@ -242,7 +278,7 @@ doc-forge link-audit "$demo_root"
 - [Markdown 文件迁移示例与说明](examples/document_move/README.md)
 - [Markdown 代码片段同步示例与说明](examples/code-snippets/README.md)
 
-Markdown 文档中的相对链接和图片会随构建处理；需要离线交付的素材请保存在源文档目录中。生成后请整体复制输出目录，以保留页面依赖的样式、脚本、图片和搜索数据。
+Markdown 文档中的相对链接和图片会随所选导出方式处理；需要离线交付的素材请保存在源文档目录中。站点构建完成后请整体复制输出目录，以保留页面依赖的样式、脚本、图片和搜索数据；单篇 `html` 导出会内嵌本地图片，只需复制生成的 HTML 文件。
 
 ## 开发与测试
 

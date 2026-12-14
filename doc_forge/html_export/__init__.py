@@ -1,0 +1,175 @@
+"""将单篇 Markdown 导出为自包含的离线 HTML。"""
+
+from __future__ import annotations
+
+import base64
+import html
+import mimetypes
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from markdown_it.token import Token
+from pygments.formatters import HtmlFormatter
+
+from doc_forge.heading_index import _heading_text, _slug, _unique_slug
+from doc_forge.render import MARKDOWN_SUFFIXES, _make_markdown, resolve_local_image
+
+_STYLES = """
+body {
+  max-width: 56rem; margin: 0 auto; padding: 2rem 1.5rem;
+  color: #243044; background: #fff; line-height: 1.75;
+  font-family: system-ui, "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, h4, h5, h6 { line-height: 1.4; scroll-margin-top: 1rem; }
+h1, h2 { padding-bottom: .3em; border-bottom: 1px solid #dce2eb; }
+a { color: #1556a3; text-underline-offset: .15em; }
+.heading-anchor { margin-left: .5em; font-size: .8em; text-decoration: none; }
+.external-note { font-size: .88em; color: #596579; }
+img { max-width: 100%; height: auto; }
+pre { overflow-x: auto; padding: 1rem; border-radius: .4rem; background: #f4f6f9; }
+code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+:not(pre) > code { padding: .1em .3em; border-radius: .2em; background: #f0f3f7; }
+blockquote { margin-left: 0; padding-left: 1rem; border-left: .25rem solid #bdc9db; }
+table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+th, td { padding: .5rem .8rem; border: 1px solid #cbd4e1; text-align: left; }
+th { background: #f0f3f7; }
+hr { border: 0; border-top: 1px solid #dce2eb; margin: 2rem 0; }
+@media print {
+  body { max-width: none; padding: 0; color: #000; }
+  .heading-anchor { display: none; }
+  pre { white-space: pre-wrap; }
+  table { display: table; }
+}
+"""
+
+
+def _set_headings(tokens: list[Token]) -> str:
+    used_slugs: set[str] = set()
+    title = ""
+    for index, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        inline = tokens[index + 1] if index + 1 < len(tokens) else None
+        label = _heading_text(inline.children or []) if inline and inline.type == "inline" else ""
+        ident = _unique_slug(_slug(label) or "section", used_slugs)
+        token.meta["slug"] = ident
+        if index + 2 < len(tokens) and tokens[index + 2].type == "heading_close":
+            tokens[index + 2].meta["slug"] = ident
+        if token.tag == "h1" and not title:
+            title = label
+    return title
+
+
+def _prepare_resources(tokens: list[Token], source: Path) -> None:
+    links: list[bool] = []
+    for token in tokens:
+        if token.children:
+            _prepare_resources(token.children, source)
+        if token.type == "link_open":
+            parsed = urlsplit(token.attrGet("href") or "")
+            external = bool(parsed.scheme or parsed.netloc)
+            links.append(external)
+            if external:
+                token.attrSet("rel", "noopener noreferrer")
+                token.attrJoin("class", "external-link")
+        elif token.type == "link_close" and links:
+            token.meta["external"] = links.pop()
+        elif token.type == "image":
+            href = token.attrGet("src") or ""
+            parsed = urlsplit(href)
+            if parsed.scheme.lower() == "data":
+                continue
+            if parsed.scheme.lower() not in {"", "file"} or parsed.netloc not in {"", "localhost"}:
+                label = _heading_text(token.children or []) or token.content or "图片"
+                network_image = parsed.scheme.lower() in {"http", "https"}
+                note = "（外部图片，需联网查看）" if network_image else "（外部图片，不支持此协议）"
+                token.type = "html_inline"
+                token.tag = ""
+                token.attrs = {}
+                token.children = None
+                label = f'{html.escape(label)}<span class="external-note">{note}</span>'
+                token.content = (
+                    f'<span class="external-image">{label}</span>' if links or not network_image else
+                    f'<a class="external-image" href="{html.escape(href, quote=True)}" '
+                    f'rel="noopener noreferrer">{label}</a>'
+                )
+                continue
+            if not parsed.path:
+                raise ValueError(f"Markdown 图片缺少本地路径：{href}")
+            image_path = resolve_local_image(source.parent, href)
+            try:
+                encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+            except OSError as error:
+                raise ValueError(f"无法读取本地图片：{image_path}") from error
+            media_type = mimetypes.guess_type(image_path.name)[0] or "application/octet-stream"
+            token.attrSet("src", f"data:{media_type};base64,{encoded}")
+
+
+def _document(title: str, body: str) -> str:
+    styles = _STYLES + HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
+    policy = (
+        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+        "script-src 'none'; connect-src 'none'; font-src 'none'; "
+        "object-src 'none'; frame-src 'none'; media-src 'none'; "
+        "base-uri 'none'; form-action 'none'"
+    )
+    return (
+        '<!doctype html>\n<html lang="zh-CN">\n<head>\n'
+        '<meta charset="utf-8">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        '<meta name="referrer" content="no-referrer">\n'
+        f'<title>{html.escape(title)}</title>\n<style>{styles}</style>\n'
+        f'</head>\n<body>\n<main><article>\n{body}</article></main>\n</body>\n</html>\n'
+    )
+
+
+def export_html(source: Path, output: Path) -> Path:
+    """导出单篇 Markdown，成功后返回独立 HTML 文件的绝对路径。"""
+    source = Path(source).expanduser().resolve()
+    output = Path(output).expanduser().resolve()
+    if source.is_dir():
+        raise ValueError(f"HTML 输入必须是单个 Markdown 文件：{source}")
+    if not source.is_file():
+        raise ValueError(f"Markdown 源文件不存在：{source}")
+    if source == output or (output.exists() and source.samefile(output)):
+        raise ValueError("HTML 输出文件不能覆盖 Markdown 源文件")
+    if source.suffix.lower() not in MARKDOWN_SUFFIXES:
+        raise ValueError("HTML 源文件必须是 Markdown 文件")
+    if output.suffix.lower() not in {".html", ".htm"}:
+        raise ValueError("HTML 输出文件名必须以 .html 或 .htm 结尾")
+    try:
+        markdown = source.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"无法读取 UTF-8 Markdown 源文件：{source}") from error
+
+    renderer = _make_markdown(locale="zh")
+    renderer.options["html"] = False
+
+    def link_close(tokens, index, _options, _env):
+        note = '<span class="external-note">（外部链接）</span>' if tokens[index].meta.get("external") else ""
+        return note + "</a>"
+
+    renderer.renderer.rules["link_close"] = link_close
+    tokens = renderer.parse(markdown)
+    title = _set_headings(tokens) or source.stem.replace("_", " ").replace("-", " ")
+    _prepare_resources(tokens, source)
+    markup = _document(title, renderer.renderer.render(tokens, renderer.options, {}))
+    temporary: Path | None = None
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", prefix="doc-forge-html-", suffix=".html", delete=False,
+            dir=output.parent,
+        ) as stream:
+            temporary = Path(stream.name)
+            stream.write(markup)
+        temporary.replace(output)
+    except OSError as error:
+        raise ValueError(f"无法写入 HTML 输出文件：{output}") from error
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    return output

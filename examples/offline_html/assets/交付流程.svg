@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" role="img" aria-labelledby="title description">
+  <title id="title">离线交付流程</title>
+  <desc id="description">整理内容，生成单篇 HTML，然后断网阅读。只需交付一个文件。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#4f6b83"/>
+    </marker>
+  </defs>
+  <rect width="960" height="240" rx="20" fill="#f4f8fc"/>
+  <g font-family="sans-serif" text-anchor="middle">
+    <text x="480" y="42" font-size="23" font-weight="700" fill="#18344b">离线交付流程</text>
+    <rect x="36" y="76" width="240" height="110" rx="14" fill="#e2edf9" stroke="#9db9d7"/>
+    <text x="156" y="119" font-size="22" font-weight="700" fill="#18344b">整理内容</text>
+    <text x="156" y="155" font-size="17" fill="#38576e">一篇文档与本地图片</text>
+    <path d="M 291 131 H 345" stroke="#4f6b83" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="360" y="76" width="240" height="110" rx="14" fill="#e2edf9" stroke="#9db9d7"/>
+    <text x="480" y="119" font-size="22" font-weight="700" fill="#18344b">生成单篇 HTML</text>
+    <text x="480" y="155" font-size="17" fill="#38576e">样式与图片全部内嵌</text>
+    <path d="M 615 131 H 669" stroke="#4f6b83" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="684" y="76" width="240" height="110" rx="14" fill="#e2f3ec" stroke="#8fbaa7"/>
+    <text x="804" y="119" font-size="22" font-weight="700" fill="#194d38">断网阅读</text>
+    <text x="804" y="155" font-size="17" fill="#386b56">只交付一个文件</text>
+    <text x="480" y="219" font-size="16" fill="#4f6b83">无需服务器，无需附带资源目录</text>
+  </g>
+</svg>

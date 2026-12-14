@@ -29,6 +29,7 @@ from doc_forge.glossary import (
     scan_glossary,
 )
 from doc_forge.heading_index import insert_toc, render_toc
+from doc_forge.html_export import export_html
 from doc_forge.html_site_export import export_html_site
 from doc_forge.link_audit import (
     render_html as render_link_audit_html,
@@ -164,6 +165,20 @@ def _slides(args: argparse.Namespace) -> int:
     print("用浏览器打开 index.html 即可演示；分享时请复制整个输出目录。")
     print("方向键、PageUp / PageDown 或空格翻页；输入页码跳转，T 打开目录，N 显示备注。")
     print("网址片段 #slide-3 表示第 3 页，刷新后回到当前页。图片可放大，支持明暗主题和逐页打印。")
+    return 0
+
+
+def _html(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    output = args.out.resolve() if args.out is not None else source.with_suffix(".html")
+    if not source.is_file():
+        raise ValueError(f"Markdown 输入文件不存在：{source}")
+    if output == source or (output.exists() and output.samefile(source)):
+        raise ValueError("--out 不能覆盖输入文件；请为 HTML 指定其他输出路径")
+
+    exported = export_html(source, output)
+    print(f"已生成离线 HTML 文件：{exported}")
+    print("直接用浏览器打开即可阅读，无需联网或启动服务。")
     return 0
 
 
@@ -885,6 +900,28 @@ def make_parser() -> argparse.ArgumentParser:
     )
     slides.add_argument("--title", metavar="标题", help="演示标题，默认使用第一页标题")
     slides.set_defaults(handler=_slides)
+
+    html = commands.add_parser(
+        "html",
+        help="将单个 Markdown 文件导出为离线 HTML 文件",
+        description=(
+            "将单个 Markdown 文件导出为可离线阅读的 HTML 文件。"
+            "直接用浏览器打开即可阅读，无需联网或启动服务，不会修改 Markdown 源文件。"
+        ),
+        epilog=(
+            "示例：doc-forge html 文档.md --out 文档.html\n"
+            "      doc-forge html 文档.md -o 阅读.html\n"
+            "      doc-forge html 文档.md\n"
+            "未指定输出路径时，默认在输入文件旁生成同名的 .html 文件。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    html.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
+    html.add_argument(
+        "-o", "--out", type=Path, metavar="输出文件",
+        help="输出的 .html 文件路径，默认与输入文件同目录、同名；不能覆盖输入文件",
+    )
+    html.set_defaults(handler=_html)
 
     html_site = commands.add_parser(
         "html-site",
