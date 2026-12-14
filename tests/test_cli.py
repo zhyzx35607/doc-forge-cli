@@ -52,6 +52,42 @@ def run_build(
     )
 
 
+def test_nav_index_cli_generates_markdown_navigation_in_subprocess(tmp_path: Path) -> None:
+    source = tmp_path / "文档"
+    guide = source / "guides" / "first steps.md"
+    home = source / "README.md"
+    guide.parent.mkdir(parents=True)
+    home.write_text("# 项目首页\n", encoding="utf-8")
+    guide.write_text("---\ntitle: ignored\n---\n\n# 快速开始\n", encoding="utf-8")
+    originals = {path: path.read_bytes() for path in (home, guide)}
+    output = source / "navigation.md"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "doc_forge.cli",
+            "nav-index",
+            str(source),
+            "--out",
+            str(output),
+            "--title",
+            "项目文档",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert f"已生成 Markdown 导航页：{output}" in result.stdout
+    navigation = output.read_text(encoding="utf-8")
+    assert "# 项目文档" in navigation
+    assert "- [项目首页](README.md)" in navigation
+    assert "- **guides**\n  - [快速开始](guides/first%20steps.md)" in navigation
+    assert {path: path.read_bytes() for path in originals} == originals
+
+
 def test_build_writes_navigable_handbook_and_reports_broken_link(tmp_path: Path) -> None:
     source = make_handbook(tmp_path)
     output = tmp_path / "site"
@@ -202,6 +238,18 @@ def test_merge_help_is_in_chinese(capsys) -> None:
     assert "用法：doc-forge merge" in help_text
     assert "CSV 字段按普通文本处理" in help_text
     assert "--preview CSV行号" in help_text
+
+
+def test_nav_index_help_is_in_chinese(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["nav-index", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge nav-index [-h] -o 输出文件 [--title 标题] 文档目录" in help_text
+    assert "递归扫描 Markdown 文档，生成带目录层级和相对链接的 Markdown 导航页" in help_text
+    assert "重复运行可更新由 Doc Forge 生成的导航页" in help_text
+    assert "--title 标题" in help_text
 
 
 @pytest.mark.parametrize("answer", ["y", " YES ", "是"])

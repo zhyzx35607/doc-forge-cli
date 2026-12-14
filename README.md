@@ -6,6 +6,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 
 - **单篇离线 HTML：** 将一篇 Markdown 导出为自包含的 HTML 文件，内嵌样式与本地图片；只需分享一个文件，即可断网双击阅读，无 JavaScript 或 CDN 依赖。
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
+- **Markdown 导航页：** 递归整理 Markdown 文档目录，按文件夹层级生成带相对链接的 Markdown 导航页；文档标题取首个一级标题，没有一级标题时使用文件名。
 - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
 - **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
 - **Markdown 目录：** 从标题层级生成带可点击锚点的目录；可先预览，再导出单独文件或安全地插入、更新原文目录。
@@ -49,11 +50,14 @@ uv sync --locked
 ```sh
 doc-forge --help
 doc-forge link-audit --help
+doc-forge nav-index --help
 ```
 
 PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲染库，以及简体中文字体；也可通过 `--font` 指定本地字体文件。其他常用导出功能不需要额外的前端构建工具。
 
 代码片段同步随 `doc-forge` 命令一同安装，无需额外依赖。安装后可用 `doc-forge sync-snippets Markdown文件 --check` 检查文档中的代码片段是否与源文件一致；在仓库内使用 `uv run` 时无需单独安装命令。
+
+Markdown 导航页命令 `nav-index` 也随 `doc-forge` 一同安装，无需额外安装步骤。它生成可继续编辑的 Markdown 文件，链接相对于导航页位置；重复运行可更新该命令生成的导航页。
 
 ## 一键体验
 
@@ -131,6 +135,31 @@ doc-forge catalog examples/frontmatter_catalog --out dist/frontmatter-catalog.ht
 
 打开生成的 HTML，即可离线搜索关键词、按标签筛选；点击条目链接可打开对应的原 Markdown。源目录与输出 HTML 的相对位置会影响这些链接，请在移动或分享文件时一并保留正确的相对位置。
 
+### Markdown 导航页
+
+`nav-index` 递归读取 `.md`、`.markdown` 和 `.mdown` 文件，依目录层级列出文档。每个条目使用正文中的首个一级标题，没有一级标题时使用文件名。输出是可继续编辑的 Markdown 链接页。要生成可搜索的离线阅读站可使用 `site build`；根据 Front Matter 字段生成 HTML 元数据目录可使用 `catalog`。
+
+下面的示例在临时目录创建两篇文档，再生成并查看导航页：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-nav-index.XXXXXX")"
+mkdir -p "$demo_dir/文档/指南"
+cat > "$demo_dir/文档/README.md" <<'EOF'
+# 项目介绍
+
+项目概览。
+EOF
+cat > "$demo_dir/文档/指南/安装.md" <<'EOF'
+# 安装说明
+
+安装步骤。
+EOF
+uv run doc-forge nav-index "$demo_dir/文档" --out "$demo_dir/导航.md" --title 项目文档
+cat "$demo_dir/导航.md"
+```
+
+生成的链接以导航页所在位置为基准。若输出路径位于扫描目录中，生成器会跳过该导航页自身；重复运行只允许更新带有 Doc Forge 标记的导航页。
+
 ### 同步 Markdown 代码片段
 
 标记代码围栏后，可从仓库根目录检查示例是否与源文件一致。标记中的 `path` 相对于 Markdown 文件所在目录；`--check` 只检查并报告差异，不会改动文件，`--write` 才会将源文件内容写入代码围栏：
@@ -186,6 +215,7 @@ category: 文档入门
 | --- | --- |
 | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
+| 从 Markdown 文档目录生成层级导航页 | `doc-forge nav-index 文档目录 --out 导航.md` |
 | 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
 | 检查 Markdown 代码片段是否与源文件一致（`--write` 写入更新） | `doc-forge sync-snippets 文档.md --check` |
