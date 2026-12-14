@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="180" viewBox="0 0 520 180" role="img" aria-labelledby="title description">
+  <title id="title">北岸巡护路线示意</title>
+  <desc id="description">从入口经林间步道到观测点，再沿原路返回。</desc>
+  <rect width="520" height="180" rx="16" fill="#eef6f4"/>
+  <path d="M70 116 C145 40 225 145 300 78 S415 44 455 92" fill="none" stroke="#287b68" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 14"/>
+  <circle cx="70" cy="116" r="12" fill="#df8b39"/>
+  <circle cx="300" cy="78" r="12" fill="#287b68"/>
+  <circle cx="455" cy="92" r="12" fill="#c64d43"/>
+  <text x="48" y="151" font-size="16" fill="#243a35">入口</text>
+  <text x="266" y="52" font-size="16" fill="#243a35">观测点</text>
+  <text x="423" y="128" font-size="16" fill="#243a35">折返点</text>
+</svg>
