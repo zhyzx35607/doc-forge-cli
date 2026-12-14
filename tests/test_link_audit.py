@@ -5,7 +5,7 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from doc_forge.link_audit import (
     LinkIssue,
@@ -228,6 +228,68 @@ def test_link_audit_checks_relative_files_and_heading_anchors(tmp_path: Path) ->
         ("index.md", 8, "guides/target.md#not-present"),
     ]
     assert [issue.reason for issue in issues] == ["目标文件不存在", "标题锚点不存在"]
+
+
+def test_link_audit_reports_unparseable_targets_and_ignores_code_blocks_and_external_links(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "docs"
+    source.mkdir()
+    (source / "index.md").write_text(
+        "# 链接检查\n\n"
+        "[无法解析的目标](broken target.md)\n"
+        "[外部链接](https://example.invalid/page)\n\n"
+        "```markdown\n"
+        "[代码示例中的链接](missing.md)\n"
+        "```\n",
+        encoding="utf-8",
+    )
+
+    issues = scan_links(source)
+
+    assert [(issue.path, issue.line, issue.url, issue.reason) for issue in issues] == [
+        ("index.md", 3, "broken target.md", "链接目标无法解析")
+    ]
+
+
+def test_link_audit_decodes_unicode_paths_and_anchors_with_queries(tmp_path: Path) -> None:
+    source = tmp_path / "docs"
+    source.mkdir()
+    target_name = "安装 指南.md"
+    (source / target_name).write_text("# 安装步骤\n", encoding="utf-8")
+    target_url = f"{quote(target_name)}?view=full"
+    target_anchor = quote("安装步骤")
+    local_anchor = quote("本页说明")
+    missing_anchor = quote("缺少小节")
+    (source / "index.md").write_text(
+        "# 本页说明\n\n"
+        f"[有效跨文档锚点]({target_url}#{target_anchor})\n"
+        f"[有效文内锚点](?view=compact#{local_anchor})\n"
+        f"[失效跨文档锚点]({target_url}#{missing_anchor})\n"
+        f"[失效文内锚点](?view=compact#{missing_anchor})\n",
+        encoding="utf-8",
+    )
+
+    issues = scan_links(source)
+
+    assert [(issue.path, issue.line, issue.url, issue.reason) for issue in issues] == [
+        ("index.md", 5, f"{target_url}#{missing_anchor}", "标题锚点不存在"),
+        ("index.md", 6, f"?view=compact#{missing_anchor}", "标题锚点不存在"),
+    ]
+
+
+def test_link_audit_does_not_parse_directories_as_markdown_targets(tmp_path: Path) -> None:
+    source = tmp_path / "docs"
+    source.mkdir()
+    (source / "target.md").mkdir()
+    (source / "book").mkdir()
+    (source / "index.md").write_text(
+        "[directory with anchor](target.md#heading)\n"
+        "[directory](book/)\n",
+        encoding="utf-8",
+    )
+
+    assert scan_links(source) == []
 
 
 def test_link_audit_renders_json_and_html_reports() -> None:
