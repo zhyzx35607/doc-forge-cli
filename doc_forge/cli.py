@@ -41,6 +41,7 @@ from doc_forge.link_audit import (
     scan_links,
 )
 from doc_forge.navigation_index import build_navigation_index
+from doc_forge.orphan_pages import render_markdown_report, scan_orphan_pages
 from doc_forge.openapi_handbook import generate_handbook
 from doc_forge.pdf_export import export_pdf
 from doc_forge.publish import publish
@@ -545,6 +546,27 @@ def _glossary(args: argparse.Namespace) -> int:
     return 0
 
 
+def _orphan_pages(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
+
+    orphan_pages = scan_orphan_pages(source)
+    if orphan_pages:
+        print(f"发现 {len(orphan_pages)} 个孤立页面：")
+        for path in orphan_pages:
+            print(path)
+    else:
+        print("未发现孤立页面。")
+
+    if args.out is not None:
+        output = args.out.resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(render_markdown_report(orphan_pages), encoding="utf-8")
+        print(f"已保存孤立页面报告：{output}")
+    return 0
+
+
 def _sync_snippets(args: argparse.Namespace) -> int:
     plan = plan_sync(args.markdown)
     diff = render_diff(plan)
@@ -760,7 +782,7 @@ def make_parser() -> argparse.ArgumentParser:
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
             "生成 Markdown 文档元数据目录和简体中文术语表，按指定顺序汇编 Markdown 章节，"
-            "生成 Markdown 文档导航页，或用 CSV 名单批量生成个性化文档。"
+            "生成 Markdown 文档导航页、检查孤立页面，或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1353,6 +1375,27 @@ def make_parser() -> argparse.ArgumentParser:
         "--out", type=Path, metavar="输出文件", help="将简体中文 Markdown 术语表写入文件"
     )
     glossary.set_defaults(handler=_glossary)
+
+    orphan_pages = commands.add_parser(
+        "orphan-pages",
+        help="检查 Markdown 文档目录中的孤立页面",
+        description=(
+            "递归扫描 Markdown 文档目录，列出未被其他文档通过本地 Markdown 链接引用的页面。"
+            "孤立页面仅作为检查结果报告，不会导致命令失败。"
+        ),
+        epilog=(
+            "示例：doc-forge orphan-pages 文档目录\n"
+            "      doc-forge orphan-pages 文档目录 --out 孤立页面报告.md"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    orphan_pages.add_argument(
+        "source", type=Path, metavar="文档目录", help="包含 UTF-8 Markdown 文档的文件夹"
+    )
+    orphan_pages.add_argument(
+        "--out", type=Path, metavar="报告.md", help="将孤立页面清单导出为 Markdown 报告"
+    )
+    orphan_pages.set_defaults(handler=_orphan_pages)
 
     sync_snippets = commands.add_parser(
         "sync-snippets",
