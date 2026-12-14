@@ -54,6 +54,7 @@ jobs:
         with:
           name: 标题重命名完整验证记录
           path: .tmp/doc-forge-heading-rename/verification.log
+          include-hidden-files: true
           if-no-files-found: error
       - run: uv run python scripts/smoke_move_document.py
       - run: uv run python scripts/smoke_split_chapters.py --cold-start --output .tmp/split-chapters
@@ -109,4 +110,5 @@ jobs:
         with:
           name: 离线阅读截图
           path: .tmp/offline-html-smoke/离线阅读.png
+          include-hidden-files: true
           if-no-files-found: error
