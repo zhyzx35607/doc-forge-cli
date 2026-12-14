@@ -23,6 +23,10 @@ from doc_forge.checklist_handbook import build_checklist_handbook
 from doc_forge.code_snippets import plan_sync, render_diff, write_sync
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.document_move import apply_move, plan_move, render_preview as render_move_preview
+from doc_forge.duplicate_headings import (
+    render_duplicate_heading_report,
+    scan_duplicate_headings,
+)
 from doc_forge.epub_export import export_epub
 from doc_forge.frontmatter_catalog import build_catalog
 from doc_forge.glossary import (
@@ -565,6 +569,23 @@ def _orphan_pages(args: argparse.Namespace) -> int:
         output.write_text(render_markdown_report(orphan_pages), encoding="utf-8")
         print(f"已保存孤立页面报告：{output}")
     return 0
+
+
+def _heading_audit(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
+
+    duplicates = scan_duplicate_headings(source)
+    report = render_duplicate_heading_report(duplicates)
+    if args.out is not None:
+        output = args.out.resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(report, encoding="utf-8")
+        print(f"已保存重复标题报告：{output}")
+    else:
+        print(report, end="" if report.endswith("\n") else "\n")
+    return 1 if duplicates else 0
 
 
 def _sync_snippets(args: argparse.Namespace) -> int:
@@ -1396,6 +1417,27 @@ def make_parser() -> argparse.ArgumentParser:
         "--out", type=Path, metavar="报告.md", help="将孤立页面清单导出为 Markdown 报告"
     )
     orphan_pages.set_defaults(handler=_orphan_pages)
+
+    heading_audit = commands.add_parser(
+        "heading-audit",
+        help="检查 Markdown 文档中的重复标题和锚点冲突",
+        description=(
+            "递归扫描 Markdown 文档目录，检查重复标题和可能产生相同锚点的标题，并生成 Markdown 报告。"
+        ),
+        epilog=(
+            "示例：doc-forge heading-audit 文档目录\n"
+            "      doc-forge heading-audit 文档目录 --out 重复标题报告.md\n"
+            "发现重复标题或潜在锚点冲突时返回状态码 1；没有发现时返回 0。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    heading_audit.add_argument(
+        "source", type=Path, metavar="文档目录", help="包含 UTF-8 Markdown 文档的文件夹"
+    )
+    heading_audit.add_argument(
+        "--out", type=Path, metavar="报告.md", help="将重复标题 Markdown 报告写入文件"
+    )
+    heading_audit.set_defaults(handler=_heading_audit)
 
     sync_snippets = commands.add_parser(
         "sync-snippets",

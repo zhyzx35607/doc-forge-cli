@@ -14,6 +14,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
 - **链接审计：** 递归检查 Markdown 文件、图片引用、文内锚点和跨文档锚点，默认离线运行；可选检查 HTTP(S) 网页，并导出终端、Markdown、HTML 或 JSON 报告。
+- **标题审计：** 递归检查文档目录中的重复标题和标题基础 slug 冲突，报告列出文件路径与标题所在行号。
 - **孤立页面检查：** 扫描 Markdown 文档目录，找出没有被目录内其他文档链接引用的页面；结果可显示在终端或保存为 Markdown 报告。
 - **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
 - **长文拆分：** 按所选标题层级预览并拆分单篇 Markdown，生成分章文件和目录；确认后再明确应用。
@@ -241,6 +242,7 @@ category: 文档入门
 | 批量生成个性化文档 | `doc-forge merge 模板.md 名单.csv --name-field 姓名 --out 输出目录` |
 | 导出 Markdown 表格 | `doc-forge table-export 文档目录 --out csv目录` |
 | 检查文档链接 | `doc-forge link-audit 文档目录` |
+| 检查重复标题与基础 slug 冲突 | `doc-forge heading-audit <文档目录> [--out 报告.md]` |
 
 ### 链接检查
 
@@ -265,6 +267,42 @@ index.md:8  guides/maintenance.md#不存在的小节  标题锚点不存在
 - **报告格式**：`terminal`（默认）和 `markdown` 只列出失效项。`--format html` 和 `--format json` 列出所有已检查的链接，加 `--only-failed` 可只保留失效项。
 - **输出位置**：默认输出到终端，`--output 文件路径` 将报告写入文件。旧用法 `--report 报告.md` 可同时显示终端结果并导出 Markdown，与 `--output` 不能同时使用。
 - **退出码**：`link-audit` 全部通过返回 `0`，发现失效链接返回 `1`（仍会生成报告），参数或执行错误返回 `2`。演示脚本验证修复前后的结果均符合预期后返回 `0`。
+
+### 重复标题检查
+
+命令形式为 `doc-forge heading-audit <文档目录> [--out 报告.md]`。它递归扫描目录中的 Markdown 文件，并在每个文件内检查重复标题及标题基础 slug 冲突。基础 slug 遵循 Doc Forge 阅读站的标题锚点规则，先做 Unicode 兼容规范化并进行大小写折叠，可分解为 ASCII 的拉丁字母会转写为对应字符，其他字母和数字保留，剩余字符折叠为连字符并去掉首尾连字符。完全相同的标题重复出现时会报告为重复标题。不同标题若生成相同基础 slug，则会报告为潜在锚点冲突。审计比较的是添加 `-1`、`-2` 等重复序号前的基础 slug，因此后缀不会掩盖冲突。不同文件中的标题各自拥有页面锚点，不会相互冲突。每项结果都包含文件路径和从 1 开始的行号。
+
+默认结果显示在终端。指定 `--out` 会将检查结果写入 Markdown 报告。没有重复标题或基础 slug 冲突时返回 `0`，发现冲突时返回 `1`（仍会生成报告），参数或执行错误返回 `2`。
+
+下面的示例在临时目录创建两篇文档，包含重复标题和不同标题映射到同一基础 slug 的情况：
+
+```sh
+demo_root="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-heading-audit.XXXXXX")"
+docs="$demo_root/文档"
+mkdir -p "$docs/指南"
+cat > "$docs/README.md" <<'EOF'
+# 项目文档
+
+## 安装 指南
+
+## 安装-指南
+EOF
+cat > "$docs/指南/开始.md" <<'EOF'
+# 开始阅读
+
+## 安装 指南
+EOF
+
+if doc-forge heading-audit "$docs" --out "$demo_root/标题审计报告.md"; then
+  status=0
+else
+  status=$?
+fi
+cat "$demo_root/标题审计报告.md"
+printf '退出码：%s（此示例有冲突，预期为 1）\n' "$status"
+```
+
+在仓库根目录运行 `python scripts/smoke_duplicate_headings.py`，可通过临时夹具验证 Python 模块 CLI 入口、报告内容和退出码。
 
 ### 孤立页面检查
 
