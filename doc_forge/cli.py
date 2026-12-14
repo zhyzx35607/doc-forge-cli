@@ -277,6 +277,25 @@ def _table_export(args: argparse.Namespace) -> int:
 
 
 def _toc(args: argparse.Namespace) -> int:
+    if args.input_dir is not None:
+        if args.source is not None:
+            raise ValueError("目录模式不能同时指定位置输入文件")
+        if args.in_place:
+            raise ValueError("目录模式必须指定 --output 输出文件")
+        if args.out is None:
+            raise ValueError("目录模式必须指定 --output 输出文件")
+
+        source = args.input_dir.resolve()
+        output = args.out.resolve()
+        navigation_index, warnings = _build_navigation_index(source, output, args.title)
+        for warning in warnings:
+            print(f"警告：{warning}")
+        print(f"已生成 Markdown 导航页：{navigation_index}")
+        return 0
+
+    if args.source is None:
+        raise ValueError("请指定 Markdown 输入文件，或使用 --input-dir 指定文档目录")
+
     source = args.source.resolve()
     if not source.is_file():
         raise ValueError(f"Markdown 输入文件不存在：{source}")
@@ -290,7 +309,7 @@ def _toc(args: argparse.Namespace) -> int:
     toc = render_toc(
         markdown,
         max_depth=args.max_depth,
-        title=args.title,
+        title=args.title or "目录",
         link_prefix=link_prefix,
     )
 
@@ -350,9 +369,19 @@ def _nav_index(args: argparse.Namespace) -> int:
     if not source.is_dir():
         raise ValueError(f"Markdown 文档目录不存在：{source}")
 
-    navigation_index = build_navigation_index(source, output, args.title)
+    navigation_index, warnings = _build_navigation_index(source, output, args.title)
+    for warning in warnings:
+        print(f"警告：{warning}")
     print(f"已生成 Markdown 导航页：{navigation_index}")
     return 0
+
+
+def _build_navigation_index(
+    source: Path, output: Path, title: str | None
+) -> tuple[Path, list[str]]:
+    warnings: list[str] = []
+    navigation_index = build_navigation_index(source, output, title, warnings=warnings)
+    return navigation_index, warnings
 
 
 def _merge(args: argparse.Namespace) -> int:
@@ -949,24 +978,28 @@ def make_parser() -> argparse.ArgumentParser:
     toc = commands.add_parser(
         "toc",
         aliases=["目录"],
-        help="从 Markdown 标题生成可点击目录",
+        help="生成 Markdown 标题目录或文档目录导航页",
         description=(
-            "从 Markdown 标题生成可点击的锚点目录。默认只预览，不修改文件；"
-            "可将目录写入新文件，或用 --in-place 在原文中插入并更新目录。"
+            "单篇文件模式默认只预览标题目录；也可使用 --input-dir 递归扫描文档目录，"
+            "生成带目录层级和相对链接的 Markdown 导航页。"
         ),
         epilog=(
             "示例：doc-forge toc 长文.md\n"
             "      doc-forge toc 长文.md --out 目录.md\n"
             "      doc-forge toc 长文.md --in-place\n"
+            "      doc-forge toc --input-dir 文档目录 --output 导航.md\n"
             "重复运行 --in-place 会更新 Doc Forge 标记范围内的目录，不会重复插入。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    toc.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
+    toc.add_argument("source", nargs="?", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
+    toc.add_argument(
+        "--input-dir", type=Path, metavar="文档目录", help="递归读取 Markdown 文档的目录"
+    )
     toc_target = toc.add_mutually_exclusive_group()
     toc_target.add_argument(
         "-o", "--out", "--output", type=Path, metavar="输出文件",
-        help="将目录单独写入指定的 Markdown 文件",
+        help="目录输出文件；文件模式下将标题目录单独写入该文件",
     )
     toc_target.add_argument(
         "--in-place", action="store_true",
@@ -976,7 +1009,7 @@ def make_parser() -> argparse.ArgumentParser:
         "--max-depth", type=int, choices=range(1, 7), default=3, metavar="级数",
         help="最多包含几级标题（1–6，默认 3）",
     )
-    toc.add_argument("--title", default="目录", metavar="标题", help="生成目录使用的标题（默认：目录）")
+    toc.add_argument("--title", metavar="标题", help="目录标题；文件模式默认使用“目录”")
     toc.set_defaults(handler=_toc)
 
     slides = commands.add_parser(
