@@ -64,7 +64,7 @@ Markdown 导航页命令 `nav-index` 也随 `doc-forge` 一同安装，无需额
 
 ### 一键检查链接
 
-`link-audit` 是默认离线的 Markdown 链接检查命令。它可以检查相对文件链接、图片引用、文内锚点（例如 `#安装`）和跨文档锚点（例如 `guides/maintenance.md#恢复流程`），并在报告中给出来源文件和行号。HTTP(S) 链接默认跳过；只有显式添加 `--check-web` 才会访问网络。
+`link-audit` 是默认离线的 Markdown 链接检查命令。输入单篇 Markdown 文件可检查该文件，输入目录则递归检查其中的 Markdown 文件；报告会标出每条链接所在的源文件和行号，便于定位修复。它可以检查相对文件链接、图片引用、文内锚点（例如 `#安装`）和跨文档锚点（例如 `guides/maintenance.md#恢复流程`）。HTTP(S) 链接默认跳过；只有显式添加 `--check-web` 才会访问网络。
 
 完成安装并激活上述虚拟环境后，在仓库根目录运行一键冒烟验证：
 
@@ -77,10 +77,17 @@ python scripts/smoke_link_check.py
 也可以直接检查自己的文档目录：
 
 ```sh
+# 检查单篇文件；传入目录时会递归检查其中的 Markdown 文件。
+uv run doc-forge link-audit docs/guide.md
+
 # 默认只在终端显示失效项，不访问网络。
 uv run doc-forge link-audit docs
 
-# 生成包含全部检查结果的 JSON；只保留失效项时加 --only-failed。
+# 使用 Python 模块入口检查目录，并导出 Markdown 报告。
+uv run python -m doc_forge link-audit docs \
+  --format markdown --output build/link-audit.md
+
+# 生成只包含失效项的 JSON 报告。
 uv run doc-forge link-audit docs \
   --format json --only-failed --output build/link-audit.json
 ```
