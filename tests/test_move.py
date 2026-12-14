@@ -80,6 +80,36 @@ def test_move_previews_then_rewrites_relative_links_without_touching_code(
     assert unrelated.read_text(encoding="utf-8") == unrelated_text
 
 
+def test_move_rewrites_links_in_all_supported_markdown_extensions(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "docs"
+    root.mkdir()
+    source = root / "old.md"
+    source.write_text("# Old\n\n## Details\n", encoding="utf-8")
+    markdown = root / "guide.markdown"
+    markdown.write_text("[source](old.md#details)\n", encoding="utf-8")
+    mdown = root / "notes.MDOWN"
+    mdown.write_text("[source](old.md?mode=full#details)\n", encoding="utf-8")
+    target = "archive/new.md"
+
+    preview = _run_move(root, "old.md", target)
+
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    assert "将更新 2 条链接。" in preview.stdout
+    assert markdown.read_text(encoding="utf-8") == "[source](old.md#details)\n"
+    assert mdown.read_text(encoding="utf-8") == "[source](old.md?mode=full#details)\n"
+    assert not (root / target).parent.exists()
+
+    applied = _run_move(root, "old.md", target, apply=True)
+
+    assert applied.returncode == 0, applied.stdout + applied.stderr
+    assert markdown.read_text(encoding="utf-8") == "[source](archive/new.md#details)\n"
+    assert mdown.read_text(encoding="utf-8") == (
+        "[source](archive/new.md?mode=full#details)\n"
+    )
+
+
 def test_move_apply_rejects_existing_destination_without_overwriting(
     tmp_path: Path,
 ) -> None:

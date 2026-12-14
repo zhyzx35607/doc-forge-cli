@@ -10,7 +10,7 @@ import re
 from tempfile import NamedTemporaryFile
 from urllib.parse import unquote, urlsplit
 
-from doc_forge.link_audit import parse_markdown_links
+from doc_forge.link_audit import MARKDOWN_SUFFIXES, parse_markdown_links
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,11 @@ def plan_move(root: Path, source: str | Path, target: str | Path) -> MovePlan:
     updates: list[_FileUpdate] = []
     rewrites: list[LinkRewrite] = []
     documents = sorted(
-        (path for path in root.rglob("*") if path.suffix.lower() == ".md" and path.is_file()),
+        (
+            path
+            for path in root.rglob("*")
+            if path.suffix.lower() in MARKDOWN_SUFFIXES and path.is_file()
+        ),
         key=lambda path: path.relative_to(root).as_posix().casefold(),
     )
     for document in documents:
