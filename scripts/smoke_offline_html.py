@@ -215,6 +215,9 @@ def main() -> int:
     with sync_playwright() as playwright:
         _check_browser(output, safety_output, screenshot, playwright)
 
+    if not screenshot.is_file() or screenshot.stat().st_size == 0:
+        raise RuntimeError(f"未生成有效的离线阅读截图：{screenshot}")
+
     print(f"离线 HTML：{output}")
     print(f"全页截图：{screenshot}")
     return 0

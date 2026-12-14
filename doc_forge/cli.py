@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import http.server
 import json
 import os
@@ -480,8 +481,15 @@ def _rename_heading(args: argparse.Namespace) -> int:
         print("文件更改：")
         for change in plan.changes:
             print(f"  {change.path}：")
-            print(f"    - {change.before}")
-            print(f"    + {change.after}")
+            diff = difflib.unified_diff(
+                change.before.splitlines(),
+                change.after.splitlines(),
+                fromfile=f"{change.path}（修改前）",
+                tofile=f"{change.path}（修改后）",
+                lineterm="",
+            )
+            for line in diff:
+                print(f"    {line}")
     else:
         print("没有其他文件需要更新。")
     for warning in plan.warnings:
@@ -1262,12 +1270,13 @@ def make_parser() -> argparse.ArgumentParser:
         help="重命名 Markdown 章节并更新相关锚点链接",
         description=(
             "重命名 Markdown 章节标题，并更新文档中的相关锚点链接。"
-            "默认仅预览；指定 --apply 后才写入文件。"
+            "默认仅预览并显示带行号的差异；指定 --apply 后才写入文件。"
         ),
         epilog=(
             "示例：doc-forge rename-heading 指南/安装.md 安装 配置 --root 文档目录\n"
             "      doc-forge rename-heading 指南/安装.md 安装 配置 --line 12 --apply\n"
-            "文档路径相对于 --root；标题重复时使用 --line 指定章节所在行。"
+            "文档路径相对于 --root；标题重复时使用 --line 指定章节所在行。\n"
+            "无法确认归属的外部或失效链接只列出警告，不会猜测修改。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
