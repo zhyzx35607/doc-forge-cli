@@ -4,8 +4,12 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export TMPDIR="${TMPDIR:-/tmp}"
 mkdir -p "$TMPDIR"
-work_dir="$(mktemp -d "$TMPDIR/doc-forge-heading-rename.XXXXXX")"
-log_file="$(mktemp "$TMPDIR/doc-forge-heading-rename.XXXXXX.log")"
+export TMPDIR="$(cd "$TMPDIR" && pwd -P)"
+artifact_dir="$TMPDIR/doc-forge-heading-rename"
+mkdir -p "$artifact_dir"
+work_dir="$(mktemp -d "$artifact_dir/work.XXXXXX")"
+log_file="$artifact_dir/verification.log"
+: > "$log_file"
 exec > >(tee "$log_file") 2>&1
 
 finish() {

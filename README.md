@@ -271,7 +271,7 @@ doc-forge split-chapters "$demo_dir/输入/北岸巡护指南.md" --out "$demo_d
 bash scripts/smoke_heading_rename.sh
 ```
 
-脚本会调用临时环境中安装的正式 `doc-forge` 命令，先记录预览（含文件和行号差异），再应用改名，最后运行 `link-audit` 核对文内与跨文件链接。预览不会改动夹具；无法确认归属的链接只显示警告，不会被猜测修改。完整运行记录会保存在 `$TMPDIR` 中。
+脚本会调用临时环境中安装的正式 `doc-forge` 命令，先记录预览（含文件和行号差异），再应用改名，最后运行 `link-audit` 核对文内与跨文件链接。预览不会改动夹具；无法确认归属的链接只显示警告，不会被猜测修改。完整运行记录会保存在 `$TMPDIR/doc-forge-heading-rename/verification.log` 中。
 
 手动体验时，先将示例复制到临时目录，再预览、应用并检查链接。示例中有两个“检查清单”标题，使用 `--line 11` 指定要重命名的第二个标题；默认预览不会改动文件：
 
