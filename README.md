@@ -13,6 +13,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
 - **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移、离线检查链接；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
+- **长文拆分：** 按所选标题层级预览并拆分单篇 Markdown，生成分章文件和目录；确认后再明确应用。
 - **维护与追踪：** 检查失效链接、比较手册构建结果，并根据 Git 提交起草发行说明。
 
 ## 安装
@@ -145,6 +146,7 @@ category: 文档入门
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
 | 检查 Markdown 代码片段是否与源文件一致（`--write` 写入更新） | `doc-forge sync-snippets 文档.md --check` |
 | 从 Markdown 标题生成可点击目录 | `doc-forge toc 长文.md` |
+| 按指定标题层级拆分 Markdown 长文并生成章节目录 | `doc-forge split-chapters 长文.md --out 输出目录 --level 2` |
 | 重命名 Markdown 标题并更新本地锚点链接 | `doc-forge rename-heading 文档.md 旧标题 新标题` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
@@ -212,6 +214,27 @@ doc-forge toc "$demo_dir/示例文档.md" --in-place
 
 中文标题会保留在锚点中；重复标题会依次获得 `-1`、`-2` 等后缀。完整示例见[标题目录示例](examples/heading_index/README.md)。
 
+### Markdown 长文拆分
+
+`split-chapters` 按选定的标题层级将单篇 Markdown 拆成多个章节文件，并在输出目录生成 `chapters/` 章节目录和 `index.md` 目录页。`--level 2` 表示以二级标题（`##`）为章节边界；先运行预览，检查章节划分和目录，再明确添加 `--apply` 写出结果。预览不会改动源文档或生成文件。
+
+在仓库根目录复制示例到临时目录，预览后再应用：
+
+```sh
+demo_dir="$(mktemp -d)"
+cp -R examples/split-chapters/输入/. "$demo_dir/输入"
+
+# 按二级标题预览拆分计划，不写入文件。
+doc-forge split-chapters "$demo_dir/输入/北岸巡护指南.md" --out "$demo_dir/拆分结果" --level 2
+
+# 确认章节划分后，明确加 --apply 生成章节文件和目录页。
+doc-forge split-chapters "$demo_dir/输入/北岸巡护指南.md" --out "$demo_dir/拆分结果" --level 2 --apply
+```
+
+输出目录中的 `chapters/` 保存拆分后的 Markdown 章节，`index.md` 汇总章节链接。示例包含重名标题、跨章节锚点引用、本地图片和代码围栏中的伪标题，可用来检查拆分后内容与资源是否保留。完整样稿见[Markdown 长文拆分示例](examples/split-chapters/README.md)。
+
+这与 `move-doc` 不同：`split-chapters` 把一篇文档拆成多篇并生成目录，源文档保留不动；`move-doc` 迁移已有的一篇 Markdown 文件，并更新指向它的项目内链接，不会把文档拆章。
+
 ### Markdown 标题重命名
 
 `rename-heading` 重命名 Markdown 标题，并更新项目内 Markdown 文件中指向该标题的本地锚点链接。默认只预览修改计划，不会改动文件；确认后加上 `--apply` 应用。若目标文件中有重复标题，可用 `--line` 指定要重命名标题所在的行。此功能只处理项目内 Markdown 文件的本地锚点，不改写外部链接，也不改动代码块。
@@ -271,6 +294,7 @@ doc-forge link-audit "$demo_root"
 - [离线手册示例](examples/handbook)
 - [术语表示例](examples/glossary)
 - [Markdown 标题目录示例与用法](examples/heading_index/README.md)
+- [Markdown 长文拆分示例与用法](examples/split-chapters/README.md)
 - [幻灯片示例与写法](examples/slides_export/README.md)
 - [EPUB 示例与说明](examples/epub_export/README.md)
 - [Word 导出示例与说明](examples/docx_export/README.md)

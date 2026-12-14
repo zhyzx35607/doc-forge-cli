@@ -43,6 +43,7 @@ class MarkdownLinkTarget:
     start: int
     end: int
     line: int
+    is_image: bool = False
 
 
 def _link_target(token: Token) -> str | None:
@@ -178,14 +179,14 @@ def parse_markdown_links(text: str) -> list[MarkdownLinkTarget]:
     definition_spans = _reference_destinations(text, references, line_starts)
     found: list[MarkdownLinkTarget] = []
 
-    def add_candidate(snippet: str, target_span: tuple[int, int]) -> bool:
+    def add_candidate(snippet: str, target_span: tuple[int, int], is_image: bool = False) -> bool:
         inline = parser.parseInline(snippet, {"references": references})[0]
         target = _link_target(inline.children[0]) if inline.children else None
         if not target or not expected[target]:
             return False
         expected[target] -= 1
         start, end = target_span
-        found.append(MarkdownLinkTarget(target, start, end, bisect_right(line_starts, start)))
+        found.append(MarkdownLinkTarget(target, start, end, bisect_right(line_starts, start), is_image))
         return True
 
     for token in tokens:
@@ -223,7 +224,11 @@ def parse_markdown_links(text: str) -> list[MarkdownLinkTarget]:
                         if destination is not None:
                             target_start, target_end, link_end = destination
                             snippet_start = index if image else opening
-                            add_candidate(text[snippet_start : link_end + 1], (target_start, target_end))
+                            add_candidate(
+                                text[snippet_start : link_end + 1],
+                                (target_start, target_end),
+                                image,
+                            )
                     else:
                         reference_end = after
                         label = text[opening + 1 : closing]
@@ -239,6 +244,7 @@ def parse_markdown_links(text: str) -> list[MarkdownLinkTarget]:
                             add_candidate(
                                 text[snippet_start:reference_end],
                                 definition_spans[reference_key],
+                                image,
                             )
             index += 1
 

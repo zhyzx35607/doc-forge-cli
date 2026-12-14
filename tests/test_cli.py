@@ -318,6 +318,99 @@ def test_rename_heading_ambiguous_title_lists_candidate_lines(tmp_path: Path, mo
     assert "候选行号：3、9" in output
 
 
+def test_split_chapters_cli_previews_without_writing(tmp_path: Path, monkeypatch, capsys) -> None:
+    source = tmp_path / "guide.md"
+    source.write_text("# Guide\n", encoding="utf-8")
+    output = tmp_path / "chapters"
+    plan = SimpleNamespace()
+    plan_calls: list[tuple[Path, Path, int]] = []
+    apply_calls: list[object] = []
+
+    def make_plan(source_path: Path, output_path: Path, level: int) -> SimpleNamespace:
+        plan_calls.append((source_path, output_path, level))
+        return plan
+
+    def apply_plan(split_plan: object) -> None:
+        apply_calls.append(split_plan)
+        output.mkdir()
+        (output / "chapter.md").write_text("# Chapter\n", encoding="utf-8")
+
+    monkeypatch.setattr(cli, "plan_split_chapters", make_plan)
+    monkeypatch.setattr(cli, "render_split_preview", lambda split_plan: "第 1 章 → chapter.md\n")
+    monkeypatch.setattr(cli, "apply_split_chapters", apply_plan)
+
+    result = cli.main(["split-chapters", str(source), "--out", str(output)])
+
+    preview = capsys.readouterr().out
+    assert result == 0
+    assert plan_calls == [(source.resolve(), output.resolve(), 2)]
+    assert apply_calls == []
+    assert not output.exists()
+    assert "拆分来源：" in preview and "输出目录：" in preview
+    assert "第 1 章 → chapter.md" in preview
+    assert "预览模式未修改任何文件" in preview
+
+
+def test_split_chapters_cli_applies_with_requested_level(tmp_path: Path, monkeypatch, capsys) -> None:
+    source = tmp_path / "guide.md"
+    source.write_text("# Guide\n", encoding="utf-8")
+    output = tmp_path / "chapters"
+    plan = SimpleNamespace()
+    plan_calls: list[tuple[Path, Path, int]] = []
+    apply_calls: list[object] = []
+
+    def make_plan(source_path: Path, output_path: Path, level: int) -> SimpleNamespace:
+        plan_calls.append((source_path, output_path, level))
+        return plan
+
+    def apply_plan(split_plan: object) -> None:
+        apply_calls.append(split_plan)
+        output.mkdir()
+        (output / "chapter.md").write_text("# Chapter\n", encoding="utf-8")
+
+    monkeypatch.setattr(cli, "plan_split_chapters", make_plan)
+    monkeypatch.setattr(cli, "render_split_preview", lambda split_plan: "第 1 章 → chapter.md\n")
+    monkeypatch.setattr(cli, "apply_split_chapters", apply_plan)
+
+    result = cli.main([
+        "split-chapters", str(source), "--out", str(output), "--level", "3", "--apply",
+    ])
+
+    applied = capsys.readouterr().out
+    assert result == 0
+    assert plan_calls == [(source.resolve(), output.resolve(), 3)]
+    assert apply_calls == [plan]
+    assert (output / "chapter.md").read_text(encoding="utf-8") == "# Chapter\n"
+    assert "已写入拆分章节：" in applied
+
+
+def test_split_chapters_help_documents_level_collision_and_move_difference(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["split-chapters", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge split-chapters SOURCE --out DIR" in help_text
+    assert "--level N" in help_text and "默认：2" in help_text
+    assert "已有同名目标文件时拒绝覆盖" in help_text
+    assert "与 move-doc 不同" in help_text
+
+
+def test_split_chapters_cli_reports_planning_error(tmp_path: Path, monkeypatch, capsys) -> None:
+    def make_plan(*args, **kwargs):
+        raise ValueError("源文件不存在")
+
+    monkeypatch.setattr(cli, "plan_split_chapters", make_plan)
+
+    with pytest.raises(SystemExit) as result:
+        cli.main([
+            "split-chapters", str(tmp_path / "missing.md"), "--out", str(tmp_path / "chapters"),
+        ])
+
+    assert result.value.code == 2
+    assert "源文件不存在" in capsys.readouterr().err
+
+
 def test_rename_heading_help_is_in_chinese(capsys) -> None:
     with pytest.raises(SystemExit) as result:
         cli.main(["rename-heading", "--help"])

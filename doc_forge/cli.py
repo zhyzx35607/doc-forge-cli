@@ -50,6 +50,11 @@ from doc_forge.rename_heading import (
 )
 from doc_forge.site_export import export_site
 from doc_forge.slides_export import export_slides
+from doc_forge.split_chapters import (
+    apply_split_chapters,
+    plan_split_chapters,
+    render_split_preview,
+)
 from doc_forge.table_export import export_tables
 from doc_forge.template_merge import (
     MergePlan,
@@ -412,6 +417,25 @@ def _move(args: argparse.Namespace) -> int:
     issues = scan_links(root, check_web=False)
     print(render_link_audit_terminal(issues))
     return 1 if issues else 0
+
+
+def _split_chapters(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    output = args.out.resolve()
+    plan = plan_split_chapters(source, output, args.level)
+    print(f"拆分来源：{source}")
+    print(f"输出目录：{output}")
+    preview = render_split_preview(plan)
+    if preview:
+        print(preview, end="" if preview.endswith("\n") else "\n")
+
+    if not args.apply:
+        print("预览模式未修改任何文件；确认后使用 --apply 写入拆分章节。")
+        return 0
+
+    apply_split_chapters(plan)
+    print(f"已写入拆分章节：{output}")
+    return 0
 
 
 def _rename_heading(args: argparse.Namespace) -> int:
@@ -1161,6 +1185,35 @@ def make_parser() -> argparse.ArgumentParser:
     )
     move.add_argument("--apply", action="store_true", help="执行移动并离线检查链接")
     move.set_defaults(handler=_move)
+
+    split_chapters = commands.add_parser(
+        "split-chapters",
+        usage="%(prog)s SOURCE --out DIR [--level N] [--apply]",
+        help="按标题层级拆分 Markdown 文件（默认只预览）",
+        description=(
+            "按指定标题层级将单个 Markdown 文件拆分到输出目录。默认仅预览；"
+            "指定 --apply 后才写入章节文件。与 move-doc 不同，此命令拆分文档内容，"
+            "不移动原文件或更新其他文档的引用链接。"
+        ),
+        epilog=(
+            "示例：doc-forge split-chapters 指南/手册.md --out 指南/章节\n"
+            "      doc-forge split-chapters 指南/手册.md --out 指南/章节 --level 2 --apply\n"
+            "已有同名目标文件时拒绝覆盖。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    split_chapters.add_argument("source", type=Path, metavar="SOURCE", help="要拆分的 Markdown 源文件")
+    split_chapters.add_argument("--out", required=True, type=Path, metavar="DIR", help="章节文件输出目录")
+    split_chapters.add_argument(
+        "--level",
+        type=int,
+        choices=range(1, 7),
+        default=2,
+        metavar="N",
+        help="拆分标题层级（1–6；默认：2）",
+    )
+    split_chapters.add_argument("--apply", action="store_true", help="实际写入拆分后的章节文件")
+    split_chapters.set_defaults(handler=_split_chapters)
 
     rename_heading = commands.add_parser(
         "rename-heading",
