@@ -46,7 +46,15 @@ jobs:
         env:
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 180000
       - run: uv run pytest
-      - run: uv run python scripts/smoke_rename_heading.py
+      - name: 在独立环境中完整验证标题重命名
+        run: bash scripts/smoke_heading_rename.sh
+      - name: 上传标题重命名完整验证记录
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 标题重命名完整验证记录
+          path: ${{ env.TMPDIR }}/doc-forge-heading-rename.*.log
+          if-no-files-found: error
       - run: uv run python scripts/smoke_move_document.py
       - run: uv run python scripts/smoke_split_chapters.py --cold-start --output .tmp/split-chapters
       - run: uv run python scripts/smoke_assemble_handbook.py --clean-install
