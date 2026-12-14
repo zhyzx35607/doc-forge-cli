@@ -252,6 +252,69 @@ def test_nav_index_help_is_in_chinese(capsys) -> None:
     assert "--title 标题" in help_text
 
 
+def test_orphan_pages_cli_lists_paths_and_exports_report(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    source = tmp_path / "文档"
+    source.mkdir()
+    output = tmp_path / "报告" / "孤立页面.md"
+    orphan_pages = ["guides/legacy.md", "附录/未链接.md"]
+    scan_calls: list[Path] = []
+    render_calls: list[list[str]] = []
+
+    def scan(root: Path) -> list[str]:
+        scan_calls.append(root)
+        return orphan_pages
+
+    def render(paths: list[str]) -> str:
+        render_calls.append(paths)
+        return "# 孤立页面报告\n\n- `guides/legacy.md`\n- `附录/未链接.md`\n"
+
+    monkeypatch.setattr(cli, "scan_orphan_pages", scan)
+    monkeypatch.setattr(cli, "render_markdown_report", render)
+
+    result = cli.main(["orphan-pages", str(source), "--out", str(output)])
+
+    terminal = capsys.readouterr().out
+    assert result == 0
+    assert scan_calls == [source.resolve()]
+    assert render_calls == [orphan_pages]
+    assert "发现 2 个孤立页面" in terminal
+    assert terminal.index("guides/legacy.md") < terminal.index("附录/未链接.md")
+    assert f"已保存孤立页面报告：{output.resolve()}" in terminal
+    assert output.read_text(encoding="utf-8").startswith("# 孤立页面报告")
+
+
+def test_orphan_pages_cli_reports_empty_result_as_success(tmp_path: Path, monkeypatch, capsys) -> None:
+    source = tmp_path / "文档"
+    source.mkdir()
+    monkeypatch.setattr(cli, "scan_orphan_pages", lambda root: [])
+
+    result = cli.main(["orphan-pages", str(source)])
+
+    assert result == 0
+    assert "未发现孤立页面" in capsys.readouterr().out
+
+
+def test_orphan_pages_cli_uses_parser_error_for_missing_directory(tmp_path: Path, capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["orphan-pages", str(tmp_path / "不存在")])
+
+    assert result.value.code == 2
+    assert "Markdown 文档目录不存在" in capsys.readouterr().err
+
+
+def test_orphan_pages_help_is_in_chinese(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["orphan-pages", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge orphan-pages" in help_text
+    assert "文档目录" in help_text and "孤立页面" in help_text
+    assert "--out 报告.md" in help_text
+
+
 @pytest.mark.parametrize("answer", ["y", " YES ", "是"])
 def test_assemble_cli_previews_in_order_and_confirms_before_building(
     tmp_path: Path, monkeypatch, capsys, answer: str

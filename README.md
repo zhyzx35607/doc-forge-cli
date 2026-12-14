@@ -14,6 +14,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
 - **链接审计：** 递归检查 Markdown 文件、图片引用、文内锚点和跨文档锚点，默认离线运行；可选检查 HTTP(S) 网页，并导出终端、Markdown、HTML 或 JSON 报告。
+- **孤立页面检查：** 扫描 Markdown 文档目录，找出没有被目录内其他文档链接引用的页面；结果可显示在终端或保存为 Markdown 报告。
 - **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
 - **长文拆分：** 按所选标题层级预览并拆分单篇 Markdown，生成分章文件和目录；确认后再明确应用。
 - **维护与追踪：** 检查失效链接、比较手册构建结果，并根据 Git 提交起草发行说明。
@@ -216,6 +217,7 @@ category: 文档入门
 | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
 | 从 Markdown 文档目录生成层级导航页 | `doc-forge nav-index 文档目录 --out 导航.md` |
+| 检查没有被其他文档引用的 Markdown 页面 | `doc-forge orphan-pages <文档目录> [--out 报告.md]` |
 | 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
 | 检查 Markdown 代码片段是否与源文件一致（`--write` 写入更新） | `doc-forge sync-snippets 文档.md --check` |
@@ -256,6 +258,37 @@ index.md:8  guides/maintenance.md#不存在的小节  标题锚点不存在
 - **报告格式**：`terminal`（默认）和 `markdown` 只列出失效项。`--format html` 和 `--format json` 列出所有已检查的链接，加 `--only-failed` 可只保留失效项。
 - **输出位置**：默认输出到终端，`--output 文件路径` 将报告写入文件。旧用法 `--report 报告.md` 可同时显示终端结果并导出 Markdown，与 `--output` 不能同时使用。
 - **退出码**：`link-audit` 全部通过返回 `0`，发现失效链接返回 `1`（仍会生成报告），参数或执行错误返回 `2`。演示脚本验证修复前后的结果均符合预期后返回 `0`。
+
+### 孤立页面检查
+
+命令形式为 `doc-forge orphan-pages <文档目录> [--out 报告.md]`。`orphan-pages` 递归扫描文档目录中的 Markdown 页面，并检查目录内其他 Markdown 文档是否通过本地链接指向它们。没有被其他页面链接引用的文档会列为孤立页面；被至少一篇文档链接到的页面视为已引用。默认结果显示在终端；指定 `--out` 会将检查结果保存为 Markdown 报告。
+
+下面的示例会在临时目录创建两篇互相引用的文档和一篇孤立文档，分别查看终端结果和 Markdown 报告：
+
+```sh
+demo_root="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-orphan-pages.XXXXXX")"
+docs="$demo_root/文档"
+mkdir -p "$docs"
+cat > "$docs/开始.md" <<'EOF'
+# 开始
+
+继续阅读[进阶说明](进阶.md)。
+EOF
+cat > "$docs/进阶.md" <<'EOF'
+# 进阶说明
+
+返回[开始](开始.md)。
+EOF
+cat > "$docs/未链接页面.md" <<'EOF'
+# 未链接页面
+
+这篇文档没有被其他页面链接。
+EOF
+
+doc-forge orphan-pages "$docs"
+doc-forge orphan-pages "$docs" --out "$demo_root/孤立页面报告.md"
+cat "$demo_root/孤立页面报告.md"
+```
 
 检查全部命令和参数：
 
