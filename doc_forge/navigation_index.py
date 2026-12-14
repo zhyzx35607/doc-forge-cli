@@ -4,58 +4,62 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-import re
 import tempfile
 from urllib.parse import quote
 
-from markdown_it import MarkdownIt
-
-from doc_forge.render import MARKDOWN_SUFFIXES
+from doc_forge.render import (
+    MARKDOWN_SUFFIXES,
+    _inline_text,
+    _make_markdown,
+    _set_heading_ids,
+)
 
 _GENERATED_MARKER = "<!-- doc-forge:navigation-index -->"
-_FRONT_MATTER_END = re.compile(r"(?m)^[ \t]*(?:---|\.\.\.)[ \t]*\r?$")
 
 
-def _document_body(markdown: str) -> str:
-    markdown = markdown.removeprefix("\ufeff")
-    lines = markdown.splitlines(keepends=True)
-    if not lines or lines[0].strip() != "---":
-        return markdown
-
-    for index, line in enumerate(lines[1:], start=1):
-        if _FRONT_MATTER_END.fullmatch(line.rstrip("\n")):
-            return "".join(lines[index + 1 :])
-    return markdown
-
-
-def _inline_text(token) -> str:
-    if not token.children:
-        return token.content
-
-    parts: list[str] = []
-    for child in token.children:
-        if child.type in {"text", "code_inline", "image"}:
-            parts.append(child.content)
-        elif child.type in {"softbreak", "hardbreak"}:
-            parts.append(" ")
-        elif child.type == "html_inline":
-            parts.append(re.sub(r"<[^>]*>", "", child.content))
-    return " ".join("".join(parts).split())
-
-
-def _document_title(path: Path, source: Path) -> str:
+def _read_document(
+    path: Path, source: Path, parser, warnings: list[str]
+) -> tuple[str, list[tuple[int, str, str]]]:
     try:
         markdown = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"Markdown 文档不是有效的 UTF-8 文件：{path}") from error
 
-    tokens = MarkdownIt("commonmark").parse(_document_body(markdown))
+    tokens = parser.parse(markdown)
+    _set_heading_ids(tokens)
+    parsed_headings: list[tuple[int, int, str, str]] = []
+    title = ""
+    duplicate_lines: dict[str, list[int]] = {}
     for index, token in enumerate(tokens):
-        if token.type == "heading_open" and token.tag == "h1" and index + 1 < len(tokens):
-            title = _inline_text(tokens[index + 1]).strip()
-            if title:
-                return title
-    return path.relative_to(source).stem
+        if token.type != "heading_open" or index + 1 >= len(tokens):
+            continue
+        inline = tokens[index + 1]
+        if inline.type != "inline":
+            continue
+        text = _inline_text(inline).strip()
+        line = token.map[0] + 1 if token.map else 1
+        if text:
+            duplicate_lines.setdefault(text, []).append(line)
+            if token.tag == "h1" and not title:
+                title = text
+            anchor = token.meta["slug"]
+            if token.tag != "h1":
+                parsed_headings.append((index, int(token.tag[1]), text, anchor))
+
+    relative = path.relative_to(source).as_posix()
+    if not title:
+        title = path.relative_to(source).stem
+        warnings.append(f"{relative}:1: 未找到一级标题，已使用文件名作为页面标题")
+
+    for text, lines in duplicate_lines.items():
+        if len(lines) > 1:
+            others = ", ".join(str(line) for line in lines[1:])
+            warnings.append(
+                f"{relative}:{lines[0]}: 重复标题 {text!r}（另见第 {others} 行）"
+            )
+
+    headings = [(level, text, anchor) for _, level, text, anchor in parsed_headings]
+    return title, headings
 
 
 def _discover_markdown(source: Path, output: Path) -> list[Path]:
@@ -88,28 +92,46 @@ def _display_folder(value: str) -> str:
 
 
 def _navigation_lines(
-    documents: list[tuple[Path, str]], source: Path, output: Path
+    documents: list[tuple[Path, str, list[tuple[int, str, str]]]],
+    source: Path,
+    output: Path,
 ) -> list[str]:
     tree: dict = {"folders": {}, "pages": []}
-    for path, title in documents:
+    for path, title, headings in documents:
         relative = path.relative_to(source)
         node = tree
         for folder in relative.parts[:-1]:
             node = node["folders"].setdefault(folder, {"folders": {}, "pages": []})
-        node["pages"].append((path, title))
+        node["pages"].append((path, title, headings))
 
     def render(node: dict, depth: int) -> list[str]:
         entries: list[tuple[str, str, str, object]] = []
-        entries.extend((path.name.casefold(), path.name, "page", (path, title)) for path, title in node["pages"])
-        entries.extend((name.casefold(), name, "folder", (name, folder)) for name, folder in node["folders"].items())
+        entries.extend(
+            (path.name.casefold(), path.name, "page", (path, title, headings))
+            for path, title, headings in node["pages"]
+        )
+        entries.extend(
+            (name.casefold(), name, "folder", (name, folder))
+            for name, folder in node["folders"].items()
+        )
         lines: list[str] = []
-        for _, name, kind, item in sorted(entries, key=lambda entry: (entry[0], entry[1], entry[2])):
+        for _, name, kind, item in sorted(
+            entries, key=lambda entry: (entry[0], entry[1], entry[2])
+        ):
             indent = "  " * depth
             if kind == "page":
-                path, title = item
+                path, title, headings = item
                 relative = Path(os.path.relpath(path, output.parent)).as_posix()
                 href = quote(relative, safe="/@:+-._~")
                 lines.append(f"{indent}- [{_escape_label(title)}]({href})")
+                if headings:
+                    for level, heading, anchor in headings:
+                        heading_depth = level - 1
+                        heading_indent = "  " * (depth + heading_depth)
+                        heading_href = f"{href}#{quote(anchor, safe='-._~')}"
+                        lines.append(
+                            f"{heading_indent}- [{_escape_label(heading)}]({heading_href})"
+                        )
             else:
                 folder_name, folder = item
                 label = _escape_label(_display_folder(folder_name))
@@ -120,7 +142,12 @@ def _navigation_lines(
     return render(tree, 0)
 
 
-def build_navigation_index(source: Path, output: Path, title: str | None = None) -> Path:
+def build_navigation_index(
+    source: Path,
+    output: Path,
+    title: str | None = None,
+    warnings: list[str] | None = None,
+) -> Path:
     """Write a hierarchical Markdown index for ``source`` and return ``output``."""
     source = Path(source).resolve()
     output = Path(output).resolve()
@@ -141,8 +168,17 @@ def build_navigation_index(source: Path, output: Path, title: str | None = None)
     if not paths:
         raise ValueError(f"目录中没有 Markdown 文档：{source}")
 
-    documents = [(path, _document_title(path, source)) for path in paths]
-    heading = (title or source.name.replace("-", " ").replace("_", " ").strip() or "文档导航").strip()
+    document_warnings: list[str] = []
+    parser = _make_markdown("en")
+    documents = [
+        (path, *_read_document(path, source, parser, document_warnings))
+        for path in paths
+    ]
+    if warnings is not None:
+        warnings.extend(document_warnings)
+    heading = (
+        title or source.name.replace("-", " ").replace("_", " ").strip() or "文档导航"
+    ).strip()
     if not heading:
         raise ValueError("导航索引标题不能为空")
     lines = [_GENERATED_MARKER, "", f"# {_escape_label(heading)}", ""]
