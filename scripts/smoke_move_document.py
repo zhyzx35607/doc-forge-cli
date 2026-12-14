@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Exercise document moves through the installed doc-forge CLI."""
 
+import difflib
 import json
+import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "document_move"
@@ -18,6 +21,7 @@ OUTBOUND_REWRITES = (
     ("../../团队/维护/检查记录.md", "../团队/维护/检查记录.md"),
     ("../../assets/文档流转.svg", "../assets/文档流转.svg"),
 )
+IMAGE = "assets/文档流转.svg"
 
 
 def run_cli(*args: str, expected: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess[str]:
@@ -42,6 +46,31 @@ def snapshot(root: Path) -> dict[str, bytes | None]:
         path.relative_to(root).as_posix(): path.read_bytes() if path.is_file() else None
         for path in root.rglob("*")
     }
+
+
+def print_markdown_diffs(
+    before: dict[str, bytes | None], after: dict[str, bytes | None]
+) -> None:
+    print("应用后的 Markdown 文件差异：")
+    changed = [
+        path
+        for path in sorted(before.keys() | after.keys())
+        if before.get(path) != after.get(path)
+    ]
+    for relative in changed:
+        if not relative.lower().endswith(".md"):
+            continue
+        old = before.get(relative)
+        new = after.get(relative)
+        old_lines = old.decode("utf-8").splitlines(keepends=True) if old is not None else []
+        new_lines = new.decode("utf-8").splitlines(keepends=True) if new is not None else []
+        diff = difflib.unified_diff(
+            old_lines,
+            new_lines,
+            fromfile=f"a/{relative}" if old is not None else "/dev/null",
+            tofile=f"b/{relative}" if new is not None else "/dev/null",
+        )
+        print("".join(diff), end="")
 
 
 def link_failures(root: Path) -> set[tuple[str, int, str, str]]:
@@ -99,6 +128,22 @@ def assert_expected_links(root: Path) -> None:
             raise RuntimeError(f"迁移后文档缺少应保留的内容：{fragment}")
 
 
+def assert_moved_image(root: Path, original_image: bytes) -> None:
+    document = root / TARGET
+    images = re.findall(
+        r"!\[[^\]\r\n]*\]\(([^)\s]+)\)", document.read_text(encoding="utf-8")
+    )
+    if len(images) != 1:
+        raise RuntimeError("迁移后 Markdown 未包含预期的唯一图片链接。")
+    destination = urlsplit(images[0])
+    if destination.scheme or destination.netloc or not destination.path:
+        raise RuntimeError("迁移后的图片链接不是本地文件路径。")
+    image = (document.parent / unquote(destination.path)).resolve()
+    if image.read_bytes() != original_image:
+        raise RuntimeError("从迁移后 Markdown 链接读取的图片字节发生变化。")
+    print(f"迁移后 Markdown 图片可读取且字节未变：{images[0]}")
+
+
 def check_conflict(work: Path) -> None:
     root = shutil.copytree(EXAMPLE, work / "冲突检查")
     source = root / SOURCE
@@ -122,6 +167,29 @@ def check_conflict(work: Path) -> None:
         raise RuntimeError("目标冲突时改动了来源、目标或其他文件。")
 
 
+def check_markdown_boundaries(work: Path) -> None:
+    root = work / "Markdown边界检查"
+    root.mkdir()
+    source_bytes = "# 原稿\n".encode("utf-8")
+    (root / "old.md").write_bytes(source_bytes)
+    original = (
+        '前文 <span title="x > [伪链接](old.md)"></span> [真实链接](old.md)\n'
+        r"\` [转义反引号后的链接](old.md) ` 后续文字"
+        "\n"
+    )
+    referrer = root / "index.md"
+    referrer.write_text(original, encoding="utf-8")
+
+    run_cli("move-doc", "old.md", "archive/new.md", "--root", str(root), "--apply")
+    expected = original.replace(
+        "[真实链接](old.md)", "[真实链接](archive/new.md)"
+    ).replace("[转义反引号后的链接](old.md)", "[转义反引号后的链接](archive/new.md)")
+    if referrer.read_bytes() != expected.encode("utf-8"):
+        raise RuntimeError("HTML 属性中的伪链接被改写，或转义反引号后的真实链接未更新。")
+    if (root / "old.md").exists() or (root / "archive/new.md").read_bytes() != source_bytes:
+        raise RuntimeError("Markdown 边界检查中的文档未正确迁移。")
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory(prefix="doc-forge-move-") as temporary:
         work = Path(temporary)
@@ -139,10 +207,15 @@ def main() -> None:
         if snapshot(root) != before_preview:
             raise RuntimeError("预览改动了示例文件或目录。")
 
+        original_image = (root / IMAGE).read_bytes()
+        before_apply = snapshot(root)
         run_cli("move-doc", SOURCE, TARGET, "--root", str(root), "--apply")
+        after_apply = snapshot(root)
+        print_markdown_diffs(before_apply, after_apply)
         if (root / SOURCE).exists() or not (root / TARGET).is_file():
             raise RuntimeError("应用后文件位置不正确。")
         assert_expected_links(root)
+        assert_moved_image(root, original_image)
 
         failures_after = link_failures(root)
         new_failures = failures_after - failures_before
@@ -151,6 +224,7 @@ def main() -> None:
             raise RuntimeError(f"迁移后新增失效链接：\n{details}")
 
         check_conflict(work)
+        check_markdown_boundaries(work)
         print("文档移动端到端验证通过。")
 
 

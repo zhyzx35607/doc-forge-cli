@@ -29,6 +29,8 @@ python3 -m pip install .
 uv sync
 ```
 
+使用 uv 时，下文的 `doc-forge …` 和 `python3 …` 命令请加上 `uv run` 前缀，以使用项目环境中的命令和依赖。
+
 PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲染库，以及简体中文字体；也可通过 `--font` 指定本地字体文件。其他常用导出功能不需要额外的前端构建工具。
 
 代码片段同步随 `doc-forge` 命令一同安装，无需额外依赖。安装后可用 `doc-forge sync-snippets Markdown文件 --check` 检查文档中的代码片段是否与源文件一致；在仓库内使用 `uv run` 时无需单独安装命令。
@@ -242,7 +244,7 @@ doc-forge link-audit "$demo_root"
 安装后，在仓库根目录运行以下命令即可一键验证迁移功能：
 
 ```sh
-python scripts/smoke_move_document.py
+python3 scripts/smoke_move_document.py
 ```
 
 也可以手动体验。先把示例复制到新的临时目录并预览迁移：

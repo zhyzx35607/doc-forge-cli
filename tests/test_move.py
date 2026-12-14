@@ -90,3 +90,41 @@ def test_move_apply_rejects_existing_destination_without_overwriting(
     assert result.returncode == 2, result.stdout + result.stderr
     assert source.read_text(encoding="utf-8") == "# Source\n"
     assert destination.read_text(encoding="utf-8") == "# Existing destination\n"
+
+
+def test_move_preserves_html_attributes_and_rewrites_links_after_escaped_backticks(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "docs"
+    root.mkdir()
+    source = root / "old.md"
+    source_text = "# 原页\n\n## 详解\n"
+    source.write_text(source_text, encoding="utf-8")
+    inbound = root / "index.md"
+    inbound_text = (
+        '前文 <span title="x > [伪链接](old.md?mode=1#详解)"></span> '
+        "[真实链接](old.md?mode=1#详解)\n"
+        r"\` [转义反引号后的链接](old.md?mode=1#详解) ` 后续文字" "\n"
+    )
+    inbound.write_text(inbound_text, encoding="utf-8")
+    destination = root / "archive" / "new.md"
+
+    preview = _run_move(root, "old.md", "archive/new.md")
+
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    assert "将更新 2 条链接。" in preview.stdout
+    assert source.read_text(encoding="utf-8") == source_text
+    assert inbound.read_text(encoding="utf-8") == inbound_text
+    assert not destination.parent.exists()
+
+    applied = _run_move(root, "old.md", "archive/new.md", apply=True)
+
+    assert applied.returncode == 0, applied.stdout + applied.stderr
+    assert "链接检查完成，未发现失效链接。" in applied.stdout
+    assert not source.exists()
+    assert destination.read_text(encoding="utf-8") == source_text
+    assert inbound.read_text(encoding="utf-8") == (
+        '前文 <span title="x > [伪链接](old.md?mode=1#详解)"></span> '
+        "[真实链接](archive/new.md?mode=1#详解)\n"
+        r"\` [转义反引号后的链接](archive/new.md?mode=1#详解) ` 后续文字" "\n"
+    )

@@ -7,7 +7,13 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-from doc_forge.link_audit import LinkIssue, render_html, render_json, scan_links
+from doc_forge.link_audit import (
+    LinkIssue,
+    parse_markdown_links,
+    render_html,
+    render_json,
+    scan_links,
+)
 
 
 def _json_issues(report: str) -> list[dict[str, object]]:
@@ -20,6 +26,41 @@ def _json_issues(report: str) -> list[dict[str, object]]:
     assert isinstance(issues, list)
     assert all(isinstance(issue, dict) for issue in issues)
     return issues
+
+
+def test_markdown_link_parser_ignores_html_attributes_and_escaped_backticks() -> None:
+    text = (
+        '前文 <span title="x > [伪链接](old.md)"></span> [真实链接](old.md)\n'
+        r"\` [转义反引号后的链接](old.md) ` 后续文字"
+    )
+
+    links = parse_markdown_links(text)
+
+    assert [link.url for link in links] == ["old.md", "old.md"]
+    assert [
+        (link.start, link.end, text[link.start : link.end]) for link in links
+    ] == [
+        (
+            text.index("old.md", text.index("[真实链接]")),
+            text.index("old.md", text.index("[真实链接]")) + 6,
+            "old.md",
+        ),
+        (
+            text.index("old.md", text.index("[转义反引号后的链接]")),
+            text.index("old.md", text.index("[转义反引号后的链接]")) + 6,
+            "old.md",
+        ),
+    ]
+
+
+def test_markdown_link_parser_matches_code_span_delimiter_length() -> None:
+    text = "`code `` [忽略](inside.md) ` [识别](outside.md)"
+
+    links = parse_markdown_links(text)
+
+    assert [(link.url, text[link.start : link.end]) for link in links] == [
+        ("outside.md", "outside.md")
+    ]
 
 
 def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(

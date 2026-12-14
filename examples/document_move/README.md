@@ -4,10 +4,10 @@
 
 ## 一键验证
 
-安装 Doc Forge 后，在仓库根目录运行：
+安装 Doc Forge 后，在仓库根目录运行；使用 uv 时，请在本页的 `doc-forge` 和 `python3` 命令前加上 `uv run`：
 
 ```sh
-python scripts/smoke_move_document.py
+python3 scripts/smoke_move_document.py
 ```
 
 ## 预览、应用与复查
