@@ -40,6 +40,7 @@ from doc_forge.link_audit import (
     render_terminal as render_link_audit_terminal,
     scan_links,
 )
+from doc_forge.navigation_index import build_navigation_index
 from doc_forge.openapi_handbook import generate_handbook
 from doc_forge.pdf_export import export_pdf
 from doc_forge.publish import publish
@@ -335,6 +336,17 @@ def _catalog(args: argparse.Namespace) -> int:
 
     catalog = build_catalog(source, output, args.title)
     print(f"已生成文档元数据目录：{catalog}")
+    return 0
+
+
+def _nav_index(args: argparse.Namespace) -> int:
+    source = args.source.resolve()
+    output = args.out.resolve()
+    if not source.is_dir():
+        raise ValueError(f"Markdown 文档目录不存在：{source}")
+
+    navigation_index = build_navigation_index(source, output, args.title)
+    print(f"已生成 Markdown 导航页：{navigation_index}")
     return 0
 
 
@@ -748,7 +760,7 @@ def make_parser() -> argparse.ArgumentParser:
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
             "生成 Markdown 文档元数据目录和简体中文术语表，按指定顺序汇编 Markdown 章节，"
-            "或用 CSV 名单批量生成个性化文档。"
+            "生成 Markdown 文档导航页，或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1119,6 +1131,30 @@ def make_parser() -> argparse.ArgumentParser:
     catalog.add_argument("--out", required=True, type=Path, metavar="输出路径", help="目录文件的输出路径")
     catalog.add_argument("--title", metavar="标题", help="目录标题")
     catalog.set_defaults(handler=_catalog)
+
+    nav_index = commands.add_parser(
+        "nav-index",
+        help="从 Markdown 文档目录生成导航页",
+        description=(
+            "递归扫描 Markdown 文档，生成带目录层级和相对链接的 Markdown 导航页。"
+            "文档标题取正文中的首个一级标题；未设置一级标题时使用文件名。"
+            "重复运行可更新由 Doc Forge 生成的导航页。"
+        ),
+        epilog=(
+            "示例：doc-forge nav-index 文档目录 --out 导航.md\n"
+            "      doc-forge nav-index 文档目录 -o 目录/导航.md --title 项目文档\n"
+            "输出路径位于文档目录内时，导航页不会链接自身。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    nav_index.add_argument(
+        "source", type=Path, metavar="文档目录", help="递归读取其中的 UTF-8 Markdown 文档"
+    )
+    nav_index.add_argument(
+        "-o", "--out", required=True, type=Path, metavar="输出文件", help="导航页 Markdown 文件路径"
+    )
+    nav_index.add_argument("--title", metavar="标题", help="导航页标题，默认使用文档目录名")
+    nav_index.set_defaults(handler=_nav_index)
 
     merge = commands.add_parser(
         "merge",
