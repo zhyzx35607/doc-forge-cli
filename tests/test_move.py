@@ -39,6 +39,9 @@ def test_move_previews_then_rewrites_relative_links_without_touching_code(
     inbound = root / "索引" / "导航.md"
     inbound_text = "[原页](../指南/章节/原页.md#详解)\n\n保留的导航说明。\n"
     inbound.write_text(inbound_text, encoding="utf-8")
+    unrelated = root / "独立说明.md"
+    unrelated_text = "[相邻章节](指南/相邻.md#继续)\n"
+    unrelated.write_text(unrelated_text, encoding="utf-8")
     destination = root / "归档" / "深处" / "进一步" / "新指南.md"
 
     preview = _run_move(
@@ -49,6 +52,7 @@ def test_move_previews_then_rewrites_relative_links_without_touching_code(
     assert "预览模式未修改任何文件" in preview.stdout
     assert source.read_text(encoding="utf-8") == source_text
     assert inbound.read_text(encoding="utf-8") == inbound_text
+    assert unrelated.read_text(encoding="utf-8") == unrelated_text
     assert not destination.parent.exists()
 
     applied = _run_move(
@@ -73,6 +77,7 @@ def test_move_previews_then_rewrites_relative_links_without_touching_code(
     assert inbound.read_text(encoding="utf-8") == (
         "[原页](../归档/深处/进一步/新指南.md#详解)\n\n保留的导航说明。\n"
     )
+    assert unrelated.read_text(encoding="utf-8") == unrelated_text
 
 
 def test_move_apply_rejects_existing_destination_without_overwriting(
@@ -90,6 +95,31 @@ def test_move_apply_rejects_existing_destination_without_overwriting(
     assert result.returncode == 2, result.stdout + result.stderr
     assert source.read_text(encoding="utf-8") == "# Source\n"
     assert destination.read_text(encoding="utf-8") == "# Existing destination\n"
+
+
+def test_move_rejects_paths_outside_root_and_non_markdown_targets(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "docs"
+    root.mkdir()
+    source = root / "old.md"
+    outside = tmp_path / "outside.md"
+    source.write_text("# Source\n", encoding="utf-8")
+    outside.write_text("# Outside\n", encoding="utf-8")
+
+    for source_path, target_path in (
+        ("../outside.md", "new.md"),
+        ("old.md", "../outside-new.md"),
+        ("old.md", "new.txt"),
+    ):
+        result = _run_move(root, source_path, target_path, apply=True)
+
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert source.read_text(encoding="utf-8") == "# Source\n"
+        assert outside.read_text(encoding="utf-8") == "# Outside\n"
+        assert not (root / "new.md").exists()
+        assert not (tmp_path / "outside-new.md").exists()
+        assert not (root / "new.txt").exists()
 
 
 def test_move_preserves_html_attributes_and_rewrites_links_after_escaped_backticks(

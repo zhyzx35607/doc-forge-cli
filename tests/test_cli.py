@@ -574,6 +574,69 @@ def test_split_chapters_cli_reports_planning_error(tmp_path: Path, monkeypatch, 
     assert "源文件不存在" in capsys.readouterr().err
 
 
+def test_move_doc_help_documents_preview_apply_and_root(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["move-doc", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge move-doc" in help_text
+    assert "默认只预览" in help_text
+    assert "--root 文档目录" in help_text
+    assert "--apply" in help_text and "执行移动并离线检查链接" in help_text
+    assert "目标已存在时拒绝覆盖" in help_text
+
+
+def test_move_doc_cli_previews_by_default_and_audits_after_apply(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    root = tmp_path / "手册"
+    root.mkdir()
+    source = Path("草稿/旧稿.md")
+    destination = Path("指南/新稿.md")
+    plan = object()
+    plan_calls: list[tuple[Path, Path, Path]] = []
+    apply_calls: list[object] = []
+    audit_calls: list[tuple[Path, bool]] = []
+    audit_results: list[object] = []
+
+    def make_plan(root_path: Path, source_path: Path, target_path: Path) -> object:
+        plan_calls.append((root_path, source_path, target_path))
+        return plan
+
+    def scan(root_path: Path, *, check_web: bool) -> list[object]:
+        audit_calls.append((root_path, check_web))
+        return audit_results
+
+    monkeypatch.setattr(cli, "plan_move", make_plan)
+    monkeypatch.setattr(cli, "render_move_preview", lambda move_plan: "移动预览\n")
+    monkeypatch.setattr(cli, "apply_move", apply_calls.append)
+    monkeypatch.setattr(cli, "scan_links", scan)
+    monkeypatch.setattr(cli, "render_link_audit_terminal", lambda issues: "离线检查结果\n")
+    arguments = ["move-doc", str(source), str(destination), "--root", str(root)]
+
+    result = cli.main(arguments)
+
+    preview = capsys.readouterr().out
+    assert result == 0
+    assert plan_calls == [(root.resolve(), source, destination)]
+    assert apply_calls == []
+    assert audit_calls == []
+    assert "移动预览" in preview and "预览模式未修改任何文件" in preview
+
+    result = cli.main([*arguments, "--apply"])
+
+    applied = capsys.readouterr().out
+    assert result == 0
+    assert plan_calls[-1] == (root.resolve(), source, destination)
+    assert apply_calls == [plan]
+    assert audit_calls == [(root.resolve(), False)]
+    assert "已完成移动，开始离线检查链接" in applied and "离线检查结果" in applied
+
+    audit_results.append(SimpleNamespace(reason="失效链接"))
+    assert cli.main([*arguments, "--apply"]) == 1
+
+
 def test_rename_heading_help_is_in_chinese(capsys) -> None:
     with pytest.raises(SystemExit) as result:
         cli.main(["rename-heading", "--help"])
