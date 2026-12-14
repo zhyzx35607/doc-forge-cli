@@ -1,6 +1,6 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品，既能将单篇文档导出为自包含的 HTML 文件，也能构建多篇文档的离线阅读站；还可同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
+Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将单篇文档导出为自包含的 HTML 文件，构建多篇文档的离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
 ## 功能亮点
 
@@ -12,31 +12,75 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
-- **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移、离线检查链接；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
+- **链接审计：** 递归检查 Markdown 文件、图片引用、文内锚点和跨文档锚点，默认离线运行；可选检查 HTTP(S) 网页，并导出终端、Markdown、HTML 或 JSON 报告。
+- **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
 - **长文拆分：** 按所选标题层级预览并拆分单篇 Markdown，生成分章文件和目录；确认后再明确应用。
 - **维护与追踪：** 检查失效链接、比较手册构建结果，并根据 Git 提交起草发行说明。
 
 ## 安装
 
-需要 Python 3.11 或更新版本。在仓库根目录安装：
+需要 Python 3.11 或更新版本。推荐在虚拟环境中安装，将虚拟环境和 uv 缓存放在 `${TMPDIR:-/tmp}` 下，不在仓库根目录创建 `.venv`。在仓库根目录运行：
 
 ```sh
-python3 -m pip install .
+export TMPDIR="${TMPDIR:-/tmp}"
+export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
+export UV_CACHE_DIR="$TMPDIR/uv-cache"
+mkdir -p "$TMPDIR"
+python3 -m venv "$UV_PROJECT_ENVIRONMENT"
+. "$UV_PROJECT_ENVIRONMENT/bin/activate"
+python -m pip install .
 ```
 
-也可以使用 uv 管理环境：
+也可以使用 [uv](https://docs.astral.sh/uv/) 管理项目环境：
 
 ```sh
-uv sync
+export TMPDIR="${TMPDIR:-/tmp}"
+export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
+export UV_CACHE_DIR="$TMPDIR/uv-cache"
+mkdir -p "$TMPDIR"
+uv sync --locked
+. "$UV_PROJECT_ENVIRONMENT/bin/activate"
 ```
 
-使用 uv 时，下文的 `doc-forge …` 和 `python3 …` 命令请加上 `uv run` 前缀，以使用项目环境中的命令和依赖。
+使用 uv 时，用 `uv run doc-forge …` 或 `uv run python …` 运行下文命令；使用虚拟环境安装时，直接运行 `doc-forge …` 即可。
+
+安装后可先确认命令可用：
+
+```sh
+doc-forge --help
+doc-forge link-audit --help
+```
 
 PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲染库，以及简体中文字体；也可通过 `--font` 指定本地字体文件。其他常用导出功能不需要额外的前端构建工具。
 
 代码片段同步随 `doc-forge` 命令一同安装，无需额外依赖。安装后可用 `doc-forge sync-snippets Markdown文件 --check` 检查文档中的代码片段是否与源文件一致；在仓库内使用 `uv run` 时无需单独安装命令。
 
 ## 一键体验
+
+### 一键检查链接
+
+`link-audit` 是默认离线的 Markdown 链接检查命令。它可以检查相对文件链接、图片引用、文内锚点（例如 `#安装`）和跨文档锚点（例如 `guides/maintenance.md#恢复流程`），并在报告中给出来源文件和行号。HTTP(S) 链接默认跳过；只有显式添加 `--check-web` 才会访问网络。
+
+完成安装并激活上述虚拟环境后，在仓库根目录运行一键冒烟验证：
+
+```sh
+python scripts/smoke_link_check.py
+```
+
+脚本调用已安装的真实 `doc-forge` 命令，在临时目录中验证有效文件链接和标题锚点返回 `0`，加入失效文件链接和锚点后返回 `1`，修复后再次返回 `0`。预期最后输出“链接审计端到端冒烟验证通过，临时文件已清理。”，脚本返回状态码 `0`，不改动仓库中的文档。可手动检查和修复的示例见[链接审计示例](examples/link_audit/README.md)。
+
+也可以直接检查自己的文档目录：
+
+```sh
+# 默认只在终端显示失效项，不访问网络。
+uv run doc-forge link-audit docs
+
+# 生成包含全部检查结果的 JSON；只保留失效项时加 --only-failed。
+uv run doc-forge link-audit docs \
+  --format json --only-failed --output build/link-audit.json
+```
+
+全部链接有效时命令返回 `0`；发现失效链接时返回 `1`，但仍会生成报告；参数或执行错误返回 `2`。因此可以直接把 `link-audit` 放进 CI，在链接失效时让构建失败。
 
 ### 单篇离线 HTML
 
