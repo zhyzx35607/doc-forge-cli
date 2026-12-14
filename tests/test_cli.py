@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import unquote
 
 import pytest
 
@@ -200,6 +202,166 @@ def test_merge_help_is_in_chinese(capsys) -> None:
     assert "用法：doc-forge merge" in help_text
     assert "CSV 字段按普通文本处理" in help_text
     assert "--preview CSV行号" in help_text
+
+
+@pytest.mark.parametrize("answer", ["y", " YES ", "是"])
+def test_assemble_cli_previews_in_order_and_confirms_before_building(
+    tmp_path: Path, monkeypatch, capsys, answer: str
+) -> None:
+    first = tmp_path / "序言.md"
+    second = tmp_path / "第一章.md"
+    output = tmp_path / "完整手册.md"
+    calls: list[tuple[list[Path], Path]] = []
+    prompts: list[str] = []
+    previews: list[str] = []
+
+    def build_handbook(sources: list[Path], destination: Path) -> None:
+        calls.append((sources, destination))
+
+    def confirm(prompt: str) -> str:
+        assert calls == []
+        previews.append(capsys.readouterr().out)
+        prompts.append(prompt)
+        return answer
+
+    monkeypatch.setattr(cli, "build_handbook", build_handbook)
+    monkeypatch.setattr("builtins.input", confirm)
+
+    result = cli.main(["assemble", str(first), str(second), "--out", str(output)])
+
+    preview = previews[0]
+    assert result == 0
+    assert preview.index(f"1. {first}") < preview.index(f"2. {second}")
+    assert f"输出路径：{output}" in preview
+    assert prompts == ["确认生成？[y/N] "]
+    assert calls == [([first, second], output)]
+
+
+def test_assemble_cli_yes_skips_confirmation_and_passes_sources_unchanged(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    sources = [Path("第二章.md"), Path("章节") / ".." / "序言.md"]
+    output = Path("导出") / "手册"
+    calls: list[tuple[list[Path], Path]] = []
+
+    def build_handbook(source_paths: list[Path], destination: Path) -> None:
+        calls.append((source_paths, destination))
+
+    def reject_prompt(prompt: str) -> str:
+        pytest.fail("--yes must skip the confirmation prompt")
+
+    monkeypatch.setattr(cli, "build_handbook", build_handbook)
+    monkeypatch.setattr("builtins.input", reject_prompt)
+
+    result = cli.main([
+        "assemble", *(str(source) for source in sources), "--out", str(output), "--yes"
+    ])
+
+    assert result == 0
+    assert calls == [(sources, output)]
+    assert "已生成汇编手册" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("answer", ["n", "", None])
+def test_assemble_cli_cancellation_does_not_build(
+    tmp_path: Path, monkeypatch, capsys, answer: str | None
+) -> None:
+    def decline(prompt: str) -> str:
+        if answer is None:
+            raise EOFError
+        return answer
+
+    monkeypatch.setattr("builtins.input", decline)
+    monkeypatch.setattr(
+        cli,
+        "build_handbook",
+        lambda *args: pytest.fail("cancelled assembly must not build"),
+    )
+
+    result = cli.main(["assemble", "章节.md", "--out", str(tmp_path / "手册.md")])
+
+    assert result == 1
+    assert "已取消汇编" in capsys.readouterr().out
+    assert not (tmp_path / "手册.md").exists()
+
+
+def test_assemble_cli_builds_real_markdown_with_ordered_links(tmp_path: Path, capsys) -> None:
+    first = tmp_path / "第二章.md"
+    second = tmp_path / "第一章.md"
+    output = tmp_path / "交付" / "手册.md"
+    first.write_text("# 接班\n\n[交班](第一章.md#检查清单)\n\n## 检查清单\n\n确认服务。\n", encoding="utf-8")
+    second.write_text("# 交班\n\n## 检查清单\n\n记录交接。\n", encoding="utf-8")
+    original_sources = [source.read_bytes() for source in [first, second]]
+
+    result = cli.main(["assemble", str(first), str(second), "--out", str(output), "--yes"])
+
+    assert result == 0
+    assembled = output.read_text(encoding="utf-8")
+    assert assembled.index("# 接班") < assembled.index("# 交班")
+    decoded = unquote(assembled)
+    assert "- [接班](#接班)" in decoded
+    assert "- [交班](#交班)" in decoded
+    assert "[交班](#检查清单-1)" in decoded
+    assert [source.read_bytes() for source in [first, second]] == original_sources
+    assert f"已生成汇编手册：{output}" in capsys.readouterr().out
+
+
+def test_assemble_cli_without_stdin_cancels_without_creating_output(tmp_path: Path) -> None:
+    source = tmp_path / "章节.md"
+    source.write_text("# 接班\n\n确认服务。\n", encoding="utf-8")
+    output = tmp_path / "交付" / "手册.md"
+
+    result = subprocess.run(
+        [sys.executable, "-m", "doc_forge.cli", "assemble", str(source), "--out", str(output)],
+        stdin=subprocess.DEVNULL,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "已取消汇编" in result.stdout
+    assert result.stderr == ""
+    assert not output.parent.exists()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["assemble"], ["assemble", "第一章.md"], ["assemble", "--out", "手册"]],
+)
+def test_assemble_cli_requires_sources_and_output(arguments: list[str], capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(arguments)
+
+    assert result.value.code == 2
+    assert "缺少必填参数" in capsys.readouterr().err
+
+
+def test_assemble_cli_reports_build_errors_through_parser(monkeypatch, capsys) -> None:
+    def fail_build(sources: list[Path], destination: Path) -> None:
+        raise ValueError("Markdown 输入文件不存在：缺失.md")
+
+    monkeypatch.setattr(cli, "build_handbook", fail_build)
+
+    with pytest.raises(SystemExit) as result:
+        cli.main(["assemble", "缺失.md", "--out", "手册", "--yes"])
+
+    assert result.value.code == 2
+    assert "错误：Markdown 输入文件不存在：缺失.md" in capsys.readouterr().err
+
+
+def test_assemble_help_is_in_chinese(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["assemble", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "用法：doc-forge assemble" in help_text
+    assert "章节严格按照输入顺序排列" in help_text
+    assert "--out 输出路径" in help_text
+    assert "Markdown 文件输出路径" in help_text
+    assert "--yes" in help_text
 
 
 def test_slides_help_explains_offline_presenting_and_printing(capsys) -> None:
