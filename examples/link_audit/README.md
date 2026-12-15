@@ -29,7 +29,7 @@ uv run doc-forge link-audit examples/link_audit/documents \
   --format json --only-failed --output build/link-audit/report.json
 ```
 
-JSON 数组中的每一项包含 `path`（来源文件）、`line`（行号）、`url`（链接目标）和 `reason`（通过时为 `null`，失败时为中文原因）。
+JSON 数组中的每一项包含 `path`（来源文件）、`line`（行号）、`text`（链接文本）、`url`（链接目标）和 `reason`（通过时为 `null`，失败时为中文原因）。
 
 ## 修复并复查
 

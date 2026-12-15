@@ -33,7 +33,17 @@ def main() -> None:
             ("index.md:8", "guides/maintenance.md#不存在的小节", "标题锚点不存在"),
         ], links
         assert report.splitlines()[1:] == [
-            f"{location}  {url}  {reason}" for location, url, reason in links if reason
+            f"{location}  {text} → {url}  {reason}"
+            for (location, text, url, reason) in [
+                (
+                    f"{item['path']}:{item['line']}",
+                    item["text"],
+                    unquote(item["url"]),
+                    item["reason"],
+                )
+                for item in json.loads(audit(documents, 1, "--format", "json"))
+            ]
+            if reason
         ], report
         print(f"有效链接：{links[0][0]}（文件）、{links[2][0]}（标题锚点）")
         print(report)
