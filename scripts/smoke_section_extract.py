@@ -44,6 +44,10 @@ BEFORE_BODY_ONLY
 
 FIRST_PARENT_ONLY
 
+交接前需要核对现场信息，所有交接内容应保持完整。
+
+第二段记录负责人员及下一班次应继续的事项。
+
 ![Inline map](assets/room%20map.svg?raw=1#overview)
 ![Reference map][map-ref]
 [Inline notes](attachments/shift%20notes.txt?download=1#record)
@@ -56,6 +60,15 @@ FIRST_PARENT_ONLY
 [Reference selected][selected-ref]
 [Reference omitted][outside-ref]
 [External guide](https://example.invalid/guide?q=1#topic)
+
+> 引用块中的图片、附件和正文应一并保留。
+>
+> ![Quoted map](
+>   assets/room%20map.svg?raw=3#quoted
+> )
+> [Quoted notes](
+>   attachments/shift%20notes.txt?download=3#quoted
+> )
 
 ### Checklist
 
@@ -93,6 +106,8 @@ SECOND_PARENT_ONLY
 
 SECOND_CHILD_ONLY
 
+This checklist keeps its surrounding prose and punctuation.
+
 [Self](#checklist-1)
 [Omitted first parent](#repeat)
 
@@ -103,6 +118,8 @@ FALLBACK_FIRST_ONLY
 ## ???
 
 FALLBACK_SECOND_ONLY
+
+Questions remain part of the selected chapter body.
 
 ## Tail
 
@@ -137,6 +154,27 @@ BODY_MARKERS = (
     "TAIL_BODY_ONLY",
 )
 FIRST_MARKERS = BODY_MARKERS[2:6]
+FIRST_SECTION_TEXT = SOURCE_TEXT[
+    SOURCE_TEXT.index("## Repeat\n") : SOURCE_TEXT.index("## Outside\n")
+]
+REQUIRED_DEFINITIONS = SOURCE_TEXT[
+    SOURCE_TEXT.index("[map-ref]:") : SOURCE_TEXT.index("[unused]:")
+]
+SECOND_CHILD_TEXT = SOURCE_TEXT[
+    SOURCE_TEXT.index("### Checklist\n", SOURCE_TEXT.index("SECOND_PARENT_ONLY")) : SOURCE_TEXT.index("## !!!\n")
+]
+FALLBACK_SECOND_TEXT = SOURCE_TEXT[
+    SOURCE_TEXT.index("## ???\n") : SOURCE_TEXT.index("## Tail\n")
+]
+INLINE_BODY_TARGET_RE = re.compile(
+    r"(\[(?:Inline map|Inline notes|Inline related|Selected detail|Selected file detail|"
+    r"Omitted section|Quoted map|Quoted notes|Self|Omitted first parent)\]"
+    r"\([ \t\r\n>]*<?)[^>\s)]+"
+)
+REFERENCE_BODY_TARGET_RE = re.compile(
+    r"(^\[(?:map-ref|notes-ref|related-ref|selected-ref|outside-ref)\]:[ \t]*<?)[^>\s]+",
+    re.MULTILINE,
+)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
@@ -289,7 +327,7 @@ def outside_fences(text: str) -> str:
 
 def inline_target(text: str, label: str, *, image: bool = False) -> str:
     prefix = "!" if image else r"(?<!!)"
-    pattern = prefix + re.escape(f"[{label}]") + r"\(\s*(?:<([^>\n]+)>|([^\s)]+))"
+    pattern = prefix + re.escape(f"[{label}]") + r"\([ \t\r\n>]*(?:<([^>\n]+)>|([^\s)]+))"
     match = re.search(pattern, text)
     require(match is not None, f"输出缺少内联链接：{label}")
     return match.group(1) or match.group(2)
@@ -331,12 +369,24 @@ def check_markers(text: str, expected: tuple[str, ...]) -> None:
     require(positions == sorted(positions), "章节输出没有保持源文档顺序。")
 
 
+def check_body(text: str, expected: str) -> None:
+    # 资源和锚点另行逐项验证，此处只屏蔽这些目标，逐字核对其余完整正文。
+    for pattern in (INLINE_BODY_TARGET_RE, REFERENCE_BODY_TARGET_RE):
+        text = pattern.sub(r"\g<1>LINK_TARGET", text)
+        expected = pattern.sub(r"\g<1>LINK_TARGET", expected)
+    require(
+        text.strip() == expected.strip(),
+        f"导出的完整正文与预期不一致。\n预期：{expected!r}\n实际：{text!r}",
+    )
+
+
 def check_first_resources(output: Path, source: Path, text: str) -> set[Path]:
     visible = outside_fences(text)
     resource_directories: set[Path] = set()
     for destination, query, fragment in (
         (inline_target(visible, "Inline map", image=True), "raw=1", "overview"),
         (reference_target(visible, "map-ref"), "raw=2", "reference"),
+        (inline_target(visible, "Quoted map", image=True), "raw=3", "quoted"),
     ):
         target, contents = readable_target(output, destination)
         image = source.parent / "assets" / "room map.svg"
@@ -361,6 +411,12 @@ def check_first_resources(output: Path, source: Path, text: str) -> set[Path]:
             source.parent / "attachments" / "shift notes.txt",
             "download=2",
             "reference",
+        ),
+        (
+            inline_target(visible, "Quoted notes"),
+            source.parent / "attachments" / "shift notes.txt",
+            "download=3",
+            "quoted",
         ),
         (
             inline_target(visible, "Inline related"),
@@ -414,7 +470,8 @@ def smoke(work: Path, environment: dict[str, str], executable: str) -> None:
     source_root = fixture / "input"
     source_root.mkdir(parents=True)
     source = source_root / "handbook.md"
-    source.write_text(SOURCE_TEXT, encoding="utf-8")
+    source.write_text(SOURCE_TEXT, encoding="utf-8-sig")
+    require(source.read_bytes().startswith(b"\xef\xbb\xbf"), "样稿缺少 UTF-8 BOM。")
     image = source_root / "assets" / "room map.svg"
     image.parent.mkdir()
     image.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg"><title>Room map</title></svg>')
@@ -454,6 +511,7 @@ def smoke(work: Path, environment: dict[str, str], executable: str) -> None:
         first_text = first.read_text(encoding="utf-8")
         check_markers(first_text, FIRST_MARKERS)
         first_resources = check_first_resources(first, source, first_text)
+        check_body(first_text, REQUIRED_DEFINITIONS + "\n" + FIRST_SECTION_TEXT)
         require("警告" in result.stdout + result.stderr and "#outside" in result.stdout + result.stderr, "未选章节缺少中文警告。")
         first_listing = invoke(str(first), "--list").stdout
         for identifier in ("repeat", "checklist", "deep-detail", "other-child"):
@@ -467,6 +525,7 @@ def smoke(work: Path, environment: dict[str, str], executable: str) -> None:
         require(inline_target(child_text, "Self") == f"#{child_anchor}", "重名子标题单独导出后没有重映射锚点。")
         omitted, omitted_bytes = readable_target(child, inline_target(child_text, "Omitted first parent"))
         require(omitted == source and omitted_bytes == source.read_bytes(), "子标题中的未选父章节回链不可读取。")
+        check_body(child_text, SECOND_CHILD_TEXT)
 
         combined = fixture / "delivery" / "combined.md"
         invoke(
@@ -483,13 +542,21 @@ def smoke(work: Path, environment: dict[str, str], executable: str) -> None:
         require(first_resources.isdisjoint(combined_resources), "两个输出共用了资源目录，未生成输出专属副本。")
         combined_anchor = listed_id(invoke(str(combined), "--list").stdout, "checklist-1")
         require(inline_target(combined_text, "Self") == f"#{combined_anchor}", "多章导出的重名锚点不正确。")
+        check_body(
+            combined_text,
+            REQUIRED_DEFINITIONS + "\n" + FIRST_SECTION_TEXT + "\n\n" + SECOND_CHILD_TEXT,
+        )
 
         repeated = fixture / "delivery" / "repeated.md"
         invoke(str(source), "--section", identifiers["checklist-1"], "--section", identifiers["checklist-1"], "--out", str(repeated))
-        check_markers(repeated.read_text(encoding="utf-8"), ("SECOND_CHILD_ONLY",))
+        repeated_text = repeated.read_text(encoding="utf-8")
+        check_markers(repeated_text, ("SECOND_CHILD_ONLY",))
+        check_body(repeated_text, SECOND_CHILD_TEXT)
         fallback = fixture / "delivery" / "fallback.md"
         invoke(str(source), "--section", identifiers["section-1"], "--out", str(fallback))
-        check_markers(fallback.read_text(encoding="utf-8"), ("FALLBACK_SECOND_ONLY",))
+        fallback_text = fallback.read_text(encoding="utf-8")
+        check_markers(fallback_text, ("FALLBACK_SECOND_ONLY",))
+        check_body(fallback_text, FALLBACK_SECOND_TEXT)
 
         blocked = fixture / "must-not-exist" / "nested" / "failed.md"
         rejected()
@@ -514,7 +581,7 @@ def smoke(work: Path, environment: dict[str, str], executable: str) -> None:
             rejected(str(source), "--section", identifiers["repeat"], "--out", str(alias))
     finally:
         require(snapshot(source_root) == source_hashes, "章节提取改动了源目录结构或源文件 SHA-256。")
-    print("章节提取冒烟验证通过：真实 CLI、单章与多章、去重与边界、链接与图片、失败无写入、源 SHA-256 均通过。")
+    print("章节提取冒烟验证通过：真实 CLI、BOM、完整正文、单章与多章、去重与边界、链接与图片、失败无写入、源 SHA-256 均通过。")
 
 
 def main() -> None:

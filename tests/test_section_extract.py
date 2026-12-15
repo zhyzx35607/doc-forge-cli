@@ -45,6 +45,33 @@ def test_list_sections_assigns_source_unique_ids_and_ignores_code_headings(
     assert "Fake unclosed heading" not in listing
 
 
+@pytest.mark.parametrize("heading", ["# Guide\n", "Guide\n=====\n"])
+def test_extract_first_section_with_utf8_bom_preserves_source_bytes(
+    tmp_path: Path,
+    heading: str,
+) -> None:
+    source = tmp_path / "guide.md"
+    original = (
+        f"\ufeff{heading}\nFirst section body.\n\n# Later\n\nUnselected section body.\n"
+    ).encode("utf-8")
+    source.write_bytes(original)
+    output = tmp_path / "first-section.md"
+
+    sections = list_sections(source)
+
+    assert [(section.id, section.title, section.level) for section in sections] == [
+        ("guide", "Guide", 1),
+        ("later", "Later", 1),
+    ]
+    plan = plan_extract_sections(source, output, ["guide"])
+    assert plan.source_content == original
+
+    apply_extract_sections(plan)
+
+    assert output.read_text(encoding="utf-8") == f"{heading}\nFirst section body.\n\n"
+    assert source.read_bytes() == original
+
+
 def test_extract_selection_preserves_source_order_and_deduplicates_nested_sections(
     tmp_path: Path,
 ) -> None:

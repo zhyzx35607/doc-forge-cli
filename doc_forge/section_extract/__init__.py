@@ -56,7 +56,7 @@ def _read_source(source: Path) -> tuple[bytes, str]:
         raise ValueError(f"Markdown 源文件不存在或不是普通文件：{source}")
     content = source.read_bytes()
     try:
-        return content, content.decode("utf-8")
+        return content, content.decode("utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValueError(f"Markdown 源文件不是有效的 UTF-8 文件：{source}") from error
 
