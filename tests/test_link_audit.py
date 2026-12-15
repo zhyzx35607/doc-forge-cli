@@ -7,6 +7,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+import pytest
+
 from doc_forge.link_audit import (
     LinkIssue,
     parse_markdown_links,
@@ -94,6 +96,104 @@ def test_markdown_link_parser_tracks_lf_crlf_and_lone_cr_line_endings() -> None:
         "first.md",
         "bad target.md",
         "third.md",
+    ]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize(
+    ("container", "prefix"),
+    [
+        ("", "> "),
+        ("- Outer list item\n  - Inner list item\n\n", "    > > "),
+    ],
+    ids=["blockquote", "nested-list-blockquotes"],
+)
+def test_markdown_link_parser_preserves_multiline_container_destinations(
+    container: str, prefix: str, newline: str
+) -> None:
+    body = (
+        "[Quoted manual](\n"
+        "  docs/guide%20book.md?view=full#setup\n"
+        ")\n"
+        "\n"
+        "![Quoted map](\n"
+        "  assets/room%20map.svg?raw=3#quoted\n"
+        ")\n"
+        "\n"
+        "`[Inline decoy](ignored-inline.md) ![Inline decoy](ignored-inline.svg)`\n"
+        "\n"
+        "```markdown\n"
+        "[Fenced decoy](\n"
+        "  ignored-fenced.md?view=full#fake\n"
+        ")\n"
+        "![Fenced decoy](\n"
+        "  ignored-fenced.svg?raw=1#fake\n"
+        ")\n"
+        "```\n"
+    )
+    prefixed_body = "".join(prefix + line for line in body.splitlines(keepends=True))
+    text = ("前文\n\n" + container + prefixed_body).replace("\n", newline)
+
+    links = parse_markdown_links(text)
+
+    expected = [
+        ("docs/guide%20book.md?view=full#setup", False, "Quoted manual"),
+        ("assets/room%20map.svg?raw=3#quoted", True, "Quoted map"),
+    ]
+    assert [(link.url, link.is_image, link.parse_error, link.text) for link in links] == [
+        (url, is_image, False, label) for url, is_image, label in expected
+    ]
+    expected_spans = []
+    for url, _, _ in expected:
+        start = text.index(url)
+        expected_spans.append((start, start + len(url), text[:start].count("\n") + 1))
+    assert [(link.start, link.end, link.line) for link in links] == expected_spans
+    assert [text[link.start : link.end] for link in links] == [
+        url for url, _, _ in expected
+    ]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize(
+    ("container", "prefix"),
+    [
+        ("", "> "),
+        ("- Outer list item\n  - Inner list item\n\n", "    > > "),
+    ],
+    ids=["blockquote", "nested-list-blockquotes"],
+)
+def test_markdown_link_parser_tracks_multiline_container_reference_spans(
+    container: str, prefix: str, newline: str
+) -> None:
+    body = (
+        "[manual]:\n"
+        "  docs/guide%20book.md?view=full#setup\n"
+        "\n"
+        "[map]:\n"
+        "  assets/room%20map.svg?raw=3#quoted\n"
+        "\n"
+        "[Quoted manual][manual]\n"
+        "![Quoted map][map]\n"
+    )
+    prefixed_body = "".join(prefix + line for line in body.splitlines(keepends=True))
+    text = ("前文\n\n" + container + prefixed_body).replace("\n", newline)
+
+    links = parse_markdown_links(text)
+
+    expected = [
+        ("docs/guide%20book.md?view=full#setup", False, "Quoted manual"),
+        ("assets/room%20map.svg?raw=3#quoted", True, "Quoted map"),
+    ]
+    assert [(link.url, link.is_image, link.parse_error, link.text) for link in links] == [
+        (url, is_image, False, label) for url, is_image, label in expected
+    ]
+    expected_spans = []
+    for url, _, _ in expected:
+        start = text.index(url)
+        expected_spans.append((start, start + len(url), text[:start].count("\n") + 1))
+    assert [(link.start, link.end, link.line) for link in links] == expected_spans
+    assert [text[link.start : link.end] for link in links] == [
+        url for url, _, _ in expected
     ]
 
 

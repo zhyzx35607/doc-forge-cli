@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" role="img" aria-labelledby="title description">
+  <title id="title">社区活动室物资布局</title>
+  <desc id="description">左下为入口，左侧为借用台，中间为活动区，右侧为储物架和待检盒。中央保留通道。</desc>
+  <rect width="720" height="360" rx="16" fill="#f4f7fa"/>
+  <g font-family="sans-serif" text-anchor="middle" fill="#243746">
+    <text x="360" y="38" font-size="22">社区活动室 · 物资归位图</text>
+    <rect x="40" y="80" width="160" height="130" rx="12" fill="#d9e9f7" stroke="#4b7694" stroke-width="2"/>
+    <text x="120" y="133" font-size="20">借用台</text>
+    <text x="120" y="165" font-size="16">登记本 / 归还清点</text>
+    <rect x="250" y="80" width="230" height="130" rx="12" fill="#e0eedc" stroke="#6c8b5f" stroke-width="2"/>
+    <text x="365" y="133" font-size="20">活动区</text>
+    <text x="365" y="165" font-size="16">阅读灯 / 展示板</text>
+    <rect x="530" y="80" width="150" height="130" rx="12" fill="#f4e7cf" stroke="#9d7b42" stroke-width="2"/>
+    <text x="605" y="133" font-size="20">储物架</text>
+    <text x="605" y="165" font-size="16">编号工具盒</text>
+    <rect x="530" y="250" width="150" height="65" rx="12" fill="#f4ddd9" stroke="#a86c60" stroke-width="2"/>
+    <text x="605" y="290" font-size="20">暂不借用</text>
+    <path d="M60 285H460" fill="none" stroke="#7c8c96" stroke-width="6" stroke-dasharray="12 8"/>
+    <text x="115" y="326" font-size="18">入口</text>
+    <text x="340" y="326" font-size="18">保持通道畅通</text>
+  </g>
+</svg>

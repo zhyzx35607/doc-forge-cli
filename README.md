@@ -2,7 +2,7 @@
 
 Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将单篇文档导出为自包含的 HTML 文件，构建多篇文档的离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
-快速入口：[安装](#安装) · [冷启动验证](#冷启动冒烟验证) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [开发与测试](#开发与测试)
+快速入口：[安装](#安装) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [开发与测试](#开发与测试)
 
 ## 功能亮点
 
@@ -19,6 +19,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **标题审计：** 递归检查文档目录中的重复标题和标题基础 slug 冲突，报告列出文件路径与标题所在行号。
 - **孤立页面检查：** 扫描 Markdown 文档目录，找出没有被目录内其他文档链接引用的页面；结果可显示在终端或保存为 Markdown 报告。
 - **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
+- **章节提取：** 列出长文中的标题与唯一选择 ID，按需将单个或多个章节导出为一份独立 Markdown，包含子章节并复制所需的本地图片。
 - **长文拆分：** 按所选标题层级预览并拆分单篇 Markdown，生成分章文件和目录；确认后再明确应用。
 - **维护与追踪：** 检查失效链接、比较手册构建结果，并根据 Git 提交起草发行说明。
 
@@ -266,6 +267,8 @@ category: 文档入门
 | 检查 Markdown 代码片段是否与源文件一致（`--write` 写入更新） | `doc-forge sync-snippets 文档.md --check` |
 | 从 Markdown 标题生成可点击目录 | `doc-forge toc 长文.md` |
 | 按显式输入顺序汇编多篇 Markdown，预览章节顺序后确认生成 | `doc-forge assemble 序言.md 第一章.md 第二章.md --out 完整手册.md` |
+| 列出长文的章节标题与唯一选择 ID | `doc-forge extract-sections 长文.md --list` |
+| 将选中的一个或多个章节导出为一份 Markdown | `doc-forge extract-sections 长文.md --section 章节ID --section 另一章节ID --out 节选.md` |
 | 按指定标题层级拆分 Markdown 长文并生成章节目录 | `doc-forge split-chapters 长文.md --out 输出目录 --level 2` |
 | 预览标题重命名和锚点链接更新（`--apply` 写入） | `doc-forge rename-heading 文档.md 旧标题 新标题 --root 文档目录` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
@@ -429,6 +432,36 @@ doc-forge assemble \
 
 完整素材与交付说明见[手册汇编示例](examples/assemble-handbook/README.md)。这与 `split-chapters` 的方向相反：`assemble` 按明确顺序把多篇文档汇成一篇，`split-chapters` 则按标题层级把一篇长文拆成多篇。
 
+### Markdown 章节提取
+
+`extract-sections` 从一篇 UTF-8 Markdown 长文中提取所需章节，生成一份新的 Markdown，原文保持不变。默认或加 `--list` 只列出章节标题和唯一选择 ID，不写入文件；选中章节时使用 `--section ID`，并用 `--out` 明确指定输出文件。重复 `--section` 可将多章导出到同一份文档。
+
+完成[安装](#安装)后，在仓库根目录依次运行以下命令。示例先复制到临时目录，输入、图片和附件均不会改动仓库中的样稿：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-extract.XXXXXX")"
+cp -R examples/section_extract "$demo_dir/输入"
+source_file="$demo_dir/输入/社区活动室值班交接手册.md"
+
+doc-forge extract-sections "$source_file"
+doc-forge extract-sections "$source_file" --list
+
+doc-forge extract-sections "$source_file" \
+  --section "开班准备" --out "$demo_dir/开班准备.md"
+
+doc-forge extract-sections "$source_file" \
+  --section "开班准备" --section "核对清单-1" \
+  --out "$demo_dir/两段交接指引.md"
+
+cat "$demo_dir/两段交接指引.md"
+```
+
+请复制列表中的 ID，而不是仅凭标题猜测。ID 按源文档的全部标题分配：样稿中的两处“核对清单”分别为 `核对清单` 与 `核对清单-1`，后者可单独选中交班阶段的清单；代码围栏中的伪标题不会出现在列表中。选择 ID 不等于输出锚点：只提取第二处清单时，输出中只有一个同名标题，其锚点变为 `#核对清单`，指向已选标题的链接会同步调整。
+
+选择父章节会包含它的所有子章节，到下一个同级或更高级标题前结束；同时选择父章和其中的子章不会重复导出。多个选择始终按原文顺序排列，不按参数顺序重排。`--out` 必须是新的输出文件，已有文件不会被覆盖；如需重新生成，请先改用新路径。`extract-sections` 只导出选中的内容到一份文件；若要按层级把整篇长文拆成多份并生成目录，请使用下一节的 `split-chapters`。
+
+导出会复制所选内容引用的本地图片到输出旁的专属资源目录，并调整 Markdown 中的图片路径。指向其他本地文件的相对链接按输出位置重新计算，附件本身不会复制；指向未选章节的文内链接会改为链接回源文档，并给出具体的中文警告，说明这些目标无法仅靠节选独立访问。样稿中的这类警告是预期结果，不代表导出失败。分享时请保留输出资源目录；若接收方还需要打开未选章节或附件，也要一并整理源文档和相应附件，不能只发送节选 Markdown。完整样稿与单独选择重名章节的命令见[章节提取示例](examples/section_extract/README.md)。
+
 ### Markdown 长文拆分
 
 `split-chapters` 按选定的标题层级将单篇 Markdown 拆成多个章节文件，并在输出目录生成 `chapters/` 章节目录和 `index.md` 目录页。`--level 2` 表示以二级标题（`##`）为章节边界；先运行预览，检查章节划分和目录，再明确添加 `--apply` 写出结果。预览不会改动源文档或生成文件。
@@ -511,6 +544,7 @@ doc-forge link-audit "$demo_root"
 - [离线手册示例](examples/handbook)
 - [术语表示例](examples/glossary)
 - [Markdown 标题目录示例与用法](examples/heading_index/README.md)
+- [Markdown 章节提取示例与用法](examples/section_extract/README.md)
 - [Markdown 长文拆分示例与用法](examples/split-chapters/README.md)
 - [幻灯片示例与写法](examples/slides_export/README.md)
 - [EPUB 示例与说明](examples/epub_export/README.md)
