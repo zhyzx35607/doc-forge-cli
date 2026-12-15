@@ -53,6 +53,8 @@ jobs:
       - run: uv run python scripts/smoke_assemble_handbook.py --clean-install
       - run: uv run python scripts/smoke_section_extract.py
       - run: uv run python examples/link_audit/smoke.py
+      - name: 检查链接审计 CLI 的定位与修复结果
+        run: uv run python scripts/smoke_link_audit.py
       - name: 检查 Markdown 文件链接和标题锚点
         run: uv run python scripts/smoke_link_check.py
       - run: uv run python scripts/smoke_markdown_link_check.py

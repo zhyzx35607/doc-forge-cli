@@ -4,7 +4,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -47,4 +46,7 @@ def test_module_entrypoint_exports_markdown_link_audit_report(tmp_path: Path) ->
     assert result.returncode == 1, result.stdout + result.stderr
     markdown = report.read_text(encoding="utf-8")
     assert "# Markdown 链接检查报告" in markdown
-    assert "| `index.md` | 3 | Missing page | `missing.md` | 目标文件不存在 |" in markdown
+    assert (
+        "| `index.md` | 3 | Missing page | `missing.md` | 失效 | 目标文件不存在 |"
+        in markdown
+    )

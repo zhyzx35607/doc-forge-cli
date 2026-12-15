@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from bisect import bisect_right
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from html import escape
-import json
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import SplitResult, unquote, urlsplit
@@ -627,14 +627,17 @@ def render_markdown(issues: Sequence[LinkResult]) -> str:
         return "\n".join(lines)
 
     lines.extend(
-        ["| 文件 | 行号 | 链接文本 | 目标 | 原因 |", "| --- | ---: | --- | --- | --- |"]
+        [
+            "| 文件 | 行号 | 链接文本 | 目标 | 状态 | 原因 |",
+            "| --- | ---: | --- | --- | --- | --- |",
+        ]
     )
     for issue in issues:
         path = issue.path.replace("|", "\\|").replace("\n", " ")
         text = escape(issue.text.replace("|", "\\|").replace("\n", " "), quote=False)
         url = issue.url.replace("|", "\\|").replace("\n", " ")
         reason = (issue.reason or "").replace("|", "\\|").replace("\n", " ")
-        lines.append(f"| `{path}` | {issue.line} | {text} | `{url}` | {reason} |")
+        lines.append(f"| `{path}` | {issue.line} | {text} | `{url}` | 失效 | {reason} |")
     lines.append("")
     return "\n".join(lines)
 
