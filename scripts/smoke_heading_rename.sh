@@ -27,7 +27,7 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 2
 fi
 
-export UV_CACHE_DIR="${UV_CACHE_DIR:-$TMPDIR/uv-cache}"
+export UV_CACHE_DIR="$TMPDIR/uv-cache"
 export UV_PROJECT_ENVIRONMENT="$work_dir/venv"
 printf '项目：%s\n' "$repo_root"
 printf '独立环境：%s\n' "$UV_PROJECT_ENVIRONMENT"

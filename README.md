@@ -2,6 +2,8 @@
 
 Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将单篇文档导出为自包含的 HTML 文件，构建多篇文档的离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
+快速入口：[安装](#安装) · [冷启动验证](#冷启动冒烟验证) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [开发与测试](#开发与测试)
+
 ## 功能亮点
 
 - **单篇离线 HTML：** 将一篇 Markdown 导出为自包含的 HTML 文件，内嵌样式与本地图片；只需分享一个文件，即可断网双击阅读，无 JavaScript 或 CDN 依赖。
@@ -22,38 +24,40 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 
 ## 安装
 
-需要 Python 3.11 或更新版本。推荐在虚拟环境中安装，将虚拟环境和 uv 缓存放在 `${TMPDIR:-/tmp}` 下，不在仓库根目录创建 `.venv`。在仓库根目录运行：
+需要 Python 3.11 或更新版本，CI 使用 Python 3.12。在仓库根目录运行以下命令，为安装和验证创建一个新的临时目录。在同一终端运行后续命令。
 
 ```sh
-export TMPDIR="${TMPDIR:-/tmp}"
+mkdir -p "${TMPDIR:-/tmp}"
+TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge.XXXXXX")"
+export TMPDIR
 export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
 export UV_CACHE_DIR="$TMPDIR/uv-cache"
-mkdir -p "$TMPDIR"
+export PIP_CACHE_DIR="$TMPDIR/pip-cache"
+export XDG_CACHE_HOME="$TMPDIR/cache"
+export PYTHONPYCACHEPREFIX="$TMPDIR/pycache"
+export PYTEST_ADDOPTS="-o 'cache_dir=$TMPDIR/pytest-cache'"
+```
+
+以上设置把虚拟环境、包缓存、Python 字节码和测试缓存放在 `$TMPDIR` 下，避免在源码目录生成 `.venv` 或测试缓存。浏览器验证单独复用已有的共享 Chromium 缓存，不下载浏览器，路径见[开发与测试](#开发与测试)。
+
+推荐用 uv 按仓库中的 `uv.lock` 安装项目。 [安装 uv](https://docs.astral.sh/uv/getting-started/installation/)
+
+```sh
+uv sync --locked
+. "$UV_PROJECT_ENVIRONMENT/bin/activate"
+doc-forge --help
+```
+
+也可以用 Python 自带的 `venv` 和 pip 安装到同一个临时目录。
+
+```sh
 python3 -m venv "$UV_PROJECT_ENVIRONMENT"
 . "$UV_PROJECT_ENVIRONMENT/bin/activate"
 python -m pip install .
-```
-
-也可以使用 [uv](https://docs.astral.sh/uv/) 管理项目环境：
-
-```sh
-export TMPDIR="${TMPDIR:-/tmp}"
-export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
-export UV_CACHE_DIR="$TMPDIR/uv-cache"
-mkdir -p "$TMPDIR"
-uv sync --locked
-. "$UV_PROJECT_ENVIRONMENT/bin/activate"
-```
-
-使用 uv 时，用 `uv run doc-forge …` 或 `uv run python …` 运行下文命令；使用虚拟环境安装时，直接运行 `doc-forge …` 即可。
-
-安装后可先确认命令可用：
-
-```sh
 doc-forge --help
-doc-forge link-audit --help
-doc-forge nav-index --help
 ```
+
+激活环境后可直接运行 `doc-forge`。使用 uv 时，也可以在仓库根目录执行 `uv run doc-forge …` 或 `uv run python …`。
 
 PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲染库，以及简体中文字体；也可通过 `--font` 指定本地字体文件。其他常用导出功能不需要额外的前端构建工具。
 
@@ -62,6 +66,33 @@ PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲�
 Markdown 导航页可通过 `doc-forge toc` 生成，无需额外安装步骤。旧命令 `nav-index` 仍作为兼容入口保留；新用法及其安全更新规则见下文。
 
 ## 一键体验
+
+### 冷启动冒烟验证
+
+准备好 Python 和 uv 后，先按[安装](#安装)一节配置临时目录，再在仓库根目录依次运行完整测试和冒烟检查。浏览器检查复用 `~/.cache/ms-playwright` 中已有的 Chromium；若缓存位于其他目录，请将下方路径改为现有缓存目录。
+
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+uv sync --extra test --locked
+uv run pytest
+bash scripts/smoke_cli.sh
+python scripts/smoke_split_chapters.py --cold-start --output "$TMPDIR/split-chapters"
+python scripts/smoke_assemble_handbook.py --clean-install
+```
+
+`scripts/smoke_cli.sh` 依次同步锁定的测试依赖、验证安装生成的 `doc-forge --help`、运行标题重命名和断网 HTML 检查；任一步失败即停止并返回非零。它沿用当前终端的 `$TMPDIR`、`UV_PROJECT_ENVIRONMENT` 和 `UV_CACHE_DIR`；未设置时会在系统临时目录创建独立工作区。CI 显式将 `$TMPDIR` 设为仓库内 `.tmp/`，本地验证可按[安装](#安装)一节将环境与缓存放在独立临时目录。浏览器验证复用已有 Chromium，不会下载浏览器。
+
+- 标题重命名检查依次预览、应用并审计链接，日志保留预览前后的快照及实际修改。 [手动验证步骤](#markdown-标题重命名)
+- 断网 HTML 检查删除临时源文档和图片后，通过 `file://` 打开生成文件，验证中文内容、内嵌图片和页内跳转，并保存截图。 [离线阅读验证](#单篇离线-html)
+- 拆分脚本验证预览、章节目录和跨章节链接，将结果保存在 `$TMPDIR/split-chapters`。再次运行时，为 `--output` 指定一个尚不存在的路径。
+- 汇编脚本验证章节顺序、目录锚点和资源链接，结束时清理临时输出。
+
+| 验证产物 | 单独运行功能脚本或综合脚本 | CI（`TMPDIR=.tmp`） |
+| --- | --- | --- |
+| 标题重命名完整日志 | `$TMPDIR/doc-forge-heading-rename/verification.log` | `.tmp/doc-forge-heading-rename/verification.log` |
+| 自包含离线 HTML | `$TMPDIR/offline-html-smoke/离线交付指南.html` | `.tmp/offline-html-smoke/离线交付指南.html` |
+| 断网阅读截图 | `$TMPDIR/offline-html-smoke/离线阅读.png` | `.tmp/offline-html-smoke/离线阅读.png` |
+| 长文拆分结果 | `$TMPDIR/split-chapters/` | 不在综合脚本中运行 |
 
 ### 一键检查链接
 
@@ -119,18 +150,15 @@ printf '生成文件：%s\n' "$demo_dir/离线交付指南.html"
 
 导出时不会下载或内嵌网络资源。HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。完整说明见[单篇离线 HTML 示例](examples/offline_html/README.md)。
 
-**可选：断网冒烟验证。** 请先准备好 uv 和 Playwright Chromium。脚本通过 `uv run --no-sync` 使用独立环境，仅用 pip 安装项目无法满足验证要求。在仓库根目录同步测试依赖并运行验证：
+断网冒烟验证使用 uv 环境和已经安装的 Playwright Chromium，不会下载浏览器。使用[安装](#安装)一节配置的临时目录，在仓库根目录单独运行以下命令即可只验证离线 HTML；完整冷启动流程会由 `scripts/smoke_cli.sh` 同时验证标题重命名：
 
 ```sh
-export TMPDIR="${TMPDIR:-/tmp}"
-export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
-export UV_CACHE_DIR="$TMPDIR/uv-cache"
-mkdir -p "$TMPDIR"
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
 uv sync --extra test --locked
 bash scripts/smoke_offline_html.sh
 ```
 
-若浏览器缓存不在默认目录，请先设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录。找不到浏览器时，脚本会报错并停止，不会自动下载。生成的 HTML 和浏览器截图保存在 `${TMPDIR:-/tmp}/offline-html-smoke/`，其中截图文件为 `离线阅读.png`。CI 将 `TMPDIR` 设置为工作区下的 `.tmp`，因此截图路径为 `.tmp/offline-html-smoke/离线阅读.png`；上传步骤显式包含该隐藏目录中的指定截图文件。
+其他环境可将 `PLAYWRIGHT_BROWSERS_PATH` 指向已有缓存；未设置时，脚本默认查找 `~/.cache/ms-playwright`。找不到可用浏览器时验证会报错，不会尝试联网安装。生成的 HTML 和截图保存在 `$TMPDIR/offline-html-smoke/`，截图文件名为 `离线阅读.png`。验证会检查 PNG 文件头和非零尺寸。CI 的截图位于 `.tmp/offline-html-smoke/离线阅读.png`，可从该次运行的“离线阅读截图”产物下载。
 
 ### 多篇离线阅读站
 
@@ -239,7 +267,7 @@ category: 文档入门
 | 从 Markdown 标题生成可点击目录 | `doc-forge toc 长文.md` |
 | 按显式输入顺序汇编多篇 Markdown，预览章节顺序后确认生成 | `doc-forge assemble 序言.md 第一章.md 第二章.md --out 完整手册.md` |
 | 按指定标题层级拆分 Markdown 长文并生成章节目录 | `doc-forge split-chapters 长文.md --out 输出目录 --level 2` |
-| 重命名 Markdown 标题并更新本地锚点链接 | `doc-forge rename-heading 文档.md 旧标题 新标题` |
+| 预览标题重命名和锚点链接更新（`--apply` 写入） | `doc-forge rename-heading 文档.md 旧标题 新标题 --root 文档目录` |
 | 构建手册并启动本机预览 | `doc-forge build 文档目录 --out 输出目录 --serve` |
 | 导出离线幻灯片 | `doc-forge slides 讲稿.md --out 输出目录` |
 | 生成可勾选的操作手册 | `doc-forge checklist-handbook 清单.md --out 输出目录` |
@@ -424,27 +452,26 @@ doc-forge split-chapters "$demo_dir/输入/北岸巡护指南.md" --out "$demo_d
 
 ### Markdown 标题重命名
 
-`rename-heading` 重命名 Markdown 标题，并更新项目内 Markdown 文件中指向该标题的本地锚点链接。默认只预览修改计划，不会改动文件；确认后加上 `--apply` 应用。若目标文件中有重复标题，可用 `--line` 指定要重命名标题所在的行。此功能只处理项目内 Markdown 文件的本地锚点，不改写外部链接，也不改动代码块。
+`rename-heading` 重命名 Markdown 标题，并更新项目内指向该标题的本地锚点链接。默认仅预览，只有显式添加 `--apply` 才会写入文件。相对文档路径以 `--root` 为基准，默认根目录为当前目录。预览会列出标题行、锚点和文件差异，遇到无法确认归属的链接时会显示警告，请先核对再应用。用 `--line` 可选择重名标题所在的行。
 
-在仓库根目录用 uv 创建临时环境，安装项目并运行真实命令行冒烟验证：
-
-```sh
-bash scripts/smoke_heading_rename.sh
-```
-
-脚本会调用临时环境中安装的正式 `doc-forge` 命令，先记录预览（含文件和行号差异），再应用改名，最后运行 `link-audit` 核对文内与跨文件链接。预览不会改动夹具；无法确认归属的链接只显示警告，不会被猜测修改。完整运行记录会保存在 `${TMPDIR:-/tmp}/doc-forge-heading-rename/verification.log` 中。CI 将 `TMPDIR` 设置为工作区下的 `.tmp`，上传步骤会上传 `.tmp/doc-forge-heading-rename/verification.log`；两项 CI 上传均显式允许隐藏目录，且保留找不到文件即失败的检查。
-
-手动体验时，先将示例复制到临时目录，再预览、应用并检查链接。示例中有两个“检查清单”标题，使用 `--line 11` 指定要重命名的第二个标题；默认预览不会改动文件：
+安装后，在仓库根目录将示例复制到临时目录，再预览第 11 行第二个“检查清单”的重命名计划。
 
 ```sh
-demo_root="$(mktemp -d)"
+demo_root="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-rename-demo.XXXXXX")"
 cp -R examples/rename-heading/. "$demo_root"
 doc-forge rename-heading "离线交付手册.md" "检查清单" "归档清单" --root "$demo_root" --line 11
+```
+
+预览只显示修改计划，不改动临时副本或仓库示例。确认变更后，在同一终端添加 `--apply` 写入临时副本，再运行默认离线的链接审计。
+
+```sh
 doc-forge rename-heading "离线交付手册.md" "检查清单" "归档清单" --root "$demo_root" --line 11 --apply
 doc-forge link-audit "$demo_root"
 ```
 
-标题重复时，可按目标标题所在行调整 `--line` 的行号。完整示例与文件布局见[Markdown 标题重命名示例](examples/rename-heading/README.md)。
+应用后，第二个“检查清单”变为“归档清单”，指向它的文内和跨文件链接更新为 `#归档清单`；第一个同名标题保持不变。链接审计通过时返回 `0`。每次重新体验时请创建新的临时副本。 [Markdown 标题重命名示例](examples/rename-heading/README.md)
+
+冷启动验证会记录预览前后的快照、实际修改和链接审计结果，并将运行结果保存在 `$TMPDIR/doc-forge-heading-rename/verification.log`。CI 将 `.tmp/doc-forge-heading-rename/verification.log` 上传为“标题重命名完整验证记录”。 [冷启动冒烟验证](#冷启动冒烟验证)
 
 ### Markdown 文件迁移
 
@@ -498,12 +525,14 @@ Markdown 文档中的相对链接和图片会随所选导出方式处理；需�
 
 ## 开发与测试
 
-安装测试依赖后运行测试套件：
+先按[安装](#安装)一节将虚拟环境和缓存放到 `$TMPDIR`，再同步测试依赖并运行完整测试。浏览器验证只复用已有的 Playwright Chromium；默认查找 `~/.cache/ms-playwright`，不下载浏览器。
 
 ```sh
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
 uv sync --extra test --locked
-uv run playwright install chromium
 uv run pytest
+bash scripts/smoke_cli.sh
+uv build --out-dir "$TMPDIR/dist"
 ```
 
-完整 CI 还会运行 `scripts/` 和示例目录中的功能 smoke 检查，以及 `uv build`。PDF 导出需要安装上方列出的系统渲染依赖；测试中的浏览器 smoke 检查需要 Playwright Chromium。
+已有浏览器缓存位于其他目录时，设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录，再运行[断网冒烟验证](#单篇离线-html)或测试。没有可用 Chromium 时，部分浏览器测试会跳过，而断网冒烟验证会失败；仅测试套件通过不代表已完成截图验证。完整 CI 还会运行 `scripts/` 和示例目录中的功能冒烟检查，以及构建 Python 包。PDF 导出需要安装上方列出的系统渲染依赖。

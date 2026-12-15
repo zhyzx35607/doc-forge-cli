@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -148,6 +149,19 @@ def _check_browser(output: Path, safety_output: Path, screenshot: Path, playwrig
         browser.close()
 
 
+def _validate_screenshot(screenshot: Path) -> tuple[int, int]:
+    data = screenshot.read_bytes()
+    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise RuntimeError(f"离线阅读截图不是有效的 PNG 文件：{screenshot}")
+    chunk_length = struct.unpack(">I", data[8:12])[0]
+    if chunk_length != 13 or data[12:16] != b"IHDR":
+        raise RuntimeError(f"离线阅读截图缺少有效的 PNG IHDR：{screenshot}")
+    width, height = struct.unpack(">II", data[16:24])
+    if width == 0 or height == 0:
+        raise RuntimeError(f"离线阅读截图尺寸无效：{width}×{height}")
+    return width, height
+
+
 def _export(executable: str, source: Path, output: Path, option: str) -> None:
     original = source.read_bytes()
     command = [executable, "html", str(source), option, str(output)]
@@ -215,11 +229,11 @@ def main() -> int:
     with sync_playwright() as playwright:
         _check_browser(output, safety_output, screenshot, playwright)
 
-    if not screenshot.is_file() or screenshot.stat().st_size == 0:
-        raise RuntimeError(f"未生成有效的离线阅读截图：{screenshot}")
+    width, height = _validate_screenshot(screenshot)
 
     print(f"离线 HTML：{output}")
     print(f"全页截图：{screenshot}")
+    print(f"截图尺寸：{width}×{height} 像素")
     return 0
 
 
