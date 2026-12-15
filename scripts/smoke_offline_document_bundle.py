@@ -217,6 +217,7 @@ def run_cli(
         check=False,
     )
     report = result.stdout + result.stderr
+    print(f"实际返回码：{result.returncode}（预期 {expected}）", flush=True)
     for directory, original in originals.items():
         require(snapshot(directory) == original, f"CLI 改动了源文件字节或符号链接：{directory}")
     require(not observer.contacts, f"CLI 不应连接网络，实际连接为：{observer.contacts}")
@@ -266,6 +267,11 @@ def verify_archive(output: Path, destination: Path, originals: dict[str, bytes])
             referenced_images.add(image_name)
     require(referenced_images == set(IMAGE_NAMES), "没有逐项验证所有本地图片。")
     require(local_references > len(IMAGE_NAMES), "重复图片引用未得到实际验证。")
+    print(
+        f"解压验收通过：{len(SOURCE_NAMES)} 份文档、{len(IMAGE_NAMES)} 张图片、"
+        f"{local_references} 次本地图片引用；字节与引用均有效。",
+        flush=True,
+    )
 
 
 def exercise(work: Path, observer: NetworkObserver) -> None:

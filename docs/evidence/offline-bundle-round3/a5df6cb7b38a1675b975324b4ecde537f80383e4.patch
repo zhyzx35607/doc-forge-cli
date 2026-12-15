@@ -1,0 +1,24 @@
+commit a5df6cb7b38a1675b975324b4ecde537f80383e4
+Author:     zhyzx35607 <zhyzx35607@users.noreply.github.com>
+AuthorDate: Tue Dec 15 22:31:03 2026 +0000
+Commit:     zhyzx35607 <zhyzx35607@users.noreply.github.com>
+CommitDate: Tue Dec 15 22:31:03 2026 +0000
+
+    修复 CI 临时目录和离线冒烟产物
+
+diff --git a/.tmp b/.tmp
+deleted file mode 120000
+index 5e5a5d2f52652f4463693408c37a30d8ce974f45..0000000000000000000000000000000000000000
+--- a/.tmp
++++ /dev/null
+@@ -1 +0,0 @@
+-/data/factory-tmp/auto-20261220-docforge-offline-bundle
+\ No newline at end of file
+diff --git a/dist b/dist
+deleted file mode 120000
+index 202ec6cc4dde51d97ac7aed0bac311cd4478c8eb..0000000000000000000000000000000000000000
+--- a/dist
++++ /dev/null
+@@ -1 +0,0 @@
+-/data/factory-tmp/auto-20261220-docforge-offline-bundle/dist
+\ No newline at end of file
