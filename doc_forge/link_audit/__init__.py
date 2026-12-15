@@ -151,6 +151,22 @@ def _skip_space(text: str, index: int, end: int) -> int:
     return index
 
 
+def _line_starts(text: str) -> list[int]:
+    starts = [0]
+    index = 0
+    while index < len(text):
+        if text[index] == "\r":
+            index += 2 if index + 1 < len(text) and text[index + 1] == "\n" else 1
+            starts.append(index)
+        elif text[index] == "\n":
+            index += 1
+            starts.append(index)
+        else:
+            index += 1
+    starts.append(len(text))
+    return starts
+
+
 def _destination(text: str, index: int, end: int) -> tuple[int, int, int] | None:
     """Return the URL span without optional angle brackets, plus the next offset."""
     start = _skip_space(text, index, end)
@@ -183,9 +199,11 @@ def _inline_destination(text: str, opening: int, end: int) -> tuple[int, int, in
 
 def _unparsed_destination(text: str, index: int, end: int) -> tuple[int, int]:
     start = _skip_space(text, index, end)
-    line_end = text.find("\n", start, end)
-    if line_end < 0:
-        line_end = end
+    line_end = end
+    for newline in "\r\n":
+        newline_index = text.find(newline, start, end)
+        if newline_index >= 0:
+            line_end = min(line_end, newline_index)
     destination = _destination(text, start, line_end)
     if destination is not None:
         target_start, target_end, after = destination
@@ -248,9 +266,7 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
     if not isinstance(references, dict):
         references = {}
 
-    line_starts = [0]
-    line_starts.extend(index + 1 for index, char in enumerate(text) if char == "\n")
-    line_starts.append(len(text))
+    line_starts = _line_starts(text)
     definition_spans = _reference_destinations(text, references, line_starts)
     found: list[MarkdownLinkTarget] = []
     malformed_definitions: dict[str, MarkdownLinkTarget] = {}
@@ -270,7 +286,7 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
     def add_candidate(snippet: str, target_span: tuple[int, int], is_image: bool = False) -> bool:
         inline = parser.parseInline(snippet, {"references": references})[0]
         target = _link_target(inline.children[0]) if inline.children else None
-        if not target or not expected[target]:
+        if target is None or not expected[target]:
             return False
         expected[target] -= 1
         start, end = target_span
@@ -290,7 +306,11 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
     for token in tokens:
         if token.type != "inline" or not token.map:
             continue
-        expected = Counter(target for child in token.children or [] if (target := _link_target(child)))
+        expected = Counter(
+            target
+            for child in token.children or []
+            if (target := _link_target(child)) is not None
+        )
         if not expected and not include_malformed:
             continue
         start = line_starts[token.map[0]]

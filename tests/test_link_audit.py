@@ -12,6 +12,7 @@ from doc_forge.link_audit import (
     parse_markdown_links,
     render_html,
     render_json,
+    render_markdown,
     scan_links,
 )
 
@@ -68,6 +69,32 @@ def test_markdown_link_parser_extracts_plain_formatted_image_alt_text() -> None:
     links = parse_markdown_links("![**粗体** `代码`](图.png)")
 
     assert [(link.url, link.text) for link in links] == [("%E5%9B%BE.png", "粗体 代码")]
+
+
+def test_markdown_link_parser_keeps_empty_destinations() -> None:
+    links = parse_markdown_links("[本页]() ![本页图片]()")
+
+    assert [(link.url, link.is_image, link.parse_error, link.text) for link in links] == [
+        ("", False, False, "本页"),
+        ("", True, False, "本页图片"),
+    ]
+
+
+def test_markdown_link_parser_tracks_lf_crlf_and_lone_cr_line_endings() -> None:
+    text = "[第一](first.md)\r\n[损坏](bad target.md)\r[第三](third.md)\n"
+
+    links = parse_markdown_links(text, include_malformed=True)
+
+    assert [(link.url, link.line, link.parse_error) for link in links] == [
+        ("first.md", 1, False),
+        ("bad target.md", 2, True),
+        ("third.md", 3, False),
+    ]
+    assert [text[link.start : link.end] for link in links] == [
+        "first.md",
+        "bad target.md",
+        "third.md",
+    ]
 
 
 def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(

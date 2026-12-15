@@ -248,7 +248,9 @@ category: 文档入门
 | 导出 EPUB 电子书 | `doc-forge 电子书 文档目录 --output 文档.epub` |
 | 批量生成个性化文档 | `doc-forge merge 模板.md 名单.csv --name-field 姓名 --out 输出目录` |
 | 导出 Markdown 表格 | `doc-forge table-export 文档目录 --out csv目录` |
-| 检查文档链接 | `doc-forge link-audit 文档目录` |
+| 离线检查文档链接 | `doc-forge link-audit 文档目录` |
+| 检查链接并导出 Markdown 报告 | `doc-forge link-audit 文档目录 --format markdown --output 报告.md` |
+| 检查 HTTP(S) 网页链接（需要联网） | `doc-forge link-audit 文档目录 --check-web` |
 | 检查重复标题与基础 slug 冲突 | `doc-forge heading-audit <文档目录> [--out 报告.md]` |
 
 ### 链接检查
