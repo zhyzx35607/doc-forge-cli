@@ -234,7 +234,7 @@ def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(
 
     markdown_report = report.read_text(encoding="utf-8")
     assert markdown_report.startswith("# Markdown 链接检查报告")
-    assert "| `index.md` | 4 | 失效链接 | `missing.md` |" in markdown_report
+    assert "| `index.md` | 4 | 失效链接 | `missing.md` | 失效 | 目标文件不存在 |" in markdown_report
     assert "example.invalid" not in markdown_report
 
 
@@ -313,6 +313,7 @@ def test_link_audit_cli_checks_one_file_or_recurses_into_subdirectories(tmp_path
         ["doc-forge", "link-audit", str(index), "--format", "json"],
         text=True,
         capture_output=True,
+        check=False,
     )
     assert single.returncode == 1, single.stdout + single.stderr
     results = _json_issues(single.stdout)
@@ -328,7 +329,10 @@ def test_link_audit_cli_checks_one_file_or_recurses_into_subdirectories(tmp_path
     ]
 
     directory = subprocess.run(
-        ["doc-forge", "link-audit", str(tmp_path)], text=True, capture_output=True
+        ["doc-forge", "link-audit", str(tmp_path)],
+        text=True,
+        capture_output=True,
+        check=False,
     )
     assert directory.returncode == 1, directory.stdout + directory.stderr
     assert "发现 6 个失效链接" in directory.stdout
@@ -548,6 +552,10 @@ def test_link_audit_cli_json_output_only_failed_and_exit_codes(tmp_path: Path) -
     )
 
     assert file_result.returncode == 1, file_result.stdout + file_result.stderr
+    assert file_result.stdout == ""
+    assert file_result.stderr.strip() == (
+        f"已写入 json 链接检查报告：{json_output.resolve()}"
+    )
     saved_issues = _json_issues(json_output.read_text(encoding="utf-8"))
     assert saved_issues == failed_issues
 

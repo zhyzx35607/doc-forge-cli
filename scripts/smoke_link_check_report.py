@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Smoke-test Markdown link-audit report export end to end."""
 
 from __future__ import annotations
@@ -7,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,7 +65,7 @@ def main() -> int:
 
         markdown_report = report.read_text(encoding="utf-8")
         expected_report_entries = (
-            "| `index.md` | 5 | `missing.md` | 目标文件不存在 |",
+            "| `index.md` | 5 | Broken | `missing.md` | 失效 | 目标文件不存在 |",
             "发现 1 个失效链接",
         )
         for expected in expected_report_entries:
