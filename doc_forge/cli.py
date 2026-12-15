@@ -208,6 +208,42 @@ def _html_site(args: argparse.Namespace) -> int:
     return 0
 
 
+def _offline_bundle(args: argparse.Namespace) -> int:
+    from doc_forge.offline_bundle import inspect_bundle, write_bundle
+
+    plan = inspect_bundle(args.source, root=args.root)
+    print("导出前检查清单：")
+    print(f"打包根目录：{plan.root}")
+    for label, files in (("Markdown 文档", plan.documents), ("本地图片", plan.images)):
+        print(f"{label}（{len(files)} 项）：")
+        for resource in files:
+            print(f"  - {resource.path}")
+        if not files:
+            print("  无")
+    for label, references in (
+        ("缺失图片", plan.missing),
+        ("被拒绝资源", plan.rejected),
+        ("未打包链接", plan.omitted_links),
+    ):
+        print(f"{label}（{len(references)} 项）：")
+        for reference in references:
+            print(f"  - {reference.source} → {reference.target}：{reference.reason}")
+        if not references:
+            print("  无")
+    if plan.omitted_links:
+        print("未打包链接不会随包保存；外部链接或网络图片仍需网络，不能保证完整离线阅读。")
+    if not plan.complete:
+        raise ValueError("存在缺失图片或被拒绝资源，未生成 ZIP；请先修复上述问题")
+    if args.dry_run:
+        print("检查完成，未生成 ZIP（--dry-run）。")
+        return 0
+
+    output = write_bundle(plan, args.out)
+    print(f"已生成 Markdown 本地资源包：{output}")
+    print("请先解压 ZIP，再用支持 Markdown 的阅读器打开文档；保留解压后的目录结构。")
+    return 0
+
+
 def _reading_site(args: argparse.Namespace) -> int:
     from doc_forge.reading_site import build_reading_site
 
@@ -869,6 +905,7 @@ def make_parser() -> argparse.ArgumentParser:
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
+            "将指定 Markdown 及根目录内引用的本地图片打包为 ZIP，"
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
             "生成 Markdown 文档元数据目录和简体中文术语表，按指定顺序汇编 Markdown 章节，"
             "生成 Markdown 文档导航页、按唯一标识提取章节、检查孤立页面，或用 CSV 名单批量生成个性化文档。"
@@ -1132,6 +1169,41 @@ def make_parser() -> argparse.ArgumentParser:
         help="离线阅读站点输出目录",
     )
     html_site.set_defaults(handler=_html_site)
+
+    offline_bundle = commands.add_parser(
+        "offline-bundle",
+        help="将指定 Markdown 和引用的本地图片打包为 ZIP",
+        description=(
+            "检查一篇或多篇 Markdown 文档，先列出文档、本地图片、缺失图片、被拒绝资源和未打包链接，"
+            "再将指定文档和根目录内引用的本地图片打包为 ZIP。"
+            "仅收集明确指定的文档，不递归收集正文链接到的其他文档或附件，不访问网络。"
+            "缺失图片或被拒绝资源会阻止导出；外部链接或网络图片仍需网络，不能保证完整离线阅读。"
+        ),
+        epilog=(
+            "示例：doc-forge offline-bundle 文档.md --root 项目目录 --out 本地资源包.zip\n"
+            "      doc-forge offline-bundle 文档.md 其他文档.md --root 项目目录 --out 本地资源包.zip\n"
+            "      doc-forge offline-bundle 文档.md --root 项目目录 --out 本地资源包.zip --dry-run\n"
+            "解压 ZIP 后，用支持 Markdown 的阅读器打开文档；请保留解压后的目录结构。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    offline_bundle.add_argument(
+        "source",
+        nargs="+",
+        type=Path,
+        metavar="文档",
+        help="明确指定的一篇或多篇 UTF-8 Markdown 文档；相对路径基于 --root，而非当前工作目录",
+    )
+    offline_bundle.add_argument(
+        "--root", required=True, type=Path, metavar="根目录", help="允许收集文档和本地图片的根目录"
+    )
+    offline_bundle.add_argument(
+        "--out", required=True, type=Path, metavar="压缩包", help="输出的 ZIP 文件路径，不得覆盖根目录内已有文件"
+    )
+    offline_bundle.add_argument(
+        "--dry-run", action="store_true", help="只检查并显示清单，不写入 ZIP；缺失或拒绝项仍视为失败"
+    )
+    offline_bundle.set_defaults(handler=_offline_bundle)
 
     site = commands.add_parser(
         "site",
