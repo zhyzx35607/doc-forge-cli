@@ -17,6 +17,7 @@ from markdown_it import MarkdownIt
 from markdown_it.common.html_re import HTML_TAG_RE
 from markdown_it.common.utils import normalizeReference
 from markdown_it.helpers import parseLinkDestination, parseLinkTitle
+from markdown_it.rules_block.reference import reference as parse_reference_definition
 from markdown_it.token import Token
 
 from doc_forge.render import MARKDOWN_SUFFIXES, _make_markdown, _set_heading_ids
@@ -250,6 +251,36 @@ def _reference_destinations(
     return found
 
 
+def _inline_source_view(text: str, token: Token, line_starts: list[int]) -> str:
+    """Mask block-container prefixes while retaining original source offsets."""
+    view = list(text)
+    if not token.map:
+        return text
+
+    source_lines = token.content.split("\n")
+    first_line, last_line = token.map
+    for offset, content_line in enumerate(source_lines):
+        line = first_line + offset
+        if line >= last_line:
+            break
+        line_start = line_starts[line]
+        line_end = line_starts[line + 1]
+        if line_end > line_start and text[line_end - 1] == "\n":
+            line_end -= 1
+            if line_end > line_start and text[line_end - 1] == "\r":
+                line_end -= 1
+        elif line_end > line_start and text[line_end - 1] == "\r":
+            line_end -= 1
+
+        if not content_line:
+            continue
+        content_start = text.find(content_line, line_start, line_end)
+        if content_start > line_start:
+            view[line_start:content_start] = " " * (content_start - line_start)
+
+    return "".join(view)
+
+
 def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[MarkdownLinkTarget]:
     """Parse links and images, retaining the source span of each destination.
 
@@ -259,15 +290,37 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
     ignored by MarkdownIt before source locations are resolved.
     Malformed destinations are included only when explicitly requested.
     """
+    line_starts = _line_starts(text)
     parser = MarkdownIt()
+    reference_prefixes: list[tuple[int, int]] = []
+    normalized_line_starts = _line_starts(text.replace("\r\n", "\n").replace("\r", "\n"))
+
+    def parse_reference_with_source_offsets(state, start_line, end_line, silent):
+        matched = parse_reference_definition(state, start_line, end_line, silent)
+        if matched and not silent:
+            for line in range(start_line, state.line):
+                if line >= len(line_starts) - 1 or line >= len(normalized_line_starts) - 1:
+                    continue
+                line_start = line_starts[line]
+                normalized_line_start = normalized_line_starts[line]
+                content_start = line_start + (
+                    state.bMarks[line] + state.tShift[line] - normalized_line_start
+                )
+                if line_start < content_start <= line_starts[line + 1]:
+                    reference_prefixes.append((line_start, content_start))
+        return matched
+
+    parser.block.ruler.at("reference", parse_reference_with_source_offsets)
     environment: dict[str, object] = {}
     tokens = parser.parse(text, environment)
     references = environment.get("references", {})
     if not isinstance(references, dict):
         references = {}
 
-    line_starts = _line_starts(text)
-    definition_spans = _reference_destinations(text, references, line_starts)
+    reference_view = list(text)
+    for start, end in reference_prefixes:
+        reference_view[start:end] = " " * (end - start)
+    definition_spans = _reference_destinations("".join(reference_view), references, line_starts)
     found: list[MarkdownLinkTarget] = []
     malformed_definitions: dict[str, MarkdownLinkTarget] = {}
     unresolved_references: list[tuple[str, bool, str]] = []
@@ -277,11 +330,11 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
         return _inline_text(inline.children or [])
 
     def malformed_candidate(
-        target_span: tuple[int, int], is_image: bool, label: str = ""
+        source: str, target_span: tuple[int, int], is_image: bool, label: str = ""
     ) -> MarkdownLinkTarget:
         start, end = target_span
         line = bisect_right(line_starts, min(start, len(text) - 1))
-        return MarkdownLinkTarget(text[start:end], start, end, line, is_image, True, label)
+        return MarkdownLinkTarget(source[start:end], start, end, line, is_image, True, label)
 
     def add_candidate(snippet: str, target_span: tuple[int, int], is_image: bool = False) -> bool:
         inline = parser.parseInline(snippet, {"references": references})[0]
@@ -316,6 +369,7 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
         start = line_starts[token.map[0]]
         end = line_starts[token.map[1]]
         content_lines = token.content.splitlines()
+        scan_text = _inline_source_view(text, token, line_starts)
         destination_ends: dict[int, int] = {}
         link_labels: list[tuple[int, int]] = []
         index = start
@@ -323,33 +377,33 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
             if include_malformed and index in destination_ends:
                 index = destination_ends[index]
                 continue
-            if text[index] == "`" and not _is_escaped(text, index):
-                index = _skip_code_span(text, index, end)
+            if scan_text[index] == "`" and not _is_escaped(scan_text, index):
+                index = _skip_code_span(scan_text, index, end)
                 continue
-            if text[index] == "<" and not _is_escaped(text, index):
-                close = text.find(">", index + 1, end)
-                if close >= 0 and add_candidate(text[index : close + 1], (index + 1, close)):
+            if scan_text[index] == "<" and not _is_escaped(scan_text, index):
+                close = scan_text.find(">", index + 1, end)
+                if close >= 0 and add_candidate(scan_text[index : close + 1], (index + 1, close)):
                     index = close + 1
                     continue
-                html_end = _html_inline_end(text, index, end)
+                html_end = _html_inline_end(scan_text, index, end)
                 if html_end is not None:
                     index = html_end
                     continue
 
-            image = text[index] == "!" and index + 1 < end and text[index + 1] == "["
+            image = scan_text[index] == "!" and index + 1 < end and scan_text[index + 1] == "["
             opening = index + 1 if image else index
-            image_label = opening == index and index > start and text[index - 1] == "!"
-            if text[opening] == "[" and not image_label and not _is_escaped(text, opening):
-                closing = _closing_bracket(text, opening, end)
+            image_label = opening == index and index > start and scan_text[index - 1] == "!"
+            if scan_text[opening] == "[" and not image_label and not _is_escaped(scan_text, opening):
+                closing = _closing_bracket(scan_text, opening, end)
                 if closing is not None:
                     after = closing + 1
-                    if after < end and text[after] == "(":
-                        destination = _inline_destination(text, after, end)
+                    if after < end and scan_text[after] == "(":
+                        destination = _inline_destination(scan_text, after, end)
                         if destination is not None:
                             target_start, target_end, link_end = destination
                             snippet_start = index if image else opening
                             added = add_candidate(
-                                text[snippet_start : link_end + 1],
+                                scan_text[snippet_start : link_end + 1],
                                 (target_start, target_end),
                                 image,
                             )
@@ -362,25 +416,26 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
                         ):
                             found.append(
                                 malformed_candidate(
-                                    _unparsed_destination(text, after + 1, end),
+                                    scan_text,
+                                    _unparsed_destination(scan_text, after + 1, end),
                                     image,
-                                    source_text(text[opening + 1 : closing]),
+                                    source_text(scan_text[opening + 1 : closing]),
                                 )
                             )
                     else:
                         reference_end = after
-                        label = text[opening + 1 : closing]
+                        label = scan_text[opening + 1 : closing]
                         reference_key = normalizeReference(label)
-                        if after < end and text[after] == "[":
-                            reference_close = _closing_bracket(text, after, end)
+                        if after < end and scan_text[after] == "[":
+                            reference_close = _closing_bracket(scan_text, after, end)
                             if reference_close is not None:
-                                explicit_label = text[after + 1 : reference_close]
+                                explicit_label = scan_text[after + 1 : reference_close]
                                 reference_key = normalizeReference(explicit_label or label)
                                 reference_end = reference_close + 1
                         if reference_key in definition_spans:
                             snippet_start = index if image else opening
                             add_candidate(
-                                text[snippet_start:reference_end],
+                                scan_text[snippet_start:reference_end],
                                 definition_spans[reference_key],
                                 image,
                             )
@@ -389,20 +444,22 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
                             is_definition = (
                                 not image
                                 and after < end
-                                and text[after] == ":"
+                                and scan_text[after] == ":"
                                 and 0 <= line_index < len(content_lines)
-                                and content_lines[line_index].lstrip().startswith(text[opening : after + 1])
+                                and content_lines[line_index].lstrip().startswith(scan_text[opening : after + 1])
                             )
                             if is_definition and reference_key:
                                 malformed_definitions.setdefault(
                                     reference_key,
                                     malformed_candidate(
-                                        _unparsed_destination(text, after + 1, end), False
+                                        scan_text,
+                                        _unparsed_destination(scan_text, after + 1, end),
+                                        False,
                                     ),
                                 )
                             else:
                                 unresolved_references.append(
-                                    (reference_key, image, source_text(text[opening + 1 : closing]))
+                                    (reference_key, image, source_text(scan_text[opening + 1 : closing]))
                                 )
             index += 1
 
@@ -410,7 +467,9 @@ def parse_markdown_links(text: str, *, include_malformed: bool = False) -> list[
         if reference_key in malformed_definitions:
             definition = malformed_definitions[reference_key]
             found.append(
-                malformed_candidate((definition.start, definition.end), is_image, label)
+                malformed_candidate(
+                    text, (definition.start, definition.end), is_image, label
+                )
             )
 
     return sorted(found, key=lambda item: (item.start, item.end, item.line, item.url))
