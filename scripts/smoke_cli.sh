@@ -2,11 +2,14 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export TMPDIR="$repo_root/.tmp"
-export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
-export UV_CACHE_DIR="$TMPDIR/uv-cache"
-export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+if [[ -z "${TMPDIR:-}" ]]; then
+  TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-cli-smoke.XXXXXX")"
+fi
 mkdir -p "$TMPDIR"
+export TMPDIR="$(cd "$TMPDIR" && pwd -P)"
+export UV_PROJECT_ENVIRONMENT="${UV_PROJECT_ENVIRONMENT:-$TMPDIR/venv}"
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$TMPDIR/uv-cache}"
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
 cd "$repo_root"
 
 if ! command -v uv >/dev/null 2>&1; then

@@ -80,14 +80,14 @@ python scripts/smoke_split_chapters.py --cold-start --output "$TMPDIR/split-chap
 python scripts/smoke_assemble_handbook.py --clean-install
 ```
 
-`scripts/smoke_cli.sh` 依次同步锁定的测试依赖、验证安装生成的 `doc-forge --help`、运行标题重命名和断网 HTML 检查；任一步失败即停止并返回非零。它将 `TMPDIR`、虚拟环境和 uv 缓存固定到仓库内 `.tmp/`，不会下载浏览器。单独运行各功能脚本时，则使用当前终端的 `$TMPDIR`。
+`scripts/smoke_cli.sh` 依次同步锁定的测试依赖、验证安装生成的 `doc-forge --help`、运行标题重命名和断网 HTML 检查；任一步失败即停止并返回非零。它沿用当前终端的 `$TMPDIR`、`UV_PROJECT_ENVIRONMENT` 和 `UV_CACHE_DIR`；未设置时会在系统临时目录创建独立工作区。CI 显式将 `$TMPDIR` 设为仓库内 `.tmp/`，本地验证可按[安装](#安装)一节将环境与缓存放在独立临时目录。浏览器验证复用已有 Chromium，不会下载浏览器。
 
 - 标题重命名检查依次预览、应用并审计链接，日志保留预览前后的快照及实际修改。 [手动验证步骤](#markdown-标题重命名)
 - 断网 HTML 检查删除临时源文档和图片后，通过 `file://` 打开生成文件，验证中文内容、内嵌图片和页内跳转，并保存截图。 [离线阅读验证](#单篇离线-html)
 - 拆分脚本验证预览、章节目录和跨章节链接，将结果保存在 `$TMPDIR/split-chapters`。再次运行时，为 `--output` 指定一个尚不存在的路径。
 - 汇编脚本验证章节顺序、目录锚点和资源链接，结束时清理临时输出。
 
-| 验证产物 | 单独运行功能脚本 | CLI 综合脚本 / CI |
+| 验证产物 | 单独运行功能脚本或综合脚本 | CI（`TMPDIR=.tmp`） |
 | --- | --- | --- |
 | 标题重命名完整日志 | `$TMPDIR/doc-forge-heading-rename/verification.log` | `.tmp/doc-forge-heading-rename/verification.log` |
 | 自包含离线 HTML | `$TMPDIR/offline-html-smoke/离线交付指南.html` | `.tmp/offline-html-smoke/离线交付指南.html` |
@@ -150,7 +150,7 @@ printf '生成文件：%s\n' "$demo_dir/离线交付指南.html"
 
 导出时不会下载或内嵌网络资源。HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。完整说明见[单篇离线 HTML 示例](examples/offline_html/README.md)。
 
-断网冒烟验证使用 uv 环境和已经安装的 Playwright Chromium，不会下载浏览器。使用[安装](#安装)一节配置的临时目录，在仓库根目录运行以下命令：
+断网冒烟验证使用 uv 环境和已经安装的 Playwright Chromium，不会下载浏览器。使用[安装](#安装)一节配置的临时目录，在仓库根目录单独运行以下命令即可只验证离线 HTML；完整冷启动流程会由 `scripts/smoke_cli.sh` 同时验证标题重命名：
 
 ```sh
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
@@ -158,7 +158,7 @@ uv sync --extra test --locked
 bash scripts/smoke_offline_html.sh
 ```
 
-其他环境可将 `PLAYWRIGHT_BROWSERS_PATH` 指向已有缓存；未设置时，脚本默认查找 `~/.cache/ms-playwright`。找不到可用浏览器时验证会报错，不会尝试联网安装。生成的 HTML 和截图保存在 `$TMPDIR/offline-html-smoke/`，截图文件名为 `离线阅读.png`。CI 的截图位于 `.tmp/offline-html-smoke/离线阅读.png`，可从该次运行的“离线阅读截图”产物下载。
+其他环境可将 `PLAYWRIGHT_BROWSERS_PATH` 指向已有缓存；未设置时，脚本默认查找 `~/.cache/ms-playwright`。找不到可用浏览器时验证会报错，不会尝试联网安装。生成的 HTML 和截图保存在 `$TMPDIR/offline-html-smoke/`，截图文件名为 `离线阅读.png`。验证会检查 PNG 文件头和非零尺寸。CI 的截图位于 `.tmp/offline-html-smoke/离线阅读.png`，可从该次运行的“离线阅读截图”产物下载。
 
 ### 多篇离线阅读站
 
@@ -471,7 +471,7 @@ doc-forge link-audit "$demo_root"
 
 应用后，第二个“检查清单”变为“归档清单”，指向它的文内和跨文件链接更新为 `#归档清单`；第一个同名标题保持不变。链接审计通过时返回 `0`。每次重新体验时请创建新的临时副本。 [Markdown 标题重命名示例](examples/rename-heading/README.md)
 
-冷启动验证会记录预览前后的快照、实际修改和链接审计结果。CI 将 `.tmp/doc-forge-heading-rename/verification.log` 上传为“标题重命名完整验证记录”。 [冷启动冒烟验证](#冷启动冒烟验证)
+冷启动验证会记录预览前后的快照、实际修改和链接审计结果，并将运行结果保存在 `$TMPDIR/doc-forge-heading-rename/verification.log`。CI 将 `.tmp/doc-forge-heading-rename/verification.log` 上传为“标题重命名完整验证记录”。 [冷启动冒烟验证](#冷启动冒烟验证)
 
 ### Markdown 文件迁移
 

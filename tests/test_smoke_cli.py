@@ -71,9 +71,9 @@ def test_smoke_cli_reuses_checks_and_localizes_temporary_files(smoke_repository:
     assert result.returncode == 0, result.stdout + result.stderr
     assert (smoke_repository / "trace.txt").read_text(encoding="utf-8").splitlines() == STAGES
     assert (smoke_repository / "environment.txt").read_text(encoding="utf-8").splitlines() == [
-        str(smoke_repository / ".tmp"),
-        str(smoke_repository / ".tmp" / "venv"),
-        str(smoke_repository / ".tmp" / "uv-cache"),
+        str(smoke_repository.parent / "external-temp"),
+        str(smoke_repository.parent / "external-venv"),
+        str(smoke_repository.parent / "external-cache"),
         str(smoke_repository.parent / "existing-browsers"),
         str(smoke_repository),
     ]
