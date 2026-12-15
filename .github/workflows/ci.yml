@@ -39,6 +39,8 @@ jobs:
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v5
+        with:
+          cache-local-path: ${{ env.UV_CACHE_DIR }}
       - run: mkdir -p "$TMPDIR"
       - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk fontconfig libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b poppler-utils
       - run: uv sync --extra test --locked
@@ -108,6 +110,8 @@ jobs:
       - run: uv run python examples/checklist_handbook/smoke.py
       - name: 检查离线 HTML 导出
         run: bash scripts/smoke_offline_html.sh
+      - name: 运行 CLI 综合冒烟验证
+        run: bash scripts/smoke_cli.sh
       - run: uv build
       - name: 上传离线阅读截图
         if: ${{ always() }}
