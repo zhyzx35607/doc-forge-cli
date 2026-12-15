@@ -56,6 +56,12 @@ from doc_forge.rename_heading import (
     apply_rename_heading,
     plan_rename_heading,
 )
+from doc_forge.section_extract import (
+    apply_extract_sections,
+    list_sections,
+    plan_extract_sections,
+    render_section_list,
+)
 from doc_forge.site_export import export_site
 from doc_forge.slides_export import export_slides
 from doc_forge.split_chapters import (
@@ -506,6 +512,39 @@ def _split_chapters(args: argparse.Namespace) -> int:
     return 0
 
 
+def _extract_sections(args: argparse.Namespace) -> int:
+    if args.list_only and (args.section_ids or args.out is not None):
+        raise ValueError("--list 不能与 --section 或 --out 同时使用")
+    if args.out is not None and not args.section_ids:
+        raise ValueError("导出章节必须使用 --section 指定至少一个章节标识")
+    if args.section_ids and args.out is None:
+        raise ValueError("导出章节必须使用 --out 指定独立的 Markdown 输出文件")
+
+    try:
+        source = args.source.resolve()
+    except RuntimeError as error:
+        raise ValueError(f"Markdown 源文件路径包含符号链接循环：{args.source}") from error
+    if not source.is_file():
+        raise ValueError(f"Markdown 源文件不存在或不是普通文件：{source}")
+    if not args.section_ids:
+        print(render_section_list(list_sections(source)))
+        return 0
+
+    output = args.out.absolute()
+    try:
+        resolved_output = output.resolve()
+    except RuntimeError as error:
+        raise ValueError(f"输出文件路径包含符号链接循环：{output}") from error
+    if resolved_output == source or (output.exists() and output.samefile(source)):
+        raise ValueError("--out 不能覆盖输入文件；请指定其他 Markdown 输出路径")
+    plan = plan_extract_sections(source, output, args.section_ids)
+    apply_extract_sections(plan)
+    for warning in plan.warnings:
+        print(f"警告：{warning}")
+    print(f"已导出 Markdown 章节：{output}")
+    return 0
+
+
 def _rename_heading(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     try:
@@ -832,7 +871,7 @@ def make_parser() -> argparse.ArgumentParser:
             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
             "生成 Markdown 文档元数据目录和简体中文术语表，按指定顺序汇编 Markdown 章节，"
-            "生成 Markdown 文档导航页、检查孤立页面，或用 CSV 名单批量生成个性化文档。"
+            "生成 Markdown 文档导航页、按唯一标识提取章节、检查孤立页面，或用 CSV 名单批量生成个性化文档。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1377,6 +1416,37 @@ def make_parser() -> argparse.ArgumentParser:
     )
     split_chapters.add_argument("--apply", action="store_true", help="实际写入拆分后的章节文件")
     split_chapters.set_defaults(handler=_split_chapters)
+
+    extract_sections = commands.add_parser(
+        "extract-sections",
+        help="列出 Markdown 章节，或按唯一标识导出选定章节",
+        description=(
+            "默认列出单个 Markdown 文件的完整标题层级和唯一章节标识，不修改任何文件。"
+            "使用一个或多个 --section 选择章节，并用 --out 将其导出为一份独立 Markdown 文档。"
+        ),
+        epilog=(
+            "示例：doc-forge extract-sections 手册.md\n"
+            "      doc-forge extract-sections 手册.md --list\n"
+            "      doc-forge extract-sections 手册.md --section 安装 --out 安装.md\n"
+            "      doc-forge extract-sections 手册.md --section 安装 --section 安装-1 --out 节选.md\n"
+            "--list 不能与导出参数同时使用；输出文件不能覆盖源文件或已有文件。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    extract_sections.add_argument(
+        "source", type=Path, metavar="源文件", help="要列出或提取章节的 UTF-8 Markdown 文件"
+    )
+    extract_sections.add_argument(
+        "--list", dest="list_only", action="store_true", help="仅列出完整标题层级和唯一章节标识"
+    )
+    extract_sections.add_argument(
+        "--section", dest="section_ids", action="append", metavar="章节标识",
+        help="要导出的唯一章节标识，可重复指定以合并多个章节",
+    )
+    extract_sections.add_argument(
+        "--out", type=Path, metavar="输出文件", help="选定章节合并后的 Markdown 输出文件"
+    )
+    extract_sections.set_defaults(handler=_extract_sections)
 
     rename_heading = commands.add_parser(
         "rename-heading",
