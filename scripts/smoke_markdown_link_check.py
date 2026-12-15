@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -14,12 +15,13 @@ from pathlib import Path
 
 INDEX = """# Markdown Link Check
 
-[有效指南](guide.md)
+[有效指南](guides/guide.md)
 [默认忽略的外链](https://example.invalid/guide)
 """
 GUIDE = """# Guide
 
-The relative link target exists.
+[返回首页](../index.md)
+[嵌套文档忽略的外链](https://example.invalid/nested-guide)
 """
 SUCCESS_SUMMARY = "链接检查完成，未发现失效链接。"
 
@@ -50,9 +52,11 @@ def _find_cli() -> str:
     )
 
 
-def _run_audit(executable: str, documents: Path) -> subprocess.CompletedProcess[str]:
+def _run_audit(
+    executable: str, documents: Path, *arguments: str
+) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
-        [executable, "link-audit", str(documents)],
+        [executable, "link-audit", str(documents), *arguments],
         cwd=documents.parent,
         capture_output=True,
         encoding="utf-8",
@@ -62,6 +66,7 @@ def _run_audit(executable: str, documents: Path) -> subprocess.CompletedProcess[
     output = result.stdout + result.stderr
     if output:
         print(output, end="")
+    print(f"退出状态：{result.returncode}")
     return result
 
 
@@ -82,7 +87,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="doc-forge-markdown-link-check-") as temporary:
         temporary_path = Path(temporary)
         index = temporary_path / "index.md"
-        guide = temporary_path / "guide.md"
+        guide = temporary_path / "guides" / "guide.md"
+        guide.parent.mkdir()
         index.write_text(INDEX, encoding="utf-8")
         guide.write_text(GUIDE, encoding="utf-8")
 
@@ -94,6 +100,23 @@ def main() -> int:
                 f"{valid.stdout}{valid.stderr}"
             )
         print("PASS 有效相对链接和默认跳过的 HTTP 外链返回退出码 0")
+
+        recursive = _run_audit(executable, temporary_path, "--format", "json")
+        _require_exit_code(recursive, 0, "递归相对路径检查")
+        recursive_links = json.loads(recursive.stdout)
+        expected_links = {
+            (item["path"], item["url"])
+            for item in recursive_links
+            if item["reason"] is None
+        }
+        if expected_links != {
+            ("index.md", "guides/guide.md"),
+            ("guides/guide.md", "../index.md"),
+        }:
+            raise RuntimeError(f"递归检查结果不符合预期：{recursive.stdout}")
+        if "example.invalid" in recursive.stdout:
+            raise RuntimeError(f"默认检查不应报告外部链接：{recursive.stdout}")
+        print("PASS 递归相对路径已解析，HTTP 外链未出现在默认 JSON 报告中")
 
         index.write_text(
             INDEX + "\n[缺失指南](missing.md)\n",
