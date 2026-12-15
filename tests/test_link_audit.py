@@ -12,6 +12,7 @@ from doc_forge.link_audit import (
     parse_markdown_links,
     render_html,
     render_json,
+    render_markdown,
     scan_links,
 )
 
@@ -51,6 +52,7 @@ def test_markdown_link_parser_ignores_html_attributes_and_escaped_backticks() ->
             "old.md",
         ),
     ]
+    assert [link.text for link in links] == ["真实链接", "转义反引号后的链接"]
 
 
 def test_markdown_link_parser_matches_code_span_delimiter_length() -> None:
@@ -60,6 +62,38 @@ def test_markdown_link_parser_matches_code_span_delimiter_length() -> None:
 
     assert [(link.url, text[link.start : link.end]) for link in links] == [
         ("outside.md", "outside.md")
+    ]
+
+
+def test_markdown_link_parser_extracts_plain_formatted_image_alt_text() -> None:
+    links = parse_markdown_links("![**粗体** `代码`](图.png)")
+
+    assert [(link.url, link.text) for link in links] == [("%E5%9B%BE.png", "粗体 代码")]
+
+
+def test_markdown_link_parser_keeps_empty_destinations() -> None:
+    links = parse_markdown_links("[本页]() ![本页图片]()")
+
+    assert [(link.url, link.is_image, link.parse_error, link.text) for link in links] == [
+        ("", False, False, "本页"),
+        ("", True, False, "本页图片"),
+    ]
+
+
+def test_markdown_link_parser_tracks_lf_crlf_and_lone_cr_line_endings() -> None:
+    text = "[第一](first.md)\r\n[损坏](bad target.md)\r[第三](third.md)\n"
+
+    links = parse_markdown_links(text, include_malformed=True)
+
+    assert [(link.url, link.line, link.parse_error) for link in links] == [
+        ("first.md", 1, False),
+        ("bad target.md", 2, True),
+        ("third.md", 3, False),
+    ]
+    assert [text[link.start : link.end] for link in links] == [
+        "first.md",
+        "bad target.md",
+        "third.md",
     ]
 
 
@@ -95,11 +129,12 @@ def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(
     output = result.stdout + result.stderr
     assert "发现 1 个失效链接" in output
     assert "index.md:4" in output
+    assert "失效链接" in output
     assert "missing.md" in output
 
     markdown_report = report.read_text(encoding="utf-8")
     assert markdown_report.startswith("# Markdown 链接检查报告")
-    assert "| `index.md` | 4 | `missing.md` |" in markdown_report
+    assert "| `index.md` | 4 | 失效链接 | `missing.md` |" in markdown_report
     assert "example.invalid" not in markdown_report
 
 
@@ -307,6 +342,7 @@ def test_link_audit_renders_json_and_html_reports() -> None:
     assert issues[0]["line"] == 7
     assert issues[0]["url"] == "missing.md?x=1&y=2"
     assert issues[0]["reason"] == "目标文件不存在"
+    assert issues[0]["text"] == ""
 
     html_report = render_html([issue])
     assert "<table" in html_report.lower()
@@ -320,6 +356,27 @@ def test_link_audit_renders_json_and_html_reports() -> None:
     assert "&lt;img src=&quot;x&quot;&gt;" in escaped_report
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in escaped_report
     assert "&lt;broken&gt;" in escaped_report
+
+
+def test_link_audit_markdown_report_escapes_link_text_html() -> None:
+    report = render_markdown(
+        [LinkIssue("index.md", 1, "missing.md", "目标文件不存在", "<img src=x>")]
+    )
+
+    assert "&lt;img src=x&gt;" in report
+    assert "<img src=x>" not in report
+
+
+def test_link_audit_deduplicates_repeated_reference_links(tmp_path: Path) -> None:
+    source = tmp_path / "docs"
+    source.mkdir()
+    (source / "index.md").write_text(
+        "[首次][ref] [再次][ref]\n\n[ref]: missing.md\n", encoding="utf-8"
+    )
+
+    issues = scan_links(source)
+
+    assert [(issue.url, issue.text) for issue in issues] == [("missing.md", "首次")]
 
 
 def test_link_audit_cli_json_output_only_failed_and_exit_codes(tmp_path: Path) -> None:
@@ -370,6 +427,7 @@ def test_link_audit_cli_json_output_only_failed_and_exit_codes(tmp_path: Path) -
     assert len(failed_issues) == 1
     assert failed_issues[0]["path"] == "index.md"
     assert failed_issues[0]["line"] == 2
+    assert failed_issues[0]["text"] == "broken"
     assert failed_issues[0]["url"] == "missing.md"
 
     json_output = tmp_path / "link-audit.json"
@@ -489,12 +547,14 @@ def test_link_audit_cli_writes_failed_html_and_json_then_passes_after_repairs(
         {
             "path": "index.md",
             "line": 5,
+            "text": "缺失文件",
             "url": "guides/missing.md",
             "reason": "目标文件不存在",
         },
         {
             "path": "index.md",
             "line": 6,
+            "text": "失效锚点",
             "url": "guides/guide.md#%E4%B8%8D%E5%AD%98%E5%9C%A8%E7%9A%84%E5%B0%8F%E8%8A%82",
             "reason": "标题锚点不存在",
         },
@@ -504,6 +564,7 @@ def test_link_audit_cli_writes_failed_html_and_json_then_passes_after_repairs(
     assert "发现 2 个失效链接" in html_report
     assert all(issue["url"] in html_report for issue in expected_issues)
     assert all(issue["reason"] in html_report for issue in expected_issues)
+    assert all(issue["text"] in html_report for issue in expected_issues)
     assert "有效文件" not in html_report
     assert "有效锚点" not in html_report
 

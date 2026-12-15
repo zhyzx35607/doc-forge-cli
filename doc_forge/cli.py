@@ -1270,7 +1270,8 @@ def make_parser() -> argparse.ArgumentParser:
         "link-audit",
         help="离线检查 Markdown 文档中的相对链接和锚点",
         description=(
-            "检查单篇 Markdown 文档或递归检查整个目录，报告失效文件链接、图片和标题锚点所在的文件及行号。\n"
+            "检查单篇 Markdown 文档或递归检查整个目录，报告失效链接的链接文本、源文件和行号。\n"
+            "支持相对文件链接、图片和标题锚点；"
             "默认不访问网络；添加 --check-web 后才检查 HTTP(S) 网页链接。"
             "支持 HTML、JSON、终端和 Markdown 格式。"
         ),

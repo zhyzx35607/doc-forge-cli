@@ -62,6 +62,7 @@ jobs:
       - run: uv run python examples/link_audit/smoke.py
       - name: 检查 Markdown 文件链接和标题锚点
         run: uv run python scripts/smoke_link_check.py
+      - run: uv run python scripts/smoke_markdown_link_check.py
       - name: 检查重复标题与锚点冲突
         run: uv run python scripts/smoke_duplicate_headings.py
       - name: 批量导出 Markdown 表格并回读 CSV
