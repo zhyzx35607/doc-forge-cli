@@ -1,11 +1,11 @@
 .venv/
-.tmp/
+/.tmp
 .tmp-browser-cdp/
 __pycache__/
 .pytest_cache/
 *.py[cod]
 build/
-dist/
+/dist
 *.egg-info/
 
 # Temporary output from real browser smoke checks.

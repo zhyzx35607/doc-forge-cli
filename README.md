@@ -358,6 +358,7 @@ category: 文档入门
 | 生成可勾选的操作手册 | `doc-forge checklist-handbook 清单.md --out 输出目录` |
 | 预览 Markdown 文件迁移 | `doc-forge move-doc 原文件.md 目标文件.md --root 文档目录` |
 | 导出 Word 文档 | `doc-forge docx 文档.md --out 文档.docx` |
+| 批量导出目录中的 Word 文档 | `doc-forge docx-batch <输入目录> --out <输出目录>` |
 | 导出 EPUB 电子书 | `doc-forge 电子书 文档目录 --output 文档.epub` |
 | 批量生成个性化文档 | `doc-forge merge 模板.md 名单.csv --name-field 姓名 --out 输出目录` |
 | 导出 Markdown 表格 | `doc-forge table-export 文档目录 --out csv目录` |
@@ -379,6 +380,14 @@ doc-forge docx examples/docx_export/示例.md \
 ```
 
 `--title` 设置文档属性标题和默认页眉，未指定时使用 Markdown 的首个一级标题或文件名；`--toc` 在正文前添加可更新的目录；`--header` 可指定页眉文字。本地图片路径相对于输入 Markdown 文件解析并嵌入文档；SVG 图片请先转换为 PNG，远程图片请先下载到本地。查看全部选项可运行 `doc-forge docx --help`。完整样稿和检查方法见 [Word 导出示例与说明](examples/docx_export/README.md)。
+
+需要批量导出时，可递归扫描输入目录中的 `.md` 和 `.markdown` 文件（扩展名不区分大小写），将每篇文档分别转换为 DOCX。必须通过 `--out` 指定输出目录，也可使用 `-o` 或 `--output`：
+
+```sh
+doc-forge docx-batch <输入目录> --out <输出目录>
+```
+
+输出目录会自动创建，并保留源文件相对于输入目录的子目录结构，仅将扩展名替换为 `.docx`。终端分别列出成功输出的相对路径、失败源文件的相对路径及原因，最后显示成功和失败总数。单个文件失败不会中断其他转换；有文件失败时返回 `1`，全部成功或未找到 Markdown 文件时返回 `0`；参数或输入目录错误返回 `2`。
 
 ### 链接检查
 
