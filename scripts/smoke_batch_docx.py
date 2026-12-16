@@ -61,6 +61,8 @@ def main() -> None:
 
         result = run_batch(source, output)
         require_success(result)
+        print("--- successful batch CLI output ---")
+        print(result.stdout, end="")
 
         expected_outputs = {"guide.docx", "notes.docx"}
         actual_outputs = {path.name for path in output.glob("*.docx")}
@@ -81,6 +83,10 @@ def main() -> None:
             raise AssertionError("DOCX list content or style does not match")
         if list_item._p.pPr is None or list_item._p.pPr.numPr is None:
             raise AssertionError("DOCX list is missing numbering properties")
+        print(
+            "PASS reopened guide.docx: Heading 1 'Batch Guide', body paragraph, "
+            "and List Bullet item verified"
+        )
 
         notes = Document(output / "notes.docx")
         notes_paragraphs = {paragraph.text: paragraph for paragraph in notes.paragraphs}
@@ -89,13 +95,44 @@ def main() -> None:
             raise AssertionError("Second DOCX heading content or style does not match")
         if "This is the second exported document." not in notes_paragraphs:
             raise AssertionError("Second DOCX body text is missing")
+        print("PASS reopened notes.docx: Heading 1 and body paragraph verified")
+
+        partial_source = scratch / "partial-markdown"
+        partial_source.mkdir()
+        (partial_source / "available.md").write_text(
+            "# Available Document\n\nThis file should still convert.\n",
+            encoding="utf-8",
+        )
+        (partial_source / "missing-image.md").write_text(
+            "# Missing Image\n\n![missing](missing.png)\n",
+            encoding="utf-8",
+        )
+        partial_output = scratch / "partial-docx"
+        partial = run_batch(partial_source, partial_output)
+        print("--- partial-failure batch CLI output ---")
+        print(partial.stdout, end="")
+        if partial.stderr:
+            print(partial.stderr, end="", file=sys.stderr)
+        if partial.returncode != 1:
+            raise AssertionError(
+                f"Expected partial conversion exit code 1, got {partial.returncode}"
+            )
+        if "成功 1 个，失败 1 个" not in partial.stdout:
+            raise AssertionError("Partial conversion summary is missing")
+        if "available.docx" not in partial.stdout or "missing-image.md" not in partial.stdout:
+            raise AssertionError("Partial conversion output paths are missing")
+        if not (partial_output / "available.docx").is_file():
+            raise AssertionError("Successful output was lost after a neighboring failure")
+        if (partial_output / "missing-image.docx").exists():
+            raise AssertionError("Failed conversion unexpectedly left a DOCX file")
+        print("PASS partial failure retained the successful DOCX and reported 1 failure")
 
         missing_source = scratch / "missing"
         failure = run_batch(missing_source, scratch / "failure-output")
         if failure.returncode == 0:
             raise AssertionError("docx-batch unexpectedly succeeded for a missing input directory")
 
-        print("PASS docx-batch exported and verified two DOCX files")
+        print("PASS docx-batch rejected a missing source directory")
 
 
 if __name__ == "__main__":
