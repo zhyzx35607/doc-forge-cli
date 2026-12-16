@@ -2,12 +2,13 @@
 
 Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将单篇文档导出为自包含的 HTML 文件，构建多篇文档的离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
-快速入口：[安装](#安装) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [开发与测试](#开发与测试)
+快速入口：[安装](#安装) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 功能亮点
 
 - **单篇离线 HTML：** 将一篇 Markdown 导出为自包含的 HTML 文件，内嵌样式与本地图片；只需分享一个文件，即可断网双击阅读，无 JavaScript 或 CDN 依赖。
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
+- **离线交付 ZIP：** 将明确选择的 Markdown 原文及其实际引用的本地图片按根目录相对路径打包；先列清单和外部链接报告，不扫描整个目录或下载网络资源。
 - **Markdown 导航页：** 递归整理 Markdown 文档目录，按文件夹层级生成带相对文件链接和标题锚点的 Markdown 导航页；文档标题取首个一级标题，没有一级标题时使用文件名。
 - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
 - **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
@@ -183,6 +184,29 @@ doc-forge catalog examples/frontmatter_catalog --out dist/frontmatter-catalog.ht
 
 打开生成的 HTML，即可离线搜索关键词、按标签筛选；点击条目链接可打开对应的原 Markdown。源目录与输出 HTML 的相对位置会影响这些链接，请在移动或分享文件时一并保留正确的相对位置。
 
+### 离线交付 ZIP
+
+需要保留 Markdown 原文和图片时，安装后在仓库根目录运行以下示例。目前仅支持具备 POSIX 目录描述符能力的平台。`--root` 必须显式指定；输入文档路径相对于该根目录，图片路径相对于引用它的文档解析。`--out` 指定交付 ZIP 的路径，示例将产物和解压目录都放在临时目录中：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-bundle.XXXXXX")"
+doc-forge offline-bundle 离线交付指南.md \
+  --root examples/offline_html --out "$demo_dir/离线交付资料.zip" --dry-run
+doc-forge offline-bundle 离线交付指南.md \
+  --root examples/offline_html --out "$demo_dir/离线交付资料.zip"
+python -m zipfile -e "$demo_dir/离线交付资料.zip" "$demo_dir/解压阅读"
+printf '请用 Markdown 阅读器打开：%s\n' "$demo_dir/解压阅读/离线交付指南.md"
+```
+
+命令先显示所选文档、实际引用图片的资源清单及外部链接报告；`--dry-run` 只检查和报告，不创建 ZIP。示例中的 ZIP 保留 `离线交付指南.md` 与 `assets/交付流程.svg` 的相对位置，文档按原始字节保存，不改写正文或链接。多篇文档需要在命令中逐个列出，例如 `doc-forge offline-bundle 文档.md 章节/安装.md --root 文档目录 --out 交付.zip`。
+
+- **只收集所选内容：** 不扫描整个根目录，不递归收集正文链接中的其他 Markdown 或附件；未选择的文档和附件链接在解压后可能不可用。
+- **缺失和越界会阻断：** 引用的本地图片缺失，或文档、图片实际路径越出根目录时，不生成 ZIP。根内符号链接仅在目标仍位于根内时可用，按引用路径作为普通文件归档。
+- **图片语法限制：** 暂不支持 HTML `srcset` 图片引用；文档包含此类引用时会阻断导出。
+- **外部资源不打包：** 外部网址和远程图片只列入报告，不联网下载，也不加入 ZIP；接收方离线时无法访问它们。
+- **避免覆盖源文件：** 不能将根目录内已存在的文件用作 ZIP 输出覆盖目标。
+- **完整解压后阅读：** ZIP 只包含所选文档和图片，不附清单文件或 HTML 阅读页。保留解压后的目录层级，用支持本地图片的 Markdown 阅读器打开文档；接收方无需安装 Doc Forge，但需要自行准备阅读器。若需要浏览器直接阅读或全文搜索，请使用上方的 HTML 或离线阅读站命令。
+
 ### Markdown 导航页
 
 使用目录模式的 `toc` 递归读取文档目录中的 Markdown 文件，并按子目录层级生成可继续编辑的导航页。每个条目优先使用正文中的首个一级标题；没有一级标题时回退到文件名。链接以输出文件所在位置为基准，指向相应 Markdown 文件，并带上可用的标题锚点。重复运行会更新带有 Doc Forge 标记的导航页；若目标文件不是由 Doc Forge 生成的导航页，则拒绝覆盖。扫描警告会注明相关源文件及行号（可定位时），便于直接检查问题位置。
@@ -262,6 +286,7 @@ category: 文档入门
 | --- | --- |
 | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
+| 打包所选 Markdown 原文及实际引用的本地图片 | `doc-forge offline-bundle 文档.md --root 文档目录 --out 交付.zip` |
 | 从 Markdown 文档目录生成层级导航页 | `doc-forge toc --input-dir 文档目录 --output 导航.md` |
 | 检查没有被其他文档引用的 Markdown 页面 | `doc-forge orphan-pages <文档目录> [--out 报告.md]` |
 | 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |

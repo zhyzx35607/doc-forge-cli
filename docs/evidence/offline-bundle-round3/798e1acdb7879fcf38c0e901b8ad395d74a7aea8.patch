@@ -1,0 +1,1793 @@
+commit 798e1acdb7879fcf38c0e901b8ad395d74a7aea8
+Author:     zhyzx35607 <zhyzx35607@users.noreply.github.com>
+AuthorDate: Tue Dec 15 22:00:24 2026 +0000
+Commit:     zhyzx35607 <zhyzx35607@users.noreply.github.com>
+CommitDate: Tue Dec 15 22:00:24 2026 +0000
+
+    feat(standalone_products): 将 Markdown 与本地图片打包为离线阅读材料
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 0e9c84ffa924e2a1cb8cff9aed551a5a946c65fd..e1333ecf30a8d527f93601aaacfcc23c9d8a3bd4 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -52,6 +52,7 @@ jobs:
+       - run: uv run python scripts/smoke_split_chapters.py --cold-start --output .tmp/split-chapters
+       - run: uv run python scripts/smoke_assemble_handbook.py --clean-install
+       - run: uv run python scripts/smoke_section_extract.py
++      - run: uv run python scripts/smoke_offline_document_bundle.py
+       - run: uv run python examples/link_audit/smoke.py
+       - name: 检查链接审计 CLI 的定位与修复结果
+         run: uv run python scripts/smoke_link_audit.py
+diff --git a/.tmp b/.tmp
+new file mode 120000
+index 0000000000000000000000000000000000000000..5e5a5d2f52652f4463693408c37a30d8ce974f45
+--- /dev/null
++++ b/.tmp
+@@ -0,0 +1 @@
++/data/factory-tmp/auto-20261220-docforge-offline-bundle
+\ No newline at end of file
+diff --git a/README.md b/README.md
+index 4c6c1ed08437caf6c4f5b291faae6fed24647761..bf126a32b823f342a662dc7bced3fffbc0ca99bf 100644
+--- a/README.md
++++ b/README.md
+@@ -2,12 +2,13 @@
+ 
+ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将单篇文档导出为自包含的 HTML 文件，构建多篇文档的离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
+ 
+-快速入口：[安装](#安装) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [开发与测试](#开发与测试)
++快速入口：[安装](#安装) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+ 
+ ## 功能亮点
+ 
+ - **单篇离线 HTML：** 将一篇 Markdown 导出为自包含的 HTML 文件，内嵌样式与本地图片；只需分享一个文件，即可断网双击阅读，无 JavaScript 或 CDN 依赖。
+ - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
++- **离线交付 ZIP：** 将明确选择的 Markdown 原文及其实际引用的本地图片按根目录相对路径打包；先列清单和外部链接报告，不扫描整个目录或下载网络资源。
+ - **Markdown 导航页：** 递归整理 Markdown 文档目录，按文件夹层级生成带相对文件链接和标题锚点的 Markdown 导航页；文档标题取首个一级标题，没有一级标题时使用文件名。
+ - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
+ - **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
+@@ -183,6 +184,29 @@ doc-forge catalog examples/frontmatter_catalog --out dist/frontmatter-catalog.ht
+ 
+ 打开生成的 HTML，即可离线搜索关键词、按标签筛选；点击条目链接可打开对应的原 Markdown。源目录与输出 HTML 的相对位置会影响这些链接，请在移动或分享文件时一并保留正确的相对位置。
+ 
++### 离线交付 ZIP
++
++需要保留 Markdown 原文和图片时，安装后在仓库根目录运行以下示例。目前仅支持具备 POSIX 目录描述符能力的平台。`--root` 必须显式指定；输入文档路径相对于该根目录，图片路径相对于引用它的文档解析。`--out` 指定交付 ZIP 的路径，示例将产物和解压目录都放在临时目录中：
++
++```sh
++demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-bundle.XXXXXX")"
++doc-forge offline-bundle 离线交付指南.md \
++  --root examples/offline_html --out "$demo_dir/离线交付资料.zip" --dry-run
++doc-forge offline-bundle 离线交付指南.md \
++  --root examples/offline_html --out "$demo_dir/离线交付资料.zip"
++python -m zipfile -e "$demo_dir/离线交付资料.zip" "$demo_dir/解压阅读"
++printf '请用 Markdown 阅读器打开：%s\n' "$demo_dir/解压阅读/离线交付指南.md"
++```
++
++命令先显示所选文档、实际引用图片的资源清单及外部链接报告；`--dry-run` 只检查和报告，不创建 ZIP。示例中的 ZIP 保留 `离线交付指南.md` 与 `assets/交付流程.svg` 的相对位置，文档按原始字节保存，不改写正文或链接。多篇文档需要在命令中逐个列出，例如 `doc-forge offline-bundle 文档.md 章节/安装.md --root 文档目录 --out 交付.zip`。
++
++- **只收集所选内容：** 不扫描整个根目录，不递归收集正文链接中的其他 Markdown 或附件；未选择的文档和附件链接在解压后可能不可用。
++- **缺失和越界会阻断：** 引用的本地图片缺失，或文档、图片实际路径越出根目录时，不生成 ZIP。根内符号链接仅在目标仍位于根内时可用，按引用路径作为普通文件归档。
++- **图片语法限制：** 暂不支持 HTML `srcset` 图片引用；文档包含此类引用时会阻断导出。
++- **外部资源不打包：** 外部网址和远程图片只列入报告，不联网下载，也不加入 ZIP；接收方离线时无法访问它们。
++- **避免覆盖源文件：** 不能将根目录内已存在的文件用作 ZIP 输出覆盖目标。
++- **完整解压后阅读：** ZIP 只包含所选文档和图片，不附清单文件或 HTML 阅读页。保留解压后的目录层级，用支持本地图片的 Markdown 阅读器打开文档；接收方无需安装 Doc Forge，但需要自行准备阅读器。若需要浏览器直接阅读或全文搜索，请使用上方的 HTML 或离线阅读站命令。
++
+ ### Markdown 导航页
+ 
+ 使用目录模式的 `toc` 递归读取文档目录中的 Markdown 文件，并按子目录层级生成可继续编辑的导航页。每个条目优先使用正文中的首个一级标题；没有一级标题时回退到文件名。链接以输出文件所在位置为基准，指向相应 Markdown 文件，并带上可用的标题锚点。重复运行会更新带有 Doc Forge 标记的导航页；若目标文件不是由 Doc Forge 生成的导航页，则拒绝覆盖。扫描警告会注明相关源文件及行号（可定位时），便于直接检查问题位置。
+@@ -262,6 +286,7 @@ category: 文档入门
+ | --- | --- |
+ | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
+ | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
++| 打包所选 Markdown 原文及实际引用的本地图片 | `doc-forge offline-bundle 文档.md --root 文档目录 --out 交付.zip` |
+ | 从 Markdown 文档目录生成层级导航页 | `doc-forge toc --input-dir 文档目录 --output 导航.md` |
+ | 检查没有被其他文档引用的 Markdown 页面 | `doc-forge orphan-pages <文档目录> [--out 报告.md]` |
+ | 生成可搜索、可按标签筛选的 Front Matter HTML 目录 | `doc-forge catalog 文档目录 --out 输出.html` |
+diff --git a/dist b/dist
+new file mode 120000
+index 0000000000000000000000000000000000000000..202ec6cc4dde51d97ac7aed0bac311cd4478c8eb
+--- /dev/null
++++ b/dist
+@@ -0,0 +1 @@
++/data/factory-tmp/auto-20261220-docforge-offline-bundle/dist
+\ No newline at end of file
+diff --git a/doc_forge/cli.py b/doc_forge/cli.py
+index 096e9af66646e975783c276c5e6d7f69d1195d19..60fc5690789eaf55c35c1eb9c52dff9f6586e030 100644
+--- a/doc_forge/cli.py
++++ b/doc_forge/cli.py
+@@ -208,6 +208,42 @@ def _html_site(args: argparse.Namespace) -> int:
+     return 0
+ 
+ 
++def _offline_bundle(args: argparse.Namespace) -> int:
++    from doc_forge.offline_bundle import inspect_bundle, write_bundle
++
++    plan = inspect_bundle(args.source, root=args.root)
++    print("导出前检查清单：")
++    print(f"打包根目录：{plan.root}")
++    for label, files in (("Markdown 文档", plan.documents), ("本地图片", plan.images)):
++        print(f"{label}（{len(files)} 项）：")
++        for resource in files:
++            print(f"  - {resource.path}")
++        if not files:
++            print("  无")
++    for label, references in (
++        ("缺失图片", plan.missing),
++        ("被拒绝资源", plan.rejected),
++        ("未打包链接", plan.omitted_links),
++    ):
++        print(f"{label}（{len(references)} 项）：")
++        for reference in references:
++            print(f"  - {reference.source} → {reference.target}：{reference.reason}")
++        if not references:
++            print("  无")
++    if plan.omitted_links:
++        print("未打包链接不会随包保存；外部链接或网络图片仍需网络，不能保证完整离线阅读。")
++    if not plan.complete:
++        raise ValueError("存在缺失图片或被拒绝资源，未生成 ZIP；请先修复上述问题")
++    if args.dry_run:
++        print("检查完成，未生成 ZIP（--dry-run）。")
++        return 0
++
++    output = write_bundle(plan, args.out)
++    print(f"已生成 Markdown 本地资源包：{output}")
++    print("请先解压 ZIP，再用支持 Markdown 的阅读器打开文档；保留解压后的目录结构。")
++    return 0
++
++
+ def _reading_site(args: argparse.Namespace) -> int:
+     from doc_forge.reading_site import build_reading_site
+ 
+@@ -869,6 +905,7 @@ def make_parser() -> argparse.ArgumentParser:
+         description=(
+             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
+             "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
++            "将指定 Markdown 及根目录内引用的本地图片打包为 ZIP，"
+             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
+             "生成 Markdown 文档元数据目录和简体中文术语表，按指定顺序汇编 Markdown 章节，"
+             "生成 Markdown 文档导航页、按唯一标识提取章节、检查孤立页面，或用 CSV 名单批量生成个性化文档。"
+@@ -1133,6 +1170,41 @@ def make_parser() -> argparse.ArgumentParser:
+     )
+     html_site.set_defaults(handler=_html_site)
+ 
++    offline_bundle = commands.add_parser(
++        "offline-bundle",
++        help="将指定 Markdown 和引用的本地图片打包为 ZIP",
++        description=(
++            "检查一篇或多篇 Markdown 文档，先列出文档、本地图片、缺失图片、被拒绝资源和未打包链接，"
++            "再将指定文档和根目录内引用的本地图片打包为 ZIP。"
++            "仅收集明确指定的文档，不递归收集正文链接到的其他文档或附件，不访问网络。"
++            "缺失图片或被拒绝资源会阻止导出；外部链接或网络图片仍需网络，不能保证完整离线阅读。"
++        ),
++        epilog=(
++            "示例：doc-forge offline-bundle 文档.md --root 项目目录 --out 本地资源包.zip\n"
++            "      doc-forge offline-bundle 文档.md 其他文档.md --root 项目目录 --out 本地资源包.zip\n"
++            "      doc-forge offline-bundle 文档.md --root 项目目录 --out 本地资源包.zip --dry-run\n"
++            "解压 ZIP 后，用支持 Markdown 的阅读器打开文档；请保留解压后的目录结构。"
++        ),
++        formatter_class=argparse.RawDescriptionHelpFormatter,
++    )
++    offline_bundle.add_argument(
++        "source",
++        nargs="+",
++        type=Path,
++        metavar="文档",
++        help="明确指定的一篇或多篇 UTF-8 Markdown 文档；相对路径基于 --root，而非当前工作目录",
++    )
++    offline_bundle.add_argument(
++        "--root", required=True, type=Path, metavar="根目录", help="允许收集文档和本地图片的根目录"
++    )
++    offline_bundle.add_argument(
++        "--out", required=True, type=Path, metavar="压缩包", help="输出的 ZIP 文件路径，不得覆盖根目录内已有文件"
++    )
++    offline_bundle.add_argument(
++        "--dry-run", action="store_true", help="只检查并显示清单，不写入 ZIP；缺失或拒绝项仍视为失败"
++    )
++    offline_bundle.set_defaults(handler=_offline_bundle)
++
+     site = commands.add_parser(
+         "site",
+         help="将 Markdown 目录生成可搜索的离线阅读站",
+diff --git a/doc_forge/offline_bundle/__init__.py b/doc_forge/offline_bundle/__init__.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3cb11821f58e5fb0e7a001b1d0f5c381e9a6218
+--- /dev/null
++++ b/doc_forge/offline_bundle/__init__.py
+@@ -0,0 +1,481 @@
++"""检查并导出保留原始相对引用的 Markdown 离线资源包。"""
++
++from __future__ import annotations
++
++import errno
++import os
++import re
++import secrets
++import shutil
++import stat
++import tempfile
++import zipfile
++from collections.abc import Iterable, Iterator
++from contextlib import contextmanager
++from dataclasses import dataclass
++from html.parser import HTMLParser
++from pathlib import Path, PurePosixPath, PureWindowsPath
++from typing import BinaryIO
++from urllib.parse import unquote, urlsplit
++
++from markdown_it import MarkdownIt
++
++from doc_forge.render import MARKDOWN_SUFFIXES
++
++
++@dataclass(frozen=True)
++class BundleFile:
++    """已验证文件的归档路径与原始字节快照。"""
++
++    path: str
++    data: bytes
++
++
++@dataclass(frozen=True)
++class BundleReference:
++    """未能打包的引用及其中文原因。"""
++
++    source: str
++    target: str
++    reason: str
++
++
++@dataclass(frozen=True)
++class BundlePlan:
++    """检查结果；写入阶段不再读取任何源文件。"""
++
++    root: Path
++    documents: tuple[BundleFile, ...]
++    images: tuple[BundleFile, ...]
++    missing: tuple[BundleReference, ...]
++    rejected: tuple[BundleReference, ...]
++    omitted_links: tuple[BundleReference, ...]
++
++    @property
++    def complete(self) -> bool:
++        return not self.missing and not self.rejected
++
++
++class _HTMLImages(HTMLParser):
++    def __init__(self, images: list[str], links: list[str], srcsets: list[str]) -> None:
++        super().__init__(convert_charrefs=True)
++        self.images = images
++        self.links = links
++        self.srcsets = srcsets
++        self.raw_text_tag: str | None = None
++
++    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
++        if self.raw_text_tag is not None:
++            return
++        if tag in {"script", "style"}:
++            self.raw_text_tag = tag
++            return
++        attributes: dict[str, str | None] = {}
++        for name, value in attrs:
++            attributes.setdefault(name, value)
++        if tag in {"img", "source"} and "srcset" in attributes:
++            self.srcsets.append(attributes["srcset"] or "")
++        if tag == "img":
++            self.images.append(attributes.get("src") or "")
++        elif tag == "a" and "href" in attributes:
++            self.links.append(attributes["href"] or "")
++
++    def handle_endtag(self, tag: str) -> None:
++        if tag == self.raw_text_tag:
++            self.raw_text_tag = None
++
++    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
++        self.handle_starttag(tag, attrs)
++
++
++def _absolute(path: Path) -> Path:
++    return Path(os.path.abspath(path))
++
++
++def _archive_name(path: str) -> str:
++    pure = PurePosixPath(path)
++    if (
++        not path
++        or pure.is_absolute()
++        or pure.as_posix() != path
++        or any(part in {".", ".."} for part in pure.parts)
++        or "\\" in path
++        or ":" in path
++        or any(ord(character) < 32 or ord(character) == 127 for character in path)
++    ):
++        raise ValueError(f"归档文件路径不安全：{path}")
++    return path
++
++
++def _inside(path: Path, root: Path) -> bool:
++    return path.is_relative_to(root)
++
++
++def _references(text: str) -> tuple[list[str], list[str], list[str]]:
++    markdown = MarkdownIt("default", {"html": True})
++    markdown.validateLink = lambda target: True
++    pending = list(reversed(markdown.parse(text)))
++    images: list[str] = []
++    links: list[str] = []
++    srcsets: list[str] = []
++    parser = _HTMLImages(images, links, srcsets)
++    while pending:
++        token = pending.pop()
++        if token.type == "image":
++            if parser.raw_text_tag is None:
++                images.append(token.attrGet("src") or "")
++            continue
++        if token.children:
++            pending.extend(reversed(token.children))
++        if token.type == "link_open" and parser.raw_text_tag is None:
++            links.append(token.attrGet("href") or "")
++        elif token.type in {"html_inline", "html_block"}:
++            parser.feed(token.content)
++    parser.close()
++    return images, links, srcsets
++
++
++def _local_path(target: str, document: Path, root: Path) -> tuple[Path | None, str | None]:
++    try:
++        parsed = urlsplit(target)
++    except ValueError:
++        return None, "引用地址格式无效"
++    if re.match(r"^[A-Za-z]:", target) or target.startswith("\\"):
++        return None, "不允许使用绝对本地路径"
++    if parsed.scheme.lower() == "file":
++        return None, "不允许使用 file: 本地文件地址"
++    if parsed.scheme or parsed.netloc:
++        return None, None
++    try:
++        decoded = unquote(parsed.path, errors="strict")
++    except UnicodeError:
++        return None, "本地路径编码无效"
++    if not decoded:
++        return None, "引用未指定本地文件路径"
++    if Path(decoded).is_absolute() or PureWindowsPath(decoded).drive:
++        return None, "不允许使用绝对本地路径"
++    if "\\" in decoded or any(ord(character) < 32 or ord(character) == 127 for character in decoded):
++        return None, "本地路径包含不安全字符"
++    candidate = _absolute(document.parent / decoded)
++    if not _inside(candidate, root):
++        return None, "本地路径超出指定根目录"
++    try:
++        _archive_name(candidate.relative_to(root).as_posix())
++    except ValueError:
++        return None, "本地路径不能安全地存入归档"
++    return candidate, None
++
++
++def _resolved_file(path: Path, root: Path) -> tuple[Path | None, str | None]:
++    try:
++        resolved = path.resolve()
++        if not _inside(resolved, root):
++            return None, "符号链接的真实目标超出指定根目录"
++        if not resolved.is_file():
++            return None, None
++    except (OSError, RuntimeError, ValueError):
++        return None, "无法安全解析本地文件路径"
++    return resolved, None
++
++
++def _require_descriptors(*, writing: bool = False) -> None:
++    required = {os.open}
++    if writing:
++        required.update({os.mkdir, os.stat, os.unlink, os.rename, os.link})
++    if (
++        os.name != "posix"
++        or not all(hasattr(os, flag) for flag in ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK"))
++        or not required.issubset(os.supports_dir_fd)
++        or writing and not {os.stat, os.link}.issubset(os.supports_follow_symlinks)
++    ):
++        raise ValueError("当前平台不支持固定目录描述符与禁止跟随符号链接，无法安全处理离线资源包")
++
++
++@contextmanager
++def _directory_descriptor(path: Path, *, create: bool = False) -> Iterator[int]:
++    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
++    descriptor = os.open(path.anchor, flags)
++    try:
++        for component in path.parts[1:]:
++            if create:
++                try:
++                    os.mkdir(component, dir_fd=descriptor)
++                except FileExistsError:
++                    pass
++            child = os.open(component, flags, dir_fd=descriptor)
++            os.close(descriptor)
++            descriptor = child
++        yield descriptor
++    finally:
++        os.close(descriptor)
++
++
++def _snapshot(path: Path, root: Path, root_descriptor: int) -> tuple[bytes | None, str | None]:
++    resolved, reason = _resolved_file(path, root)
++    if resolved is None:
++        return None, reason
++    parent_descriptor = os.dup(root_descriptor)
++    try:
++        relative = resolved.relative_to(root)
++        for component in relative.parts[:-1]:
++            child = os.open(
++                component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_descriptor
++            )
++            os.close(parent_descriptor)
++            parent_descriptor = child
++        descriptor = os.open(
++            relative.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent_descriptor
++        )
++        try:
++            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
++                return None, None
++            with os.fdopen(descriptor, "rb", closefd=False) as stream:
++                return stream.read(), None
++        finally:
++            os.close(descriptor)
++    except FileNotFoundError:
++        return None, None
++    except (OSError, ValueError):
++        return None, "无法通过固定根目录安全读取本地文件"
++    finally:
++        os.close(parent_descriptor)
++
++
++def inspect_bundle(sources: Iterable[Path], *, root: Path) -> BundlePlan:
++    """只检查选定文档与实际图片引用，并封存根内文件的原始字节。"""
++    _require_descriptors()
++    lexical_root = _absolute(Path(root))
++    try:
++        resolved_root = lexical_root.resolve()
++        if not resolved_root.is_dir():
++            raise ValueError("指定根目录不存在或不是目录")
++    except (OSError, RuntimeError) as error:
++        raise ValueError("无法读取指定根目录") from error
++
++    try:
++        with _directory_descriptor(resolved_root) as root_descriptor:
++            return _inspect_files(sources, lexical_root, resolved_root, root_descriptor)
++    except (NotImplementedError, TypeError) as error:
++        raise ValueError("当前平台不支持固定目录描述符，无法安全读取源文件") from error
++    except OSError as error:
++        raise ValueError("无法安全打开指定根目录") from error
++
++
++def _inspect_files(
++    sources: Iterable[Path], lexical_root: Path, resolved_root: Path, root_descriptor: int
++) -> BundlePlan:
++    documents: dict[str, BundleFile] = {}
++    document_paths: dict[str, Path] = {}
++    images: dict[str, BundleFile] = {}
++    missing: list[BundleReference] = []
++    rejected: list[BundleReference] = []
++    omitted: list[BundleReference] = []
++    pending_links: list[tuple[str, Path, str]] = []
++
++    for source in sources:
++        source_path = Path(source)
++        document = _absolute(source_path if source_path.is_absolute() else lexical_root / source_path)
++        if not _inside(document, lexical_root):
++            raise ValueError(f"Markdown 文档超出指定根目录：{source}")
++        name = _archive_name(document.relative_to(lexical_root).as_posix())
++        if document.suffix.lower() not in MARKDOWN_SUFFIXES:
++            raise ValueError(f"输入文件不是 Markdown 文档：{name}")
++        if name in documents:
++            continue
++        data, reason = _snapshot(document, resolved_root, root_descriptor)
++        if reason:
++            raise ValueError(f"Markdown 文档被拒绝：{name}；{reason}")
++        if data is None:
++            raise ValueError(f"Markdown 文档不存在或不是普通文件：{name}")
++        try:
++            data.decode("utf-8-sig")
++        except UnicodeError as error:
++            raise ValueError(f"Markdown 文档不是有效的 UTF-8 文本：{name}") from error
++        documents[name] = BundleFile(name, data)
++        document_paths[name] = document
++
++    if not documents:
++        raise ValueError("至少需要指定一份 Markdown 文档")
++
++    for name, document in document_paths.items():
++        image_targets, link_targets, srcsets = _references(documents[name].data.decode("utf-8-sig"))
++        rejected.extend(
++            BundleReference(name, target, "暂不支持 HTML srcset 图片引用，无法确认离线资源完整性")
++            for target in srcsets
++        )
++        pending_links.extend((name, document, target) for target in link_targets)
++        for target in image_targets:
++            candidate, reason = _local_path(target, document, lexical_root)
++            reference = BundleReference(name, target, reason or "外部图片未打包，不访问网络或读取外部地址")
++            if candidate is None:
++                (rejected if reason else omitted).append(reference)
++                continue
++            image_name = candidate.relative_to(lexical_root).as_posix()
++            if image_name in documents or image_name in images:
++                continue
++            data, reason = _snapshot(candidate, resolved_root, root_descriptor)
++            if reason:
++                rejected.append(BundleReference(name, target, reason))
++                continue
++            if data is None:
++                missing.append(BundleReference(name, target, "本地图片缺失或目标不是普通文件"))
++                continue
++            images[image_name] = BundleFile(image_name, data)
++
++    included = documents.keys() | images.keys()
++    for source_name, document, target in pending_links:
++        if not target or target.startswith("#"):
++            continue
++        candidate, reason = _local_path(target, document, lexical_root)
++        if candidate is not None:
++            name = candidate.relative_to(lexical_root).as_posix()
++            if name in included:
++                continue
++            resolved, file_reason = _resolved_file(candidate, resolved_root)
++            if file_reason:
++                reason = f"{file_reason}，链接未打包"
++            elif resolved is None:
++                reason = "本地链接目标缺失或不是普通文件，未打包"
++            else:
++                reason = "正文链接目标未打包；仅收集指定文档与实际图片，不递归收集文档或附件"
++        elif reason:
++            reason = f"{reason}，链接未打包"
++        else:
++            reason = "外部链接未打包，不访问网络或读取外部地址"
++        omitted.append(BundleReference(source_name, target, reason))
++
++    return BundlePlan(
++        resolved_root,
++        tuple(documents.values()),
++        tuple(images.values()),
++        tuple(dict.fromkeys(missing)),
++        tuple(dict.fromkeys(rejected)),
++        tuple(dict.fromkeys(omitted)),
++    )
++
++
++def _output_path(output: Path) -> Path:
++    lexical = _absolute(Path(output))
++    try:
++        if not lexical.name:
++            raise ValueError("输出路径不能是目录")
++        return lexical.parent.resolve() / lexical.name
++    except (OSError, RuntimeError) as error:
++        raise ValueError("无法安全解析 ZIP 输出路径") from error
++
++
++def _check_output(plan: BundlePlan, destination: Path, descriptor: int) -> None:
++    try:
++        status = os.stat(destination.name, dir_fd=descriptor, follow_symlinks=False)
++    except FileNotFoundError:
++        return
++    if stat.S_ISLNK(status.st_mode):
++        raise ValueError("输出路径不能是符号链接")
++    if stat.S_ISDIR(status.st_mode):
++        raise ValueError("输出路径不能是目录")
++    if not stat.S_ISREG(status.st_mode):
++        raise ValueError("输出路径不是普通文件")
++    if _inside(destination, plan.root):
++        raise ValueError("输出不能覆盖根目录内已有的源文件")
++
++
++@contextmanager
++def _temporary_zip(descriptor: int, prefix: str) -> Iterator[tuple[str, BinaryIO]]:
++    for attempt in range(100):
++        name = f"{prefix}{secrets.token_hex(12)}.zip"
++        try:
++            temporary = os.open(
++                name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=descriptor
++            )
++        except FileExistsError:
++            continue
++        break
++    else:
++        raise ValueError("无法创建唯一的 ZIP 临时文件")
++    try:
++        with os.fdopen(temporary, "w+b", closefd=False) as stream:
++            yield name, stream
++    finally:
++        os.close(temporary)
++        try:
++            os.unlink(name, dir_fd=descriptor)
++        except FileNotFoundError:
++            pass
++
++
++def _install_archive(
++    plan: BundlePlan,
++    source: str,
++    source_descriptor: int,
++    destination: Path,
++    destination_descriptor: int,
++) -> None:
++    _check_output(plan, destination, destination_descriptor)
++    if _inside(destination, plan.root):
++        os.link(
++            source,
++            destination.name,
++            src_dir_fd=source_descriptor,
++            dst_dir_fd=destination_descriptor,
++            follow_symlinks=False,
++        )
++    else:
++        os.replace(
++            source, destination.name, src_dir_fd=source_descriptor, dst_dir_fd=destination_descriptor
++        )
++
++
++def write_bundle(plan: BundlePlan, output: Path) -> Path:
++    """仅将检查阶段的字节快照写成 ZIP，失败时保留原有输出。"""
++    if not plan.complete:
++        raise ValueError("存在缺失或被拒绝的本地图片，不能生成离线资源包")
++    _require_descriptors(writing=True)
++    destination = _output_path(output)
++    files = (*plan.documents, *plan.images)
++    names: set[str] = set()
++    for entry in files:
++        name = _archive_name(entry.path)
++        if name in names:
++            raise ValueError(f"资源包内存在重复文件路径：{name}")
++        if not isinstance(entry.data, bytes):
++            raise ValueError(f"资源包文件缺少原始字节快照：{name}")
++        names.add(name)
++
++    try:
++        with _directory_descriptor(destination.parent, create=True) as destination_descriptor:
++            _check_output(plan, destination, destination_descriptor)
++            temporary_root = Path(tempfile.gettempdir()).resolve()
++            with _directory_descriptor(temporary_root) as temporary_descriptor:
++                with _temporary_zip(temporary_descriptor, "doc-forge-offline-") as (temporary, stream):
++                    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
++                        for entry in files:
++                            info = zipfile.ZipInfo(entry.path)
++                            info.create_system = 3
++                            info.external_attr = (stat.S_IFREG | 0o644) << 16
++                            info.compress_type = zipfile.ZIP_DEFLATED
++                            archive.writestr(info, entry.data)
++                    stream.flush()
++                    try:
++                        _install_archive(
++                            plan, temporary, temporary_descriptor, destination, destination_descriptor
++                        )
++                    except OSError as error:
++                        if error.errno != errno.EXDEV:
++                            raise
++                        with _temporary_zip(destination_descriptor, ".doc-forge-offline-") as (
++                            transfer, transfer_stream
++                        ):
++                            stream.seek(0)
++                            shutil.copyfileobj(stream, transfer_stream)
++                            transfer_stream.flush()
++                            _install_archive(
++                                plan, transfer, destination_descriptor, destination, destination_descriptor
++                            )
++    except (NotImplementedError, TypeError) as error:
++        raise ValueError("当前平台不支持固定目录描述符，无法安全替换 ZIP 输出") from error
++    except OSError as error:
++        raise ValueError("无法写入或原子替换 ZIP 输出文件") from error
++    return destination
++
++
++__all__ = ["BundleFile", "BundleReference", "BundlePlan", "inspect_bundle", "write_bundle"]
+diff --git a/scripts/smoke_offline_document_bundle.py b/scripts/smoke_offline_document_bundle.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e61aba45daf540336d13d42ecf25a2ce2489978
+--- /dev/null
++++ b/scripts/smoke_offline_document_bundle.py
+@@ -0,0 +1,396 @@
++#!/usr/bin/env python3
++"""通过真实 CLI 检查 Markdown 离线资源包，全部临时文件位于 TMPDIR。"""
++
++from __future__ import annotations
++
++import base64
++import os
++import socket
++import stat
++import subprocess
++import sys
++import tempfile
++import threading
++import zipfile
++from html.parser import HTMLParser
++from http.server import BaseHTTPRequestHandler, HTTPServer
++from pathlib import Path, PurePosixPath
++from urllib.parse import quote, unquote, urlsplit
++
++from markdown_it import MarkdownIt
++
++
++ROOT = Path(__file__).resolve().parents[1]
++SOURCE_NAMES = ("文档/入门.md", "章节/安装.md", "章节/安装别名.md")
++IMAGE_NAMES = (
++    "图片/嵌套/架构图.svg",
++    "图片/截图 例图.png",
++    "图片/HTML示意图.svg",
++    "图片/别名.svg",
++)
++SECRET = b"OFFLINE_BUNDLE_OUTSIDE_SECRET_MUST_NOT_LEAK"
++SourceSnapshot = dict[str, tuple[str, bytes | str]]
++
++
++def require(condition: bool, message: str) -> None:
++    if not condition:
++        raise RuntimeError(message)
++
++
++def snapshot(root: Path) -> SourceSnapshot:
++    result: SourceSnapshot = {}
++    for path in root.rglob("*"):
++        name = path.relative_to(root).as_posix()
++        if path.is_symlink():
++            result[name] = ("符号链接", os.readlink(path))
++        elif path.is_file():
++            result[name] = ("普通文件", path.read_bytes())
++        elif path.is_dir():
++            result[name] = ("目录", "")
++        else:
++            raise RuntimeError(f"源目录包含非预期文件类型：{name}")
++    return result
++
++
++class NetworkObserver(HTTPServer):
++    def __init__(self) -> None:
++        self.contacts: list[tuple[str, int]] = []
++        super().__init__(("127.0.0.1", 0), BaseHTTPRequestHandler)
++
++    def get_request(self) -> tuple[socket.socket, tuple[str, int]]:
++        connection, address = super().get_request()
++        connection.settimeout(1)
++        self.contacts.append(address)
++        return connection, address
++
++
++class ImageReferences(HTMLParser):
++    def __init__(self) -> None:
++        super().__init__(convert_charrefs=True)
++        self.targets: list[str] = []
++
++    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
++        if tag == "img":
++            self.targets.append(dict(attrs).get("src") or "")
++
++    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
++        self.handle_starttag(tag, attrs)
++
++
++def actual_images(data: bytes) -> list[str]:
++    markdown = MarkdownIt("default", {"html": True})
++    markdown.validateLink = lambda target: True
++    parser = ImageReferences()
++    parser.feed(markdown.render(data.decode("utf-8-sig")))
++    parser.close()
++    return parser.targets
++
++
++def write_source(root: Path, name: str, content: str | bytes) -> None:
++    destination = root / name
++    destination.parent.mkdir(parents=True, exist_ok=True)
++    destination.write_bytes(content.encode("utf-8") if isinstance(content, str) else content)
++
++
++def create_sources(work: Path, network: str) -> tuple[Path, Path, Path]:
++    root = work / "文档根目录"
++    outside = work / "根外隔离"
++    current = work / "根外工作目录"
++    for directory in (root, outside, current):
++        directory.mkdir()
++    write_source(outside, "秘密.svg", SECRET)
++    write_source(outside, "秘密文档.md", b"# " + SECRET + b"\n")
++    write_source(current, "文档/入门.md", "# 不应读取工作目录同名文档\n\n![缺失](不应读取.png)\n")
++
++    picture = '<svg xmlns="http://www.w3.org/2000/svg"><text>中文架构图</text></svg>\n'
++    write_source(root, IMAGE_NAMES[0], picture)
++    write_source(
++        root,
++        IMAGE_NAMES[1],
++        base64.b64decode(
++            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
++        ),
++    )
++    write_source(root, IMAGE_NAMES[2], picture.replace("架构", "HTML"))
++    write_source(root, "图片/未使用.svg", picture.replace("架构", "未使用"))
++    (root / IMAGE_NAMES[3]).symlink_to("嵌套/架构图.svg")
++    (root / "图片/越界别名.svg").symlink_to(outside / "秘密.svg")
++
++    first = f'''# 中文离线入门
++
++![架构图](../图片/嵌套/架构图.svg "中文标题")
++![重复完整引用](../图片/嵌套/架构图.svg)
++![编码中文路径]({quote('../图片/嵌套/架构图.svg')}?版本=一#示意)
++![引用图片][截图]
++[![嵌套图片](../图片/嵌套/架构图.svg)](../章节/安装.md)
++
++行内 HTML：<img src="../图片/HTML示意图.svg?尺寸=一&amp;主题=二" alt="中文示意">。
++
++<div>
++<img src="../图片/HTML示意图.svg" alt="块级示意" />
++</div>
++
++[所选安装文档](../章节/安装.md)
++[不应递归的文档](../未选文档.md)
++[不应收集的附件](../附件/说明.txt)
++<a href="../附件/说明.txt">HTML 附件链接</a>
++[外部页面]({network}/network-page.html)
++![网络图片]({network}/network-image.png)
++![协议相对图片]({network.removeprefix('http:')}/protocol-image.png)
++![其他协议图片]({network.replace('http:', 'ftp:')}/other-image.png)
++![内嵌数据图片](data:image/png;base64,AA==)
++
++行内代码：`![不应解析](../图片/行内缺失.png)`。
++
++```markdown
++![围栏内缺失图片](../图片/围栏缺失.png)
++<img src="../图片/围栏HTML缺失.svg">
++```
++
++    ![缩进代码缺失图片](../图片/缩进缺失.png)
++
++[截图]: <../图片/截图 例图.png> "引用标题"
++[未使用定义]: ../图片/未使用.svg
++[未使用缺失定义]: ../图片/定义缺失.svg
++'''
++    write_source(root, SOURCE_NAMES[0], b"\xef\xbb\xbf" + first.replace("\n", "\r\n").encode("utf-8"))
++    write_source(
++        root,
++        SOURCE_NAMES[1],
++        '# 中文安装\n\n![复用图片](../图片/嵌套/架构图.svg)\n\n'
++        '![根内符号链接](../图片/别名.svg)\n\n![再次引用][截图]\n\n'
++        '[截图]: <../图片/截图 例图.png> "第二篇标题"\n',
++    )
++    (root / SOURCE_NAMES[2]).symlink_to("安装.md")
++    write_source(root, "未选文档.md", "# 不应递归\n\n![递归会失败](递归缺失.png)\n")
++    write_source(root, "附件/说明.txt", "仅为普通附件，不能随正文链接递归收集。\n")
++
++    failures = {
++        "缺失": f"![缺失图片](../图片/实际缺失.png)\n\n[外链]({network}/missing-page.html)\n",
++        "根外": "![根外图片](../../根外隔离/秘密.svg)\n",
++        "绝对路径": f"![绝对本地图片](<{outside / '秘密.svg'}>)\n",
++        "文件协议": f"![文件协议图片]({(outside / '秘密.svg').as_uri()})\n",
++        "符号链接": "![越界符号链接](../图片/越界别名.svg)\n",
++        "响应式图片": '<img src="../图片/嵌套/架构图.svg" srcset="../图片/未使用.svg 2x">\n',
++    }
++    for name, body in failures.items():
++        write_source(root, f"失败/{name}.md", f"# {name}应阻止生成\n\n{body}")
++    (root / "失败/根外文档.md").symlink_to(outside / "秘密文档.md")
++    return root, outside, current
++
++
++def run_cli(
++    sources: tuple[str, ...],
++    *,
++    root: Path,
++    output: Path,
++    current: Path,
++    environment: dict[str, str],
++    originals: dict[Path, SourceSnapshot],
++    observer: NetworkObserver,
++    expected: int = 0,
++    dry_run: bool = False,
++) -> str:
++    command = [
++        sys.executable,
++        "-m",
++        "doc_forge",
++        "offline-bundle",
++        *sources,
++        "--root",
++        str(root),
++        "--out",
++        str(output),
++    ]
++    if dry_run:
++        command.append("--dry-run")
++    print(f"执行命令：{' '.join(command)}", flush=True)
++    result = subprocess.run(
++        command,
++        cwd=current,
++        env=environment,
++        stdin=subprocess.DEVNULL,
++        capture_output=True,
++        text=True,
++        encoding="utf-8",
++        timeout=30,
++        check=False,
++    )
++    report = result.stdout + result.stderr
++    for directory, original in originals.items():
++        require(snapshot(directory) == original, f"CLI 改动了源文件字节或符号链接：{directory}")
++    require(not observer.contacts, f"CLI 不应连接网络，实际连接为：{observer.contacts}")
++    require(SECRET.decode("ascii") not in report, "CLI 报告泄露了根外文件内容。")
++    require(
++        result.returncode == expected,
++        f"CLI 应返回 {expected}，实际返回 {result.returncode}：\n{report}",
++    )
++    print(report, end="" if report.endswith("\n") else "\n")
++    return report
++
++
++def verify_archive(output: Path, destination: Path, originals: dict[str, bytes]) -> None:
++    require(output.is_file(), "成功命令没有生成 ZIP。")
++    with zipfile.ZipFile(output) as archive:
++        names = archive.namelist()
++        require(len(names) == len(set(names)), "ZIP 中存在重复条目。")
++        require(set(names) == set(originals), f"ZIP 收集范围不正确：{names}")
++        for entry in archive.infolist():
++            archive_path = PurePosixPath(entry.filename)
++            require(
++                not archive_path.is_absolute()
++                and ".." not in archive_path.parts
++                and "\\" not in entry.filename,
++                f"ZIP 条目路径不安全：{entry.filename}",
++            )
++            require(stat.S_ISREG(entry.external_attr >> 16), f"ZIP 条目不是普通文件：{entry.filename}")
++            require(archive.read(entry) == originals[entry.filename], f"ZIP 改动了原始字节：{entry.filename}")
++        archive.extractall(destination)
++
++    local_references = 0
++    referenced_images: set[str] = set()
++    for name in SOURCE_NAMES:
++        document = destination / name
++        require(not document.is_symlink(), f"解压后的文档不应为符号链接：{name}")
++        for target in actual_images(document.read_bytes()):
++            parsed = urlsplit(target)
++            if parsed.scheme or parsed.netloc:
++                continue
++            image = (document.parent / unquote(parsed.path, errors="strict")).resolve()
++            require(image.is_relative_to(destination.resolve()), f"解压图片引用越界：{name} → {target}")
++            image_name = image.relative_to(destination).as_posix()
++            require(image_name in IMAGE_NAMES, f"解压后的图片引用未收集：{name} → {target}")
++            require(not image.is_symlink(), f"解压后的图片不应为符号链接：{image_name}")
++            require(image.read_bytes() == originals[image_name], f"解压后的图片字节不符：{image_name}")
++            local_references += 1
++            referenced_images.add(image_name)
++    require(referenced_images == set(IMAGE_NAMES), "没有逐项验证所有本地图片。")
++    require(local_references > len(IMAGE_NAMES), "重复图片引用未得到实际验证。")
++
++
++def exercise(work: Path, observer: NetworkObserver) -> None:
++    network = f"http://127.0.0.1:{observer.server_port}"
++    root, outside, current = create_sources(work, network)
++    temporary = work / "CLI临时文件"
++    temporary.mkdir()
++    environment = os.environ.copy()
++    environment.update(
++        {
++            "TMPDIR": str(temporary),
++            "TEMP": str(temporary),
++            "TMP": str(temporary),
++            "PYTHONPATH": str(ROOT),
++            "PYTHONDONTWRITEBYTECODE": "1",
++            "PYTHONUTF8": "1",
++        }
++    )
++    source_states = {directory: snapshot(directory) for directory in (root, outside, current)}
++    original_bytes = {name: (root / name).read_bytes() for name in (*SOURCE_NAMES, *IMAGE_NAMES)}
++
++    def invoke(sources: tuple[str, ...], output: Path, *, expected: int = 0, dry_run: bool = False) -> str:
++        return run_cli(
++            sources,
++            root=root,
++            output=output,
++            current=current,
++            environment=environment,
++            originals=source_states,
++            observer=observer,
++            expected=expected,
++            dry_run=dry_run,
++        )
++
++    dry_output = work / "仅检查.zip"
++    dry_report = invoke(SOURCE_NAMES, dry_output, dry_run=True)
++    require(not dry_output.exists(), "--dry-run 不应生成 ZIP。")
++    require("--dry-run" in dry_report, "只检查命令未说明不生成 ZIP。")
++
++    output = work / "中文离线交付.zip"
++    report = invoke((*SOURCE_NAMES, SOURCE_NAMES[0]), output)
++    for expected in (
++        "导出前检查清单",
++        "Markdown 文档（3 项）",
++        "本地图片（4 项）",
++        "缺失图片（0 项）",
++        "被拒绝资源（0 项）",
++        "未打包链接",
++        "正文链接目标未打包",
++        "仅收集指定文档与实际图片",
++        "附件",
++        "network-page.html",
++        "network-image.png",
++        "protocol-image.png",
++        "other-image.png",
++        "data:image/png;base64,AA==",
++        "不能保证完整离线阅读",
++    ):
++        require(expected in report, f"成功报告缺少预期说明：{expected}")
++    verify_archive(output, work / "解压阅读", original_bytes)
++
++    failures = (
++        ("缺失", "缺失图片（1 项）"),
++        ("根外", "超出指定根目录"),
++        ("绝对路径", "绝对本地路径"),
++        ("文件协议", "file:"),
++        ("符号链接", "真实目标超出指定根目录"),
++        ("响应式图片", "srcset"),
++    )
++    for name, expected_reason in failures:
++        failed_output = work / f"失败不应交付-{name}.zip"
++        failed_report = invoke((f"失败/{name}.md",), failed_output, expected=2)
++        require(expected_reason in failed_report, f"失败报告没有指出{name}原因。")
++        require(not failed_output.exists(), f"{name}失败后留下了假 ZIP。")
++
++    failed_dry_output = work / "缺图仅检查.zip"
++    invoke(("失败/缺失.md",), failed_dry_output, expected=2, dry_run=True)
++    require(not failed_dry_output.exists(), "缺图 --dry-run 不应生成 ZIP。")
++
++    for source in ("../根外隔离/秘密文档.md", str(outside / "秘密文档.md"), "失败/根外文档.md"):
++        failed_source_output = work / "根外文档不应交付.zip"
++        invoke((source,), failed_source_output, expected=2)
++        require(not failed_source_output.exists(), "根外文档失败后留下了假 ZIP。")
++
++    existing_output = work / "已有交付.zip"
++    with zipfile.ZipFile(existing_output, "w") as archive:
++        archive.writestr("原有交付.txt", "失败时必须保留原交付。")
++    existing_bytes = existing_output.read_bytes()
++    invoke(("失败/缺失.md",), existing_output, expected=2)
++    require(existing_output.read_bytes() == existing_bytes, "缺图失败覆盖了原有 ZIP。")
++
++    for source_output in (root / SOURCE_NAMES[0], root / IMAGE_NAMES[0], root / "附件/说明.txt"):
++        invoke(SOURCE_NAMES, source_output, expected=2)
++
++    symlink_output = work / "符号链接输出.zip"
++    symlink_output.symlink_to(existing_output.name)
++    invoke(SOURCE_NAMES, symlink_output, expected=2)
++    require(symlink_output.is_symlink(), "失败命令替换了输出符号链接。")
++    require(existing_output.read_bytes() == existing_bytes, "失败命令覆盖了输出符号链接的目标。")
++
++    invoke(SOURCE_NAMES, existing_output)
++    verify_archive(existing_output, work / "替换后解压", original_bytes)
++    require(not tuple(temporary.iterdir()), "CLI 遗留了中间 ZIP 或其他临时文件。")
++
++
++def main() -> int:
++    temporary_root = os.environ.get("TMPDIR")
++    require(bool(temporary_root), "请先设置 TMPDIR；本脚本不向默认临时目录写入文件。")
++    require(Path(temporary_root).is_dir(), "TMPDIR 必须指向已存在的临时目录。")
++    with tempfile.TemporaryDirectory(prefix="doc-forge-offline-bundle-", dir=temporary_root) as temporary:
++        with NetworkObserver() as observer:
++            worker = threading.Thread(target=observer.serve_forever, daemon=True)
++            worker.start()
++            try:
++                exercise(Path(temporary), observer)
++            finally:
++                observer.shutdown()
++                worker.join(timeout=5)
++    print("离线资源包冒烟通过：真实 CLI、逐项解压图片、源字节不变、根外隔离与失败不交付。")
++    return 0
++
++
++if __name__ == "__main__":
++    try:
++        raise SystemExit(main())
++    except (OSError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
++        print(f"离线资源包冒烟失败：{error}", file=sys.stderr)
++        raise SystemExit(1) from error
+diff --git a/tests/test_offline_bundle.py b/tests/test_offline_bundle.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2e1fd57dd60e7d475c59213db3aee0c1d627e94
+--- /dev/null
++++ b/tests/test_offline_bundle.py
+@@ -0,0 +1,708 @@
++from __future__ import annotations
++
++import os
++import socket
++import stat
++import subprocess
++import sys
++from html.parser import HTMLParser
++from pathlib import Path, PurePosixPath
++from urllib.parse import unquote, urlsplit
++from zipfile import ZipFile
++
++import pytest
++from markdown_it import MarkdownIt
++
++from doc_forge.offline_bundle import inspect_bundle, write_bundle
++
++
++class _ImageSources(HTMLParser):
++    def __init__(self) -> None:
++        super().__init__()
++        self.sources: list[str] = []
++
++    def handle_starttag(self, tag: str, attributes: list[tuple[str, str | None]]) -> None:
++        source = dict(attributes).get("src")
++        if tag == "img" and source:
++            self.sources.append(source)
++
++
++def _read_archive(output: Path) -> dict[str, bytes]:
++    with ZipFile(output) as archive:
++        entries = archive.infolist()
++        assert archive.testzip() is None
++        assert len(entries) == len({entry.filename for entry in entries})
++        for entry in entries:
++            path = PurePosixPath(entry.filename)
++            assert not path.is_absolute() and ".." not in path.parts
++            assert "\\" not in entry.filename
++            assert not entry.is_dir()
++            assert not stat.S_ISLNK(entry.external_attr >> 16)
++        return {entry.filename: archive.read(entry) for entry in entries}
++
++
++def _assert_extracted_images(output: Path, destination: Path, documents: set[str]) -> None:
++    with ZipFile(output) as archive:
++        archive.extractall(destination)
++    for relative in documents:
++        document = destination / relative
++        parser = _ImageSources()
++        parser.feed(MarkdownIt("commonmark", {"html": True}).render(document.read_text("utf-8")))
++        assert parser.sources
++        for source in parser.sources:
++            target = urlsplit(source)
++            assert not target.scheme and not target.netloc
++            image = (document.parent / unquote(target.path)).resolve()
++            assert image.is_relative_to(destination.resolve())
++            assert image.is_file() and not image.is_symlink()
++
++
++def _run_bundle(*arguments: str) -> subprocess.CompletedProcess[str]:
++    return subprocess.run(
++        [sys.executable, "-m", "doc_forge.cli", "offline-bundle", *arguments],
++        capture_output=True,
++        text=True,
++        check=False,
++        timeout=30,
++    )
++
++
++@pytest.fixture
++def bundle_root(tmp_path: Path) -> Path:
++    root = tmp_path / "中文资料"
++    files = {
++        "入口.md": (
++            "# 离线手册\r\n\r\n"
++            '![首页流程](图片/流程%20图.svg "首页标题")\r\n\r\n'
++            "[选定指南](章节/嵌套/指南.md)\r\n\r\n"
++            "[未选文档](章节/不选择.md)\r\n\r\n"
++            "[原件附件](附件/原件.bin)\r\n"
++        ).encode("utf-8"),
++        "章节/嵌套/指南.md": (
++            "# 嵌套指南\n\n"
++            '![嵌套流程](../../图片/流程%20图.svg "图片标题")\n\n'
++            "![第一次引用][流程] ![重复引用][流程]\n\n"
++            "![缩写] ![折叠][]\n\n"
++            "![百分号](../../图片/%E7%99%BE%E5%88%86%E6%AF%94%25.svg)\n\n"
++            "![嵌套括号](../../图片/步骤(1).svg)\n\n"
++            '[流程]: ../../图片/流程%20图.svg "引用标题"\n'
++            "[缩写]: ../../图片/流程%20图.svg\n"
++            "[折叠]: ../../图片/流程%20图.svg\n"
++        ).encode("utf-8"),
++        "章节/不选择.md": "# 不递归打包\n\n![缺失图片](不存在.svg)\n".encode("utf-8"),
++        "图片/流程 图.svg": '<svg xmlns="http://www.w3.org/2000/svg"><title>流程图</title></svg>\r\n'.encode("utf-8"),
++        "图片/百分比%.svg": '<svg xmlns="http://www.w3.org/2000/svg"><title>百分比</title></svg>\n'.encode("utf-8"),
++        "图片/步骤(1).svg": '<svg xmlns="http://www.w3.org/2000/svg"><title>步骤</title></svg>\n'.encode("utf-8"),
++        "图片/无关.svg": b'<svg xmlns="http://www.w3.org/2000/svg"/>\n',
++        "附件/原件.bin": b"\x00\xff\x01\x80",
++    }
++    for relative, content in files.items():
++        path = root / relative
++        path.parent.mkdir(parents=True, exist_ok=True)
++        path.write_bytes(content)
++    return root
++
++
++def test_bundle_preserves_selected_documents_actual_images_and_source_bytes(
++    bundle_root: Path, tmp_path: Path
++) -> None:
++    documents = {"入口.md", "章节/嵌套/指南.md"}
++    images = {"图片/流程 图.svg", "图片/百分比%.svg", "图片/步骤(1).svg"}
++    original = {
++        path.relative_to(bundle_root).as_posix(): path.read_bytes()
++        for path in bundle_root.rglob("*")
++        if path.is_file()
++    }
++
++    plan = inspect_bundle([bundle_root / name for name in sorted(documents)], root=bundle_root)
++
++    assert plan.complete and not plan.missing and not plan.rejected
++    assert {document.path for document in plan.documents} == documents
++    assert {image.path for image in plan.images} == images
++    assert len(plan.images) == len(images)
++    assert not any("流程" in unquote(reference.target) for reference in plan.omitted_links)
++    assert {"章节/不选择.md", "附件/原件.bin"} <= {
++        unquote(reference.target) for reference in plan.omitted_links
++    }
++    output = bundle_root / "新离线包.zip"
++    assert write_bundle(plan, output) == output
++    assert _read_archive(output) == {name: original[name] for name in documents | images}
++    _assert_extracted_images(output, tmp_path / "解压后的资料", documents)
++    assert all((bundle_root / name).read_bytes() == content for name, content in original.items())
++
++
++@pytest.mark.parametrize("relative_root", [False, True], ids=["绝对根目录", "相对根目录"])
++def test_relative_sources_are_resolved_against_explicit_root_not_working_directory(
++    bundle_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative_root: bool
++) -> None:
++    working_directory = tmp_path / "其他工作目录"
++    working_directory.mkdir()
++    (working_directory / "入口.md").write_text(
++        "# 不是选定文档\n\n![不能读取](工作目录不存在.svg)\n", encoding="utf-8"
++    )
++    monkeypatch.chdir(working_directory)
++    root = Path("..") / bundle_root.name if relative_root else bundle_root
++    documents = {"入口.md", "章节/嵌套/指南.md"}
++
++    plan = inspect_bundle([Path(name) for name in sorted(documents)], root=root)
++
++    assert plan.complete and not plan.missing and not plan.rejected
++    assert {document.path for document in plan.documents} == documents
++    assert {document.path: document.data for document in plan.documents} == {
++        name: (bundle_root / name).read_bytes() for name in documents
++    }
++    assert {image.path for image in plan.images} == {
++        "图片/流程 图.svg", "图片/百分比%.svg", "图片/步骤(1).svg"
++    }
++
++
++def test_only_actual_image_tokens_are_collected(bundle_root: Path) -> None:
++    source = bundle_root / "令牌边界.md"
++    source.write_text(
++        "# 只识别实际图片\n\n"
++        "`![行内代码](不存在-行内.svg)`\n\n"
++        "```markdown\n![围栏代码](不存在-围栏.svg)\n```\n\n"
++        "    ![缩进代码](不存在-缩进.svg)\n\n"
++        "[未使用定义]: 不存在-未使用.svg\n\n"
++        "[普通图片链接](图片/无关.svg)\n\n"
++        "\\![转义感叹号](不存在-转义.svg)\n\n"
++        "[未选文档](章节/不选择.md)\n",
++        encoding="utf-8",
++    )
++
++    plan = inspect_bundle([source], root=bundle_root)
++
++    assert plan.complete and not plan.images and not plan.missing and not plan.rejected
++    assert {unquote(reference.target) for reference in plan.omitted_links} == {
++        "图片/无关.svg",
++        "不存在-转义.svg",
++        "章节/不选择.md",
++    }
++
++
++def test_image_syntax_inside_an_image_alt_is_not_a_reference(bundle_root: Path, tmp_path: Path) -> None:
++    source = bundle_root / "图片替代文本.md"
++    secret = bundle_root / "秘密.env"
++    secret.write_bytes("不得归档的根内文件".encode("utf-8"))
++    source.write_text(
++        "# 图片替代文本\n\n![外层图片 ![内层图片](秘密.env)](图片/流程%20图.svg)\n",
++        encoding="utf-8",
++    )
++
++    plan = inspect_bundle([source], root=bundle_root)
++
++    assert plan.complete and not plan.missing and not plan.rejected
++    assert {image.path for image in plan.images} == {"图片/流程 图.svg"}
++    assert all("秘密.env" not in unquote(reference.target) for reference in plan.omitted_links)
++    output = tmp_path / "替代文本包.zip"
++    write_bundle(plan, output)
++    assert set(_read_archive(output)) == {source.name, "图片/流程 图.svg"}
++
++
++@pytest.mark.parametrize("raw_tag", ["script", "style"], ids=["脚本原始文本", "样式原始文本"])
++def test_html_img_text_inside_raw_text_elements_is_not_a_reference(
++    bundle_root: Path, tmp_path: Path, raw_tag: str
++) -> None:
++    source = bundle_root / f"{raw_tag}原始文本.md"
++    (bundle_root / "秘密.env").write_bytes("不得归档的根内文件".encode("utf-8"))
++    raw_text = (
++        "const 模板 = '<img src=\"秘密.env\">';"
++        if raw_tag == "script"
++        else ".模板::after { content: '<img src=\"秘密.env\">'; }"
++    )
++    source.write_text(
++        f"# HTML 原始文本\n\n<{raw_tag}>{raw_text}</{raw_tag}>\n\n"
++        '<img src="图片/流程%20图.svg" alt="真实图片">\n',
++        encoding="utf-8",
++    )
++
++    plan = inspect_bundle([source], root=bundle_root)
++
++    assert plan.complete and not plan.missing and not plan.rejected
++    assert {image.path for image in plan.images} == {"图片/流程 图.svg"}
++    assert all("秘密.env" not in unquote(reference.target) for reference in plan.omitted_links)
++    output = tmp_path / f"{raw_tag}原始文本包.zip"
++    write_bundle(plan, output)
++    assert set(_read_archive(output)) == {source.name, "图片/流程 图.svg"}
++
++
++@pytest.mark.parametrize("raw_tag", ["script", "style"], ids=["脚本原始文本", "样式原始文本"])
++@pytest.mark.parametrize("self_closing", [False, True], ids=["普通标签", "自闭合标签"])
++def test_markdown_images_inside_raw_text_elements_are_not_references(
++    bundle_root: Path, raw_tag: str, self_closing: bool
++) -> None:
++    source = bundle_root / f"{raw_tag}中的Markdown图片.md"
++    (bundle_root / "秘密.env").write_bytes("不得归档的根内文件".encode("utf-8"))
++    opening_tag = f"<{raw_tag}{'/' if self_closing else ''}>"
++    source.write_text(
++        f"# 原始文本中的 Markdown 图片\n\n普通段落 {opening_tag}"
++        f"![不是图片](秘密.env) [不是链接](秘密.env)</{raw_tag}> "
++        "![真实图片](图片/流程%20图.svg)\n",
++        encoding="utf-8",
++    )
++
++    plan = inspect_bundle([source], root=bundle_root)
++
++    assert plan.complete and not plan.missing and not plan.rejected
++    assert {image.path for image in plan.images} == {"图片/流程 图.svg"}
++    assert all("秘密.env" not in unquote(reference.target) for reference in plan.omitted_links)
++
++
++@pytest.mark.parametrize("raw_tag", ["script", "style"], ids=["脚本自闭合标签", "样式自闭合标签"])
++def test_self_closing_raw_text_tags_do_not_expose_following_markup_as_images(
++    bundle_root: Path, raw_tag: str
++) -> None:
++    source = bundle_root / f"{raw_tag}自闭合.md"
++    (bundle_root / "秘密.env").write_bytes("不得归档的根内文件".encode("utf-8"))
++    source.write_text(
++        f"# 自闭合原始文本标签\n\n<{raw_tag}/><img src=\"秘密.env\"></{raw_tag}>\n"
++        '<img src="图片/流程%20图.svg" alt="真实图片">\n',
++        encoding="utf-8",
++    )
++
++    plan = inspect_bundle([source], root=bundle_root)
++
++    assert plan.complete and not plan.missing and not plan.rejected
++    assert {image.path for image in plan.images} == {"图片/流程 图.svg"}
++
++
++def test_duplicate_html_image_sources_use_the_first_browser_attribute(bundle_root: Path) -> None:
++    source = bundle_root / "重复图片属性.md"
++    source.write_text(
++        '<img src="不存在-实际图片.svg" src="图片/流程%20图.svg">\n', encoding="utf-8"
++    )
++
++    plan = inspect_bundle([source], root=bundle_root)
++
++    assert not plan.complete and not plan.images
++    assert [reference.target for reference in plan.missing] == ["不存在-实际图片.svg"]
++
++
++@pytest.mark.parametrize("document_order", [False, True], ids=["文档先后顺序一", "文档先后顺序二"])
++def test_selected_markdown_referenced_as_image_is_archived_once(
++    tmp_path: Path, document_order: bool
++) -> None:
++    root = tmp_path / "选定资料"
++    root.mkdir()
++    entry = root / "入口.md"
++    selected = root / "章节" / "选定指南.md"
++    selected.parent.mkdir()
++    entry.write_text("# 入口\n\n![选定文档](章节/选定指南.md)\n", encoding="utf-8")
++    selected.write_text("# 选定指南\n", encoding="utf-8")
++    sources = [selected, entry] if document_order else [entry, selected]
++
++    plan = inspect_bundle(sources, root=root)
++
++    assert plan.complete and not plan.missing and not plan.rejected and not plan.images
++    assert {document.path for document in plan.documents} == {entry.name, "章节/选定指南.md"}
++    output = tmp_path / "选定文档包.zip"
++    write_bundle(plan, output)
++    assert _read_archive(output) == {
++        entry.name: entry.read_bytes(),
++        "章节/选定指南.md": selected.read_bytes(),
++    }
++
++
++@pytest.mark.parametrize("existing_output", [False, True], ids=["新输出", "保留旧ZIP"])
++def test_missing_image_blocks_delivery_without_damaging_old_zip(
++    tmp_path: Path, existing_output: bool
++) -> None:
++    source = tmp_path / "缺图.md"
++    source.write_text("# 缺图\n\n![缺失](不存在.svg)\n", encoding="utf-8")
++    output = tmp_path / "交付.zip"
++    if existing_output:
++        with ZipFile(output, "w") as archive:
++            archive.writestr("原有.txt", "原有交付")
++    original_output = output.read_bytes() if existing_output else None
++
++    plan = inspect_bundle([source], root=tmp_path)
++
++    assert not plan.complete and not plan.rejected
++    assert len(plan.missing) == 1
++    assert plan.missing[0].source == source.name
++    assert unquote(plan.missing[0].target) == "不存在.svg"
++    assert plan.missing[0].reason
++    with pytest.raises(ValueError):
++        write_bundle(plan, output)
++    assert output.read_bytes() == original_output if existing_output else not output.exists()
++
++
++def test_external_resources_are_reported_without_network_access(
++    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    def refuse_network(*arguments: object, **keywords: object) -> None:
++        pytest.fail("离线资源包检查不得尝试访问网络")
++
++    monkeypatch.setattr(socket.socket, "connect", refuse_network)
++    monkeypatch.setattr(socket, "getaddrinfo", refuse_network)
++    targets = {
++        "https://offline.invalid/image.svg",
++        "http://offline.invalid/image.svg",
++        "//offline.invalid/image.svg",
++        "data:image/png;base64,AA==",
++        "ftp://offline.invalid/image.svg",
++    }
++    source = tmp_path / "外部资源.md"
++    source.write_text(
++        "# 外部资源\n\n"
++        + "\n\n".join(f"![未打包图片]({target})" for target in sorted(targets))
++        + "\n\n[外部资料](https://offline.invalid/document)\n",
++        encoding="utf-8",
++    )
++
++    plan = inspect_bundle([source], root=tmp_path)
++
++    assert plan.complete and not plan.images and not plan.missing and not plan.rejected
++    assert {reference.target for reference in plan.omitted_links} == targets | {
++        "https://offline.invalid/document"
++    }
++    assert all(reference.source == source.name and reference.reason for reference in plan.omitted_links)
++    output = tmp_path / "仅文档.zip"
++    write_bundle(plan, output)
++    assert _read_archive(output) == {source.name: source.read_bytes()}
++
++
++@pytest.mark.parametrize(
++    "target_kind",
++    ["根外相对路径", "编码越界", "绝对路径", "file协议", "根外文件链接", "根外目录链接"],
++)
++def test_unsafe_local_images_are_rejected(tmp_path: Path, target_kind: str) -> None:
++    root = tmp_path / "根目录"
++    root.mkdir()
++    outside = tmp_path / "机密.svg"
++    outside.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg"><title>secret</title></svg>')
++    targets = {
++        "根外相对路径": "../机密.svg",
++        "编码越界": "%2e%2e/%E6%9C%BA%E5%AF%86.svg",
++        "绝对路径": str(outside),
++        "file协议": outside.as_uri(),
++        "根外文件链接": "外部图片.svg",
++        "根外目录链接": "外部目录/机密.svg",
++    }
++    if target_kind == "根外文件链接":
++        (root / "外部图片.svg").symlink_to(outside)
++    if target_kind == "根外目录链接":
++        (root / "外部目录").symlink_to(tmp_path, target_is_directory=True)
++    source = root / "危险引用.md"
++    source.write_text(f"# 安全边界\n\n![拒绝](<{targets[target_kind]}>)\n", encoding="utf-8")
++
++    plan = inspect_bundle([source], root=root)
++
++    assert not plan.complete and not plan.images and not plan.missing
++    assert len(plan.rejected) == 1 and plan.rejected[0].reason
++    output = tmp_path / "不应生成.zip"
++    with pytest.raises(ValueError):
++        write_bundle(plan, output)
++    assert not output.exists()
++
++
++@pytest.mark.parametrize("directory_alias", [False, True], ids=["文件别名", "目录别名"])
++def test_internal_symlink_keeps_reference_alias_as_regular_archive_file(
++    tmp_path: Path, directory_alias: bool
++) -> None:
++    root = tmp_path / "资料"
++    actual = root / "原图" / "流程.svg"
++    actual.parent.mkdir(parents=True)
++    actual.write_text('<svg xmlns="http://www.w3.org/2000/svg"><title>原图</title></svg>', encoding="utf-8")
++    if directory_alias:
++        (root / "别名目录").symlink_to(actual.parent, target_is_directory=True)
++        alias = "别名目录/流程.svg"
++    else:
++        alias = "图片别名.svg"
++        (root / alias).symlink_to(actual)
++    source = root / "入口.md"
++    source.write_text(f"# 别名引用\n\n![流程]({alias})\n", encoding="utf-8")
++
++    plan = inspect_bundle([source], root=root)
++
++    assert plan.complete and {image.path for image in plan.images} == {alias}
++    output = tmp_path / "别名包.zip"
++    write_bundle(plan, output)
++    assert _read_archive(output) == {source.name: source.read_bytes(), alias: actual.read_bytes()}
++    _assert_extracted_images(output, tmp_path / "别名解压", {source.name})
++
++
++def test_write_uses_snapshots_after_sources_become_external_symlinks(tmp_path: Path) -> None:
++    root = tmp_path / "资料"
++    root.mkdir()
++    source = root / "入口.md"
++    source.write_text("# 原始文档\n\n![原图](原图.svg)\n", encoding="utf-8")
++    image = root / "原图.svg"
++    image.write_text('<svg xmlns="http://www.w3.org/2000/svg"><title>原图</title></svg>', encoding="utf-8")
++    original = {source.name: source.read_bytes(), image.name: image.read_bytes()}
++    plan = inspect_bundle([source], root=root)
++    for path in (source, image):
++        outside = tmp_path / path.name
++        outside.write_text("根外机密，禁止打包", encoding="utf-8")
++        path.unlink()
++        path.symlink_to(outside)
++
++    output = tmp_path / "快照包.zip"
++    write_bundle(plan, output)
++
++    assert _read_archive(output) == original
++
++
++@pytest.mark.parametrize("resource_kind", ["Markdown文档", "引用图片"], ids=["文档快照", "图片快照"])
++@pytest.mark.parametrize("replacement_kind", ["文件链接", "目录链接"], ids=["叶文件替换", "中间目录替换"])
++def test_inspect_never_reads_external_bytes_after_path_resolution_race(
++    tmp_path: Path,
++    monkeypatch: pytest.MonkeyPatch,
++    resource_kind: str,
++    replacement_kind: str,
++) -> None:
++    root = tmp_path / "资料"
++    document_directory = root / "文档"
++    image_directory = root / "图片"
++    document_directory.mkdir(parents=True)
++    image_directory.mkdir()
++    source = document_directory / "入口.md"
++    image = image_directory / "流程.svg"
++    source_bytes = (
++        "# 原始文档\n\n![流程](../图片/流程.svg)\n" if resource_kind == "引用图片" else "# 原始文档\n"
++    ).encode("utf-8")
++    image_bytes = b'<svg xmlns="http://www.w3.org/2000/svg"><title>original</title></svg>'
++    secret_bytes = "根外机密，禁止读取或打包".encode("utf-8")
++    source.write_bytes(source_bytes)
++    image.write_bytes(image_bytes)
++    target = source if resource_kind == "Markdown文档" else image
++    outside_directory = tmp_path / "根外资料"
++    outside_directory.mkdir()
++    outside_file = outside_directory / target.name
++    outside_file.write_bytes(secret_bytes)
++    saved_directory = target.parent.with_name(f"{target.parent.name}-原目录")
++    original_resolve = Path.resolve
++    replaced = False
++
++    def resolve_and_replace(path: Path, strict: bool = False) -> Path:
++        nonlocal replaced
++        resolved = original_resolve(path, strict=strict)
++        if Path(path) == target and not replaced:
++            replaced = True
++            if replacement_kind == "文件链接":
++                target.unlink()
++                target.symlink_to(outside_file)
++            else:
++                target.parent.rename(saved_directory)
++                target.parent.symlink_to(outside_directory, target_is_directory=True)
++        return resolved
++
++    monkeypatch.setattr(Path, "resolve", resolve_and_replace)
++
++    try:
++        plan = inspect_bundle([source], root=root)
++    except (OSError, ValueError):
++        plan = None
++
++    assert replaced
++    if plan is None:
++        return
++    assert all(entry.data != secret_bytes for entry in (*plan.documents, *plan.images))
++    assert {document.path: document.data for document in plan.documents} == {"文档/入口.md": source_bytes}
++    if resource_kind == "引用图片":
++        assert not plan.complete or {entry.path: entry.data for entry in plan.images} == {
++            "图片/流程.svg": image_bytes
++        }
++    else:
++        assert not plan.images
++
++
++def test_output_parent_swap_cannot_redirect_replace_into_source_tree(
++    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
++) -> None:
++    root = tmp_path / "资料"
++    root.mkdir()
++    source = root / "入口.md"
++    source_bytes = "# 原始文档\n".encode("utf-8")
++    source.write_bytes(source_bytes)
++    plan = inspect_bundle([source], root=root)
++    output_directory = tmp_path / "交付目录"
++    output_directory.mkdir()
++    output = output_directory / source.name
++    with ZipFile(output, "w") as archive:
++        archive.writestr("原有.txt", "原有交付")
++    original_output = output.read_bytes()
++    moved_directory = tmp_path / "已移动交付目录"
++    original_replace = os.replace
++    replaced = False
++
++    def swap_parent_then_replace(source_path: object, destination_path: object, *arguments: object, **keywords: object) -> None:
++        nonlocal replaced
++        if not replaced and Path(destination_path).name == output.name:
++            replaced = True
++            output_directory.rename(moved_directory)
++            output_directory.symlink_to(root, target_is_directory=True)
++        original_replace(source_path, destination_path, *arguments, **keywords)
++
++    monkeypatch.setattr(os, "replace", swap_parent_then_replace)
++
++    try:
++        write_bundle(plan, output)
++    except (OSError, ValueError):
++        pass
++
++    assert replaced
++    assert output_directory.is_symlink()
++    assert output_directory.resolve() == root.resolve()
++    assert source.read_bytes() == source_bytes
++    moved_output = moved_directory / output.name
++    assert moved_output.exists()
++    if moved_output.read_bytes() != original_output:
++        assert _read_archive(moved_output) == {source.name: source_bytes}
++    else:
++        assert moved_output.read_bytes() == original_output
++
++
++@pytest.mark.parametrize("output_kind", ["选定文档", "引用图片", "其他根内文件", "输出链接", "父目录链接"])
++def test_output_cannot_overwrite_source_tree_or_follow_symlink(
++    bundle_root: Path, tmp_path: Path, output_kind: str
++) -> None:
++    source = bundle_root / "入口.md"
++    plan = inspect_bundle([source], root=bundle_root)
++    original = {path: path.read_bytes() for path in bundle_root.rglob("*") if path.is_file()}
++    old_output = tmp_path / "原交付.zip"
++    with ZipFile(old_output, "w") as archive:
++        archive.writestr("原有.txt", "原有交付")
++    original_output = old_output.read_bytes()
++    outputs = {
++        "选定文档": source,
++        "引用图片": bundle_root / "图片" / "流程 图.svg",
++        "其他根内文件": bundle_root / "附件" / "原件.bin",
++    }
++    if output_kind == "输出链接":
++        output = tmp_path / "交付链接.zip"
++        output.symlink_to(old_output)
++    elif output_kind == "父目录链接":
++        alias = tmp_path / "根目录别名"
++        alias.symlink_to(bundle_root, target_is_directory=True)
++        output = alias / "附件" / "原件.bin"
++    else:
++        output = outputs[output_kind]
++
++    with pytest.raises((ValueError, OSError)):
++        write_bundle(plan, output)
++
++    assert all(path.read_bytes() == content for path, content in original.items())
++    assert old_output.read_bytes() == original_output
++    if output_kind == "输出链接":
++        assert output.is_symlink()
++
++
++def test_real_html_images_are_collected_but_code_is_ignored(bundle_root: Path, tmp_path: Path) -> None:
++    source = bundle_root / "HTML图片.md"
++    source.write_text(
++        '# HTML 图片\n\n<img src="图片/流程%20图.svg" alt="真实图片">\n\n'
++        '`<img src="不存在-行内.svg">`\n\n'
++        '```html\n<img src="不存在-代码.svg">\n```\n',
++        encoding="utf-8",
++    )
++
++    plan = inspect_bundle([source], root=bundle_root)
++
++    assert plan.complete and {image.path for image in plan.images} == {"图片/流程 图.svg"}
++    output = tmp_path / "HTML图片包.zip"
++    write_bundle(plan, output)
++    assert set(_read_archive(output)) == {source.name, "图片/流程 图.svg"}
++    _assert_extracted_images(output, tmp_path / "HTML解压", {source.name})
++
++
++def test_srcset_cannot_hide_an_incomplete_delivery(bundle_root: Path, tmp_path: Path) -> None:
++    source = bundle_root / "响应式图片.md"
++    source.write_text(
++        '# 响应式图片\n\n<img src="图片/流程%20图.svg" srcset="不存在.svg 2x">\n',
++        encoding="utf-8",
++    )
++
++    plan = inspect_bundle([source], root=bundle_root)
++
++    assert not plan.complete and (plan.missing or plan.rejected)
++    output = tmp_path / "不完整响应式.zip"
++    with pytest.raises(ValueError):
++        write_bundle(plan, output)
++    assert not output.exists()
++
++
++@pytest.mark.parametrize("relative_sources", [False, True], ids=["绝对文档路径", "根相对文档路径"])
++def test_cli_dry_run_and_real_export_accept_multiple_selected_documents(
++    bundle_root: Path, tmp_path: Path, relative_sources: bool
++) -> None:
++    sources = [bundle_root / "入口.md", bundle_root / "章节" / "嵌套" / "指南.md"]
++    output = tmp_path / "命令行交付.zip"
++    selected_sources = [source.relative_to(bundle_root) for source in sources] if relative_sources else sources
++    arguments = [
++        *(str(source) for source in selected_sources), "--root", str(bundle_root), "--out", str(output)
++    ]
++
++    dry_run = _run_bundle(*arguments, "--dry-run")
++
++    assert dry_run.returncode == 0, dry_run.stdout + dry_run.stderr
++    assert not output.exists()
++    assert all(source.name in dry_run.stdout for source in sources)
++    assert "流程 图.svg" in unquote(dry_run.stdout)
++    assert "不选择.md" in unquote(dry_run.stdout)
++    result = _run_bundle(*arguments)
++    assert result.returncode == 0, result.stdout + result.stderr
++    assert set(_read_archive(output)) == {
++        "入口.md", "章节/嵌套/指南.md", "图片/流程 图.svg", "图片/百分比%.svg", "图片/步骤(1).svg"
++    }
++
++
++def test_cli_dry_run_and_export_exclude_non_resource_markup_references(tmp_path: Path) -> None:
++    root = tmp_path / "组合资料"
++    entry = root / "入口.md"
++    selected = root / "章节" / "选定指南.md"
++    image = root / "图片" / "真实图片.svg"
++    secret = root / "秘密.env"
++    selected.parent.mkdir(parents=True)
++    image.parent.mkdir(parents=True)
++    entry.write_text(
++        "# 组合回归\n\n"
++        "![外层图片 ![内层图片](秘密.env)](图片/真实图片.svg)\n\n"
++        "<script>const 模板 = '<img src=\"秘密.env\">';</script>\n\n"
++        "<style>.模板::after { content: '<img src=\"秘密.env\">'; }</style>\n\n"
++        "![选定指南](章节/选定指南.md)\n",
++        encoding="utf-8",
++    )
++    selected.write_text("# 显式选定的指南\n", encoding="utf-8")
++    image.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n', encoding="utf-8")
++    secret.write_bytes("不得读取或打包的秘密".encode("utf-8"))
++    output = tmp_path / "综合交付.zip"
++    arguments = [
++        str(entry), str(selected), "--root", str(root), "--out", str(output)
++    ]
++
++    dry_run = _run_bundle(*arguments, "--dry-run")
++
++    assert dry_run.returncode == 0, dry_run.stdout + dry_run.stderr
++    assert "秘密.env" not in unquote(dry_run.stdout + dry_run.stderr)
++    assert "检查完成，未生成 ZIP" in dry_run.stdout
++    assert not output.exists()
++
++    result = _run_bundle(*arguments)
++
++    assert result.returncode == 0, result.stdout + result.stderr
++    assert "秘密.env" not in unquote(result.stdout + result.stderr)
++    assert _read_archive(output) == {
++        "入口.md": entry.read_bytes(),
++        "章节/选定指南.md": selected.read_bytes(),
++        "图片/真实图片.svg": image.read_bytes(),
++    }
++
++
++@pytest.mark.parametrize("dry_run", [False, True], ids=["导出失败", "仅检查失败"])
++def test_cli_missing_image_returns_two_and_preserves_old_zip(tmp_path: Path, dry_run: bool) -> None:
++    source = tmp_path / "缺图.md"
++    source.write_text("# 缺图\n\n![缺失](不存在.svg)\n", encoding="utf-8")
++    output = tmp_path / "原交付.zip"
++    with ZipFile(output, "w") as archive:
++        archive.writestr("原有.txt", "原有交付")
++    original = output.read_bytes()
++    arguments = [str(source), "--root", str(tmp_path), "--out", str(output)]
++    if dry_run:
++        arguments.append("--dry-run")
++
++    result = _run_bundle(*arguments)
++
++    assert result.returncode == 2, result.stdout + result.stderr
++    assert "不存在.svg" in unquote(result.stdout + result.stderr)
++    assert output.read_bytes() == original
