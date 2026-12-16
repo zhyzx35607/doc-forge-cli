@@ -195,7 +195,7 @@ def _html(args: argparse.Namespace) -> int:
     if output == source or (output.exists() and output.samefile(source)):
         raise ValueError("--out 不能覆盖输入文件；请为 HTML 指定其他输出路径")
 
-    exported = export_html(source, output)
+    exported = export_html(source, output, toc=args.toc)
     print(f"已生成离线 HTML 文件：{exported}")
     print("直接用浏览器打开即可阅读，无需联网或启动服务。")
     return 0
@@ -1127,7 +1127,7 @@ def make_parser() -> argparse.ArgumentParser:
             "直接用浏览器打开即可阅读，无需联网或启动服务，不会修改 Markdown 源文件。"
         ),
         epilog=(
-            "示例：doc-forge html 文档.md --out 文档.html\n"
+            "示例：doc-forge html 文档.md --out 文档.html --toc\n"
             "      doc-forge html 文档.md -o 阅读.html\n"
             "      doc-forge html 文档.md\n"
             "未指定输出路径时，默认在输入文件旁生成同名的 .html 文件。"
@@ -1138,6 +1138,9 @@ def make_parser() -> argparse.ArgumentParser:
     html.add_argument(
         "-o", "--out", type=Path, metavar="输出文件",
         help="输出的 .html 文件路径，默认与输入文件同目录、同名；不能覆盖输入文件",
+    )
+    html.add_argument(
+        "--toc", action="store_true", help="在正文前生成可点击的标题目录，默认不生成",
     )
     html.set_defaults(handler=_html)
 

@@ -17,3 +17,6 @@ if [[ ! -s "$screenshot" ]]; then
   exit 1
 fi
 printf '离线阅读截图：%s\n' "$screenshot"
+
+uv run --no-sync python "$repo_root/scripts/smoke_clickable_document_toc.py"
+printf '目录与章节链接记录：%s/toc-smoke/章节链接验证.json\n' "$TMPDIR"
