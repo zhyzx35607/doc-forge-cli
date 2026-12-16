@@ -242,6 +242,7 @@ def main() -> int:
                 "README.md", "doc_forge/cli.py", "doc_forge/html_export/__init__.py",
                 "doc_forge/render.py", "doc_forge/heading_index.py", "scripts/smoke_cli.sh",
                 "scripts/smoke_clickable_document_toc.py", "scripts/smoke_offline_html.py",
+                "scripts/smoke_offline_html.sh",
                 "tests/test_clickable_document_toc.py", "tests/test_html_export.py",
                 ".github/workflows/ci.yml", "examples/offline_html/assets/交付流程.svg",
             )
