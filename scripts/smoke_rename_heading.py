@@ -176,7 +176,24 @@ def main() -> None:
         )
         preview = run_cli(*command_args)
         preview_output = preview.stdout + preview.stderr
-        for required in (f"标题行：{selected_line}", "预览模式未修改任何文件", REFERRER):
+        required_preview = (
+            f"标题行：{selected_line}",
+            f"原标题：{OLD_TITLE}",
+            f"新标题：{NEW_TITLE}",
+            f"锚点：{OLD_ANCHOR.lstrip('#')} → {NEW_ANCHOR.lstrip('#')}",
+            f"--- {DOCUMENT}（修改前）",
+            f"+++ {DOCUMENT}（修改后）",
+            f"-### {OLD_TITLE}",
+            f"+### {NEW_TITLE}",
+            f"-本手册的两处检查分别是[准备检查](#检查清单)和[归档检查]({OLD_ANCHOR})。",
+            f"+本手册的两处检查分别是[准备检查](#检查清单)和[归档检查]({NEW_ANCHOR})。",
+            f"--- {REFERRER}（修改前）",
+            f"+++ {REFERRER}（修改后）",
+            f"-- [归档检查]({DOCUMENT}{OLD_ANCHOR})",
+            f"+- [归档检查]({DOCUMENT}{NEW_ANCHOR})",
+            "预览模式未修改任何文件",
+        )
+        for required in required_preview:
             if required not in preview_output:
                 raise RuntimeError(f"预览输出缺少预期内容：{required}")
         if snapshot(root) != before:

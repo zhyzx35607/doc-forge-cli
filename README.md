@@ -84,7 +84,7 @@ python scripts/smoke_split_chapters.py --cold-start --output "$TMPDIR/split-chap
 python scripts/smoke_assemble_handbook.py --clean-install
 ```
 
-`scripts/smoke_cli.sh` 依次同步锁定的测试依赖、验证安装生成的 `doc-forge --help`、运行标题重命名和断网 HTML 检查；任一步失败即停止并返回非零。它沿用当前终端的 `$TMPDIR`、`UV_PROJECT_ENVIRONMENT` 和 `UV_CACHE_DIR`；未设置时会在系统临时目录创建独立工作区。CI 显式将 `$TMPDIR` 设为仓库内 `.tmp/`，本地验证可按[安装](#安装)一节将环境与缓存放在独立临时目录。浏览器验证复用已有 Chromium，不会下载浏览器。
+`scripts/smoke_cli.sh` 依次同步锁定的测试依赖、验证安装生成的 `doc-forge --help`、运行标题重命名和断网 HTML 检查；任一步失败即停止并返回非零。它沿用当前终端的 `$TMPDIR`、`UV_PROJECT_ENVIRONMENT` 和 `UV_CACHE_DIR`；未设置时会在系统临时目录创建独立工作区。离线 HTML 脚本也会保留已设置的 uv 环境与缓存路径，只有未设置时才使用 `$TMPDIR/venv` 和 `$TMPDIR/uv-cache`。CI 显式将 `$TMPDIR` 设为仓库内 `.tmp/`，本地验证可按[安装](#安装)一节将环境与缓存放在独立临时目录。浏览器验证复用已有 Chromium，不会下载浏览器。
 
 - 标题重命名检查依次预览、应用并审计链接，日志保留预览前后的快照及实际修改。 [手动验证步骤](#markdown-标题重命名)
 - 断网 HTML 检查删除临时源文档和图片后，通过 `file://` 打开生成文件，验证中文内容、内嵌图片和页内跳转，并保存截图。 [离线阅读验证](#单篇离线-html)
@@ -94,7 +94,7 @@ python scripts/smoke_assemble_handbook.py --clean-install
 | 验证产物 | 单独运行功能脚本或综合脚本 | CI（`TMPDIR=.tmp`） |
 | --- | --- | --- |
 | 标题重命名完整日志 | `$TMPDIR/doc-forge-heading-rename/verification.log` | `.tmp/doc-forge-heading-rename/verification.log` |
-| 自包含离线 HTML | `$TMPDIR/offline-html-smoke/离线交付指南.html` | `.tmp/offline-html-smoke/离线交付指南.html` |
+| 自包含离线 HTML | `$TMPDIR/offline-html-smoke/输出/离线交付指南.html` | `.tmp/offline-html-smoke/输出/离线交付指南.html` |
 | 断网阅读截图 | `$TMPDIR/offline-html-smoke/离线阅读.png` | `.tmp/offline-html-smoke/离线阅读.png` |
 | 长文拆分结果 | `$TMPDIR/split-chapters/` | 不在综合脚本中运行 |
 
@@ -111,7 +111,7 @@ uv run pytest
 bash scripts/smoke_cli.sh
 ```
 
-`smoke_cli.sh` 会通过已安装的 CLI 实际运行标题重命名和离线 HTML 阅读验证；成功后可检查 `$TMPDIR/doc-forge-heading-rename/verification.log`、`$TMPDIR/offline-html-smoke/离线交付指南.html` 和 `$TMPDIR/offline-html-smoke/离线阅读.png`。以上命令复现转换与截图检查，不替代 CI 中其他独立冒烟步骤。
+`smoke_cli.sh` 会通过已安装的 CLI 实际运行标题重命名和离线 HTML 阅读验证；成功后可检查 `$TMPDIR/doc-forge-heading-rename/verification.log`、`$TMPDIR/offline-html-smoke/输出/离线交付指南.html` 和 `$TMPDIR/offline-html-smoke/离线阅读.png`。以上命令复现转换与截图检查，不替代 CI 中其他独立冒烟步骤。
 
 ### 一键检查链接
 
@@ -177,7 +177,7 @@ uv sync --extra test --locked
 bash scripts/smoke_offline_html.sh
 ```
 
-其他环境可将 `PLAYWRIGHT_BROWSERS_PATH` 指向已有缓存；未设置时，脚本默认查找 `~/.cache/ms-playwright`。找不到可用浏览器时验证会报错，不会尝试联网安装。生成的 HTML 和截图保存在 `$TMPDIR/offline-html-smoke/`，截图文件名为 `离线阅读.png`。验证会检查 PNG 文件头和非零尺寸。CI 的截图位于 `.tmp/offline-html-smoke/离线阅读.png`，可从该次运行的“离线阅读截图”产物下载。
+其他环境可将 `PLAYWRIGHT_BROWSERS_PATH` 指向已有缓存；未设置时，脚本默认查找 `~/.cache/ms-playwright`。找不到可用浏览器时验证会报错，不会尝试联网安装。生成的 HTML 位于 `$TMPDIR/offline-html-smoke/输出/`，截图保存在 `$TMPDIR/offline-html-smoke/离线阅读.png`，截图文件名为 `离线阅读.png`。验证会检查 PNG 文件头和非零尺寸。CI 的截图位于 `.tmp/offline-html-smoke/离线阅读.png`，可从该次运行的“离线阅读截图”产物下载。
 
 #### 长文可点击目录
 
