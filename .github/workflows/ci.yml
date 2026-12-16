@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ai/auto-20261226-docforge-word-rich-content]
   pull_request:
     branches: [main]
 
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 6
     env:
       TMPDIR: ${{ github.workspace }}/.tmp
       UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.tmp/venv
