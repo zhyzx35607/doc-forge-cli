@@ -2,7 +2,7 @@
 
 Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将单篇文档导出为自包含的 HTML 文件，构建多篇文档的离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
-快速入口：[安装](#安装) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+快速入口：[安装](#安装) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 功能亮点
 
@@ -365,6 +365,20 @@ category: 文档入门
 | 检查链接并导出 Markdown 报告 | `doc-forge link-audit 文档目录 --format markdown --output 报告.md` |
 | 检查 HTTP(S) 网页链接（需要联网） | `doc-forge link-audit 文档目录 --check-web` |
 | 检查重复标题与基础 slug 冲突 | `doc-forge heading-audit <文档目录> [--out 报告.md]` |
+
+### 导出为 Word 文档
+
+`doc-forge docx` 将单个 UTF-8 Markdown 文件转换为可继续编辑的 `.docx` 文件。输入路径是 Markdown 文件，`-o`、`--out` 或 `--output` 必须指定输出文件路径；输出目录不存在时会自动创建。安装项目后，在仓库根目录运行：
+
+```sh
+doc-forge docx examples/docx_export/示例.md \
+  -o dist/项目交接说明.docx \
+  --title "项目交接说明" \
+  --toc \
+  --header "Doc Forge 文档工坊"
+```
+
+`--title` 设置文档属性标题和默认页眉，未指定时使用 Markdown 的首个一级标题或文件名；`--toc` 在正文前添加可更新的目录；`--header` 可指定页眉文字。本地图片路径相对于输入 Markdown 文件解析并嵌入文档；SVG 图片请先转换为 PNG，远程图片请先下载到本地。查看全部选项可运行 `doc-forge docx --help`。完整样稿和检查方法见 [Word 导出示例与说明](examples/docx_export/README.md)。
 
 ### 链接检查
 
