@@ -1,0 +1,97 @@
+{
+  "offline": true,
+  "heading_ids": [
+    "可点击目录验收",
+    "重复章节",
+    "重复章节-1",
+    "图片章节"
+  ],
+  "heading_tags": [
+    "H1",
+    "H2",
+    "H2",
+    "H3"
+  ],
+  "paragraphs": [
+    "正文内容必须完整保留。",
+    "第一个重复章节。",
+    "第二个重复章节仍然可定位。",
+    "",
+    "",
+    "返回首个重复章节"
+  ],
+  "toc_jumps": [
+    {
+      "heading_id": "可点击目录验收",
+      "location_hash": "#%E5%8F%AF%E7%82%B9%E5%87%BB%E7%9B%AE%E5%BD%95%E9%AA%8C%E6%94%B6",
+      "target_visible": true
+    },
+    {
+      "heading_id": "重复章节",
+      "location_hash": "#%E9%87%8D%E5%A4%8D%E7%AB%A0%E8%8A%82",
+      "target_visible": true
+    },
+    {
+      "heading_id": "重复章节-1",
+      "location_hash": "#%E9%87%8D%E5%A4%8D%E7%AB%A0%E8%8A%82-1",
+      "target_visible": true
+    },
+    {
+      "heading_id": "图片章节",
+      "location_hash": "#%E5%9B%BE%E7%89%87%E7%AB%A0%E8%8A%82",
+      "target_visible": true
+    }
+  ],
+  "inline_link_target": "重复章节",
+  "copied_heading_url": "file:///LOCAL_EXPORT/%E7%9B%AE%E5%BD%95%E9%AA%8C%E6%94%B6.html#%E9%87%8D%E5%A4%8D%E7%AB%A0%E8%8A%82-1",
+  "clipboard_url": "file:///LOCAL_EXPORT/%E7%9B%AE%E5%BD%95%E9%AA%8C%E6%94%B6.html#%E9%87%8D%E5%A4%8D%E7%AB%A0%E8%8A%82-1",
+  "reopened_target": "重复章节-1",
+  "local_images_decoded": 2,
+  "http_requests": [],
+  "non_local_requests": [],
+  "console_errors": [],
+  "page_errors": [],
+  "script_count": 0,
+  "content_security_policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; media-src 'none'; base-uri 'none'; form-action 'none'",
+  "started_utc": "2026-12-16T04:44:00.685616+00:00",
+  "completed_utc": "2026-12-16T04:44:04.585915+00:00",
+  "head": "5b93ff231d51a415938dc293207a25a98c1e35cb",
+  "working_tree_clean": false,
+  "verified_file_sha256": {
+    "README.md": "bc08ebd09adeed63e1f5862c41ae677ed345d6eb6255f2c5491d460973b3a560",
+    "doc_forge/cli.py": "48cd86f0ea08945f3227da3143f4d4080920051cf9add5a7a93975126a412a49",
+    "doc_forge/html_export/__init__.py": "7b5d389c6fcc037de23910251f6f110b18e763e6392daac8902c26b954627a03",
+    "doc_forge/render.py": "a4bc7fced590911abdc67b887a0fdd060b3fc651b79d5164a1977ec0ee59b4b1",
+    "doc_forge/heading_index.py": "7686102555fd0d4b95341c8931c41b3b66b2a2b37747b33e627a28e29141250d",
+    "scripts/smoke_cli.sh": "c2cd35e8bda1994b6fd40518b5adf20e1520f58601e661a8341a7bb36d63cae1",
+    "scripts/smoke_clickable_document_toc.py": "3843c9a2a4866feae99ace4353248791f287e0b21908e27f682961ea2839b344",
+    "scripts/smoke_offline_html.py": "798e1049701029d323158a567e5166e01217366d1021820b9d085f2beaba6c65",
+    "tests/test_clickable_document_toc.py": "aaec372e9bc4333bc8b51ba6a9d1d59a54940c965c63a59911796f6e0d344773",
+    "tests/test_html_export.py": "a74e93c2439aaedeae08bfa8292e0e06ec3dde696b36a425be190197822701bd",
+    ".github/workflows/ci.yml": "61be6880143101cb2050c769ac1cf9143c52e7b8c5f54da45c7fdfd29bc66638",
+    "examples/offline_html/assets/交付流程.svg": "43cf3663193750eee7f31f372accd12edc1a5dfee19922749e4056c70993e9f2"
+  },
+  "cli_command": [
+    "doc-forge",
+    "html",
+    "INPUT/目录验收.md",
+    "--out",
+    "OUTPUT/目录验收.html",
+    "--toc"
+  ],
+  "source_unchanged": true,
+  "input_images_unchanged": true,
+  "input_removed_before_browser": true,
+  "output_sha256": "fb418ac508663fa58d51f8d3581326bf08f3e1e514b1bf7ded99c4b03f4be256",
+  "screenshot_sha256": "ca59c24cb8f7597aff3c6dde7285a1c092f51c2414892a6bd60e7c4d4a6249af",
+  "screenshot_dimensions": [
+    1200,
+    1004
+  ],
+  "evidence_scope": "修复代码的提交前预验收；head 是当时父提交，不是最终提交验证。",
+  "path_redactions": {
+    "INPUT": "已删除的临时输入目录",
+    "OUTPUT": "本地导出目录",
+    "file:///LOCAL_EXPORT": "原导出文件目录；仅替换机器路径，保留文件名和章节片段"
+  }
+}

@@ -7,7 +7,7 @@ import html
 import mimetypes
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from markdown_it.token import Token
 from pygments.formatters import HtmlFormatter
@@ -107,7 +107,40 @@ def _prepare_resources(tokens: list[Token], source: Path) -> None:
             token.attrSet("src", f"data:{media_type};base64,{encoded}")
 
 
-def _document(title: str, body: str) -> str:
+def _table_of_contents(tokens: list[Token]) -> str:
+    entries = []
+    for index, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        inline = tokens[index + 1] if index + 1 < len(tokens) else None
+        label = _heading_text(inline.children or []) if inline and inline.type == "inline" else ""
+        entries.append((int(token.tag[1:]), token.meta["slug"], label))
+    if not entries:
+        return ""
+
+    parts = ['<nav aria-label="文档目录"><h2>目录</h2><ul>']
+    levels: list[int] = []
+    for level, ident, label in entries:
+        if levels and level > levels[-1]:
+            parts.append("<ul>")
+        else:
+            while levels and level <= levels[-1]:
+                parts.append("</li>")
+                levels.pop()
+                if levels and level <= levels[-1]:
+                    parts.append("</ul>")
+        parts.append(f'<li><a href="#{quote(ident)}">{html.escape(label)}</a>')
+        levels.append(level)
+    while levels:
+        parts.append("</li>")
+        levels.pop()
+        if levels:
+            parts.append("</ul>")
+    parts.append("</ul></nav>\n")
+    return "".join(parts)
+
+
+def _document(title: str, body: str, navigation: str = "") -> str:
     styles = _STYLES + HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
     policy = (
         "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
@@ -122,11 +155,11 @@ def _document(title: str, body: str) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="referrer" content="no-referrer">\n'
         f'<title>{html.escape(title)}</title>\n<style>{styles}</style>\n'
-        f'</head>\n<body>\n<main><article>\n{body}</article></main>\n</body>\n</html>\n'
+        f'</head>\n<body>\n<main>{navigation}<article>\n{body}</article></main>\n</body>\n</html>\n'
     )
 
 
-def export_html(source: Path, output: Path) -> Path:
+def export_html(source: Path, output: Path, toc: bool = False) -> Path:
     """导出单篇 Markdown，成功后返回独立 HTML 文件的绝对路径。"""
     source = Path(source).expanduser().resolve()
     output = Path(output).expanduser().resolve()
@@ -155,8 +188,9 @@ def export_html(source: Path, output: Path) -> Path:
     renderer.renderer.rules["link_close"] = link_close
     tokens = renderer.parse(markdown)
     title = _set_headings(tokens) or source.stem.replace("_", " ").replace("-", " ")
+    navigation = _table_of_contents(tokens) if toc else ""
     _prepare_resources(tokens, source)
-    markup = _document(title, renderer.renderer.render(tokens, renderer.options, {}))
+    markup = _document(title, renderer.renderer.render(tokens, renderer.options, {}), navigation)
     temporary: Path | None = None
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
