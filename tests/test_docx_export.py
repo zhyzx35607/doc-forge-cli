@@ -7,6 +7,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from docx import Document
+from docx.oxml.ns import qn
 import pytest
 
 from doc_forge.docx_export import export_docx
@@ -195,8 +196,93 @@ def test_docx_export_resolves_relative_image_from_source_directory(
         assert archive.read(image_paths[0]) == image_bytes
 
 
+def test_docx_export_combines_table_images_with_headings_lists_and_links(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_dir = tmp_path / "中文源目录"
+    image_path = source_dir / "图片" / "交付 流程.png"
+    image_path.parent.mkdir(parents=True)
+    fixture_image = Path(__file__).resolve().parents[1] / "examples/docx_export/assets/交付流程.png"
+    image_bytes = fixture_image.read_bytes()
+    image_path.write_bytes(image_bytes)
+    source = source_dir / "组合内容.md"
+    link_target = "https://example.org/docx-table"
+    source.write_text(
+        "# 表格前标题\n\n表格前正文。\n\n- 表格前列表\n\n"
+        "| 项目 | 内容 |\n| --- | --- |\n"
+        "| 格式 | **加粗内容**与`代码` |\n"
+        f"| 链接 | [参考链接]({link_target}) |\n"
+        "| 图片 | ![单元格示意图](图片/交付%20流程.png) |\n\n"
+        "## 表格后标题\n\n3. 表格后列表\n\n表格后正文。\n",
+        encoding="utf-8",
+    )
+    unrelated_cwd = tmp_path / "其他工作目录"
+    unrelated_cwd.mkdir()
+    monkeypatch.chdir(unrelated_cwd)
+    output = tmp_path / "交付" / "组合内容.docx"
+
+    export_docx(Path("..") / source_dir.name / source.name, output)
+
+    document = Document(output)
+    paragraphs = {paragraph.text: paragraph for paragraph in document.paragraphs}
+    for text, style in (
+        ("表格前标题", "Heading 1"), ("表格后标题", "Heading 2"),
+        ("表格前列表", "List Bullet"), ("表格后列表", "List Number"),
+    ):
+        assert paragraphs[text].style.name == style
+    assert paragraphs["表格前列表"]._p.pPr.numPr is not None
+    assert paragraphs["表格后列表"]._p.pPr.numPr is not None
+    assert len(document.tables) == 1
+    table = document.tables[0]
+    assert [[cell.text for cell in row.cells] for row in table.rows] == [
+        ["项目", "内容"], ["格式", "加粗内容与代码"], ["链接", "参考链接"], ["图片", ""],
+    ]
+    runs = table.cell(1, 1).paragraphs[0].runs
+    assert any(run.text == "加粗内容" and run.bold for run in runs)
+    assert any(run.text == "代码" and run.font.name == "Consolas" for run in runs)
+    blocks = [
+        element for element in document._element.body
+        if element.tag in {qn("w:p"), qn("w:tbl")}
+    ]
+    assert blocks[3].tag == qn("w:tbl")
+    assert ["".join(node.text or "" for node in block.iter(qn("w:t"))) for block in blocks] == [
+        "表格前标题", "表格前正文。", "表格前列表",
+        "项目内容格式加粗内容与代码链接参考链接图片",
+        "表格后标题", "表格后列表", "表格后正文。",
+    ]
+    assert len(document.inline_shapes) == 1
+    image = document.inline_shapes[0]
+    assert image._inline.docPr.get("descr") == "单元格示意图"
+    hyperlink = table.cell(2, 1).paragraphs[0]._p.find(qn("w:hyperlink"))
+    assert hyperlink is not None
+
+    with zipfile.ZipFile(output) as archive:
+        relationships = ElementTree.fromstring(archive.read("word/_rels/document.xml.rels"))
+        assert any(
+            relation.get("Id") == hyperlink.get(qn("r:id"))
+            and relation.get("Target") == link_target
+            and relation.get("TargetMode") == "External"
+            for relation in relationships
+        )
+        image_relations = [
+            relation for relation in relationships if relation.get("Type", "").endswith("/image")
+        ]
+        assert len(image_relations) == 1
+        relation = image_relations[0]
+        assert relation.get("TargetMode") != "External"
+        assert image._inline.find(f".//{qn('a:blip')}").get(qn("r:embed")) == relation.get("Id")
+        assert archive.read(f"word/{relation.get('Target')}") == image_bytes
+
+    image_path.unlink()
+    table.cell(1, 1).text = "已编辑的中文内容"
+    document.save(output)
+    reopened = Document(output)
+    assert reopened.tables[0].cell(1, 1).text == "已编辑的中文内容"
+    assert len(reopened.inline_shapes) == 1
+
+
 def test_docx_export_reports_missing_image_reference_without_replacing_output(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     source = tmp_path / "缺图.md"
     original_reference = "assets/missing%20diagram.png"
@@ -204,11 +290,15 @@ def test_docx_export_reports_missing_image_reference_without_replacing_output(
     output = tmp_path / "已有文档.docx"
     existing_content = b"existing output remains intact"
     output.write_bytes(existing_content)
+    unrelated_cwd = tmp_path / "其他工作目录"
+    unrelated_cwd.mkdir()
+    monkeypatch.chdir(unrelated_cwd)
 
     with pytest.raises(ValueError, match="图片文件不存在") as error:
         export_docx(source, output)
 
     assert original_reference in str(error.value)
+    assert str(source.parent / "assets" / "missing diagram.png") in str(error.value)
     assert output.read_bytes() == existing_content
 
 

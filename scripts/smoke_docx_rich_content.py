@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import base64
 import shutil
+import socket
 import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
+from urllib.parse import quote, unquote
 from xml.etree import ElementTree
 
 from docx import Document
@@ -127,29 +129,42 @@ def main() -> None:
             assert len(reopened.inline_shapes) == 1, "编辑保存后内嵌图片丢失"
             print(f"通过：{name}，标题、正文、列表、超链接、可编辑中文表格和内嵌 PNG 均正确")
 
-        for name, image_source, diagnostic in (
-            ("缺失本地图", "图片/缺失.png", "图片文件不存在"),
-            ("远程图片", "http://127.0.0.1:1/offline.png", "仅支持嵌入本地图片"),
-        ):
-            invalid = source_dir / f"{name}.md"
-            invalid.write_text(f"# {name}\n\n![错误图片]({image_source})\n", encoding="utf-8")
-            output = scratch / f"{name}.docx"
-            result = subprocess.run(
-                [executable, "docx", str(invalid), "--output", str(output)],
-                cwd=elsewhere,
-                text=True,
-                encoding="utf-8",
-                capture_output=True,
-                check=False,
-                timeout=10,
-            )
-            report = result.stdout + result.stderr
-            expected_path = str(source_dir / image_source) if name == "缺失本地图" else image_source
-            assert result.returncode != 0, f"{name}未返回非零退出码"
-            assert diagnostic in report and expected_path in report, f"{name}缺少中文原因或源路径：{report}"
-            assert not output.exists(), f"{name}失败后留下了误导性的输出文件"
-            assert "Traceback" not in report, f"{name}泄露了异常堆栈"
-            print(f"通过：{name}返回中文原因与源路径，未生成输出；远程地址仅使用本机回环")
+        with socket.create_server(("127.0.0.1", 0)) as network_probe:
+            network_probe.setblocking(False)
+            remote_image = f"http://127.0.0.1:{network_probe.getsockname()[1]}/offline.png"
+            for name, image_source, diagnostic in (
+                ("缺失本地图", quote("图片/缺失 图.png"), "图片文件不存在"),
+                ("远程图片", remote_image, "仅支持嵌入本地图片"),
+            ):
+                invalid = source_dir / f"{name}.md"
+                invalid.write_text(f"# {name}\n\n![错误图片]({image_source})\n", encoding="utf-8")
+                output = scratch / f"{name}.docx"
+                result = subprocess.run(
+                    [executable, "docx", str(invalid), "--output", str(output)],
+                    cwd=elsewhere,
+                    text=True,
+                    encoding="utf-8",
+                    capture_output=True,
+                    check=False,
+                    timeout=10,
+                )
+                try:
+                    connection, address = network_probe.accept()
+                except BlockingIOError:
+                    pass
+                else:
+                    connection.close()
+                    raise AssertionError(f"{name}不应联网，实际连接为：{address}")
+                report = result.stdout + result.stderr
+                expected_path = (
+                    str(source_dir / unquote(image_source)) if name == "缺失本地图" else image_source
+                )
+                assert result.returncode != 0, f"{name}未返回非零退出码"
+                assert diagnostic in report, f"{name}缺少中文原因：{report}"
+                assert image_source in report and expected_path in report, f"{name}缺少源路径：{report}"
+                assert not output.exists(), f"{name}失败后留下了误导性的输出文件"
+                assert "Traceback" not in report, f"{name}泄露了异常堆栈"
+                print(f"通过：{name}返回中文原因与源路径，未生成输出，也未连接本机网络探针")
 
         image.unlink()
         assert len(Document(edited).inline_shapes) == 1, "删除源图片后 DOCX 无法独立回读"
