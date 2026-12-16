@@ -164,6 +164,60 @@ bash scripts/smoke_offline_html.sh
 
 其他环境可将 `PLAYWRIGHT_BROWSERS_PATH` 指向已有缓存；未设置时，脚本默认查找 `~/.cache/ms-playwright`。找不到可用浏览器时验证会报错，不会尝试联网安装。生成的 HTML 和截图保存在 `$TMPDIR/offline-html-smoke/`，截图文件名为 `离线阅读.png`。验证会检查 PNG 文件头和非零尺寸。CI 的截图位于 `.tmp/offline-html-smoke/离线阅读.png`，可从该次运行的“离线阅读截图”产物下载。
 
+#### 长文可点击目录
+
+长文可以加上 `--toc`，在正文前生成与各级标题对应的静态可点击目录。下面的示例把 Markdown、图片和导出结果都放在临时目录，不会在仓库中留下演示产物：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-toc.XXXXXX")"
+mkdir -p "$demo_dir/assets" "$demo_dir/导出"
+cp examples/offline_html/assets/交付流程.svg "$demo_dir/assets/交付流程.svg"
+cat > "$demo_dir/长文.md" <<'EOF'
+# 长文交付指南
+
+这是一份带多级标题、重复标题和本地图片的离线长文示例。
+
+![交付流程](assets/交付流程.svg)
+
+## 准备阶段
+
+### 整理材料
+
+确认正文、表格和图片已经准备完成。
+
+## 核对清单
+
+检查第一阶段的交付内容。
+
+### 文件完整性
+
+确认本地图片能够正常显示。
+
+## 交班阶段
+
+### 最终确认
+
+断网打开导出的 HTML 再检查一次。
+
+## 核对清单
+
+检查第二阶段的交付内容。
+EOF
+
+doc-forge html "$demo_dir/长文.md" --toc --out "$demo_dir/导出/长文.html"
+printf '生成文件：%s\n' "$demo_dir/导出/长文.html"
+```
+
+用浏览器打开生成的 `长文.html`，目录中的每一项都可直接跳到对应章节。重复的“核对清单”会获得独立锚点 `#核对清单` 和 `#核对清单-1`，因此两处标题都可以准确定位。标题旁的 `#` 也是章节永久链接；点击可定位到该标题，或右键选择“复制链接地址”复制章节地址。通过本地文件打开时复制出的地址是 `file://` URL，其中包含当前机器上的文件路径，因此移动 HTML 后应重新复制章节链接。
+
+本地图片仍按源 Markdown 所在位置解析；示例中的 `assets/交付流程.svg` 会在导出时内嵌到 HTML 中。生成后即使只移动 `长文.html`，不再携带 Markdown 或 `assets/` 目录，也仍可离线阅读正文和图片。目录与标题链接同样不依赖脚本：页面不会加载 JavaScript、CDN、外部字体或其他网络资源。
+
+可用针对该功能的测试做一次快速验收：
+
+```sh
+pytest tests/test_clickable_document_toc.py
+```
+
 ### 多篇离线阅读站
 
 如果需要文档导航和全文搜索，可生成已有的中文离线阅读站：
@@ -285,6 +339,7 @@ category: 文档入门
 | 需求 | 命令 |
 | --- | --- |
 | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
+| 将长文导出为带可点击标题目录的离线 HTML | `doc-forge html 长文.md --toc --out 长文.html` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
 | 打包所选 Markdown 原文及实际引用的本地图片 | `doc-forge offline-bundle 文档.md --root 文档目录 --out 交付.zip` |
 | 从 Markdown 文档目录生成层级导航页 | `doc-forge toc --input-dir 文档目录 --output 导航.md` |
