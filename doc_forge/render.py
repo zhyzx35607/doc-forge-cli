@@ -187,7 +187,7 @@ def resolve_local_image(source_dir: Path, src: str) -> Path:
     path = Path(decoded_path) if parsed.scheme else source_dir / decoded_path
     path = path.resolve()
     if not path.is_file():
-        raise ValueError(f"图片文件不存在：{path}")
+        raise ValueError(f"图片文件不存在：{src}（解析路径：{path}）")
     return path
 
 

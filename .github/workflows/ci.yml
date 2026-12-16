@@ -48,6 +48,7 @@ jobs:
         env:
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 180000
       - run: uv run pytest
+      - run: uv run python scripts/smoke_docx_rich_content.py
       - run: uv run python scripts/smoke_move_document.py
       - run: uv run python scripts/smoke_split_chapters.py --cold-start --output .tmp/split-chapters
       - run: uv run python scripts/smoke_assemble_handbook.py --clean-install

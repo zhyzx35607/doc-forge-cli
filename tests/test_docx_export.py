@@ -142,6 +142,76 @@ def test_docx_cli_exports_real_example_and_reopens_for_editing(tmp_path: Path) -
     assert len(reopened.inline_shapes) == 1
 
 
+def test_docx_export_preserves_table_text_and_surrounding_paragraphs(tmp_path: Path) -> None:
+    source = tmp_path / "表格.md"
+    source.write_text(
+        "表格前的说明。\n\n"
+        "| 名称 | 内容 | 备注 |\n"
+        "| --- | --- | --- |\n"
+        "| 指引 | 含有 \\| 分隔符 | |\n"
+        "| 操作 | 普通文本 | 完成 |\n\n"
+        "表格后的说明。\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "表格.docx"
+
+    export_docx(source, output)
+
+    document = Document(output)
+    assert len(document.tables) == 1
+    assert [[cell.text for cell in row.cells] for row in document.tables[0].rows] == [
+        ["名称", "内容", "备注"],
+        ["指引", "含有 | 分隔符", ""],
+        ["操作", "普通文本", "完成"],
+    ]
+    paragraph_text = [paragraph.text for paragraph in document.paragraphs]
+    assert "表格前的说明。" in paragraph_text
+    assert "表格后的说明。" in paragraph_text
+
+
+def test_docx_export_resolves_relative_image_from_source_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source_dir = tmp_path / "中文源目录"
+    source_dir.mkdir()
+    fixture_image = Path(__file__).resolve().parents[1] / "examples/docx_export/assets/交付流程.png"
+    image_bytes = fixture_image.read_bytes()
+    image_path = source_dir / "图片" / "交付流程.png"
+    image_path.parent.mkdir()
+    image_path.write_bytes(image_bytes)
+    source = source_dir / "相对图片.md"
+    source.write_text("![交付流程](图片/交付流程.png)\n", encoding="utf-8")
+    unrelated_cwd = tmp_path / "其他工作目录"
+    unrelated_cwd.mkdir()
+    monkeypatch.chdir(unrelated_cwd)
+    output = tmp_path / "相对图片.docx"
+
+    export_docx(source, output)
+
+    assert len(Document(output).inline_shapes) == 1
+    with zipfile.ZipFile(output) as archive:
+        image_paths = [name for name in archive.namelist() if name.startswith("word/media/")]
+        assert len(image_paths) == 1
+        assert archive.read(image_paths[0]) == image_bytes
+
+
+def test_docx_export_reports_missing_image_reference_without_replacing_output(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "缺图.md"
+    original_reference = "assets/missing%20diagram.png"
+    source.write_text(f"![缺失图片]({original_reference})\n", encoding="utf-8")
+    output = tmp_path / "已有文档.docx"
+    existing_content = b"existing output remains intact"
+    output.write_bytes(existing_content)
+
+    with pytest.raises(ValueError, match="图片文件不存在") as error:
+        export_docx(source, output)
+
+    assert original_reference in str(error.value)
+    assert output.read_bytes() == existing_content
+
+
 def test_docx_export_rejects_wrong_extensions_and_overwrite(tmp_path: Path) -> None:
     invalid_source = tmp_path / "source.txt"
     invalid_source.write_text("# 标题", encoding="utf-8")

@@ -368,17 +368,74 @@ category: 文档入门
 
 ### 导出为 Word 文档
 
-`doc-forge docx` 将单个 UTF-8 Markdown 文件转换为可继续编辑的 `.docx` 文件。输入路径是 Markdown 文件，`-o`、`--out` 或 `--output` 必须指定输出文件路径；输出目录不存在时会自动创建。安装项目后，在仓库根目录运行：
+`doc-forge docx` 将单个 UTF-8 Markdown 文件转换为可继续编辑的 `.docx` 文件，保留标题层级、段落、列表、链接、表格和本地图片。表格会生成真正的 Word 表格，可直接修改单元格，不会转换为截图。输入路径是 Markdown 文件，`-o`、`--out` 或 `--output` 必须指定输出文件路径；输出目录不存在时会自动创建。
+
+完成[安装](#安装)并激活虚拟环境后，在同一终端复制运行以下命令。示例只使用 Python 标准库创建一张本地 PNG，将中文 Markdown、图片和导出结果全部放在 `$TMPDIR` 中，不修改仓库内容：
 
 ```sh
-doc-forge docx examples/docx_export/示例.md \
-  -o dist/项目交接说明.docx \
+demo_dir="$(mktemp -d "${TMPDIR:?请先按安装说明设置 TMPDIR}/doc-forge-word.XXXXXX")"
+mkdir -p "$demo_dir/原稿/图片"
+python - "$demo_dir/原稿/图片/交付标记.png" <<'PY'
+import base64
+import sys
+from pathlib import Path
+
+png = (
+    "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAU0lEQVR4nO3TWQ0AIRBE"
+    "QcysMuQjYjFB5shU5wmon17fPqVa6QIgICCgbAHQc9D/dEATQcEBAQ0Elbs9UDtQ"
+    "cEBAA0Hlbg/UDhQcEBAQUHZA7UAXDV3sA7Q7ueIAAAAASUVORK5CYII="
+)
+Path(sys.argv[1]).write_bytes(base64.b64decode(png))
+PY
+
+cat > "$demo_dir/原稿/项目交接说明.md" <<'EOF'
+# 项目交接说明
+
+这份中文说明包含可编辑表格和本地图片，供接手同事核对并继续维护。
+
+## 交付清单
+
+- 核对正文与表格内容。
+- 确认本地图片完整嵌入。
+
+1. 导出并打开文档。
+2. 修改表格中的状态，再保存并重新打开。
+
+完整背景见[项目资料](https://example.org/guide)。
+
+## 核对表格
+
+| 交付项 | 状态 | 说明 |
+| --- | --- | --- |
+| 中文正文 | 待核对 | 标题与列表可继续编辑 |
+| 本地图片 | 待核对 | 图片随文档一起交付 |
+
+## 本地图片
+
+![交付标记](图片/交付标记.png)
+EOF
+
+doc-forge docx "$demo_dir/原稿/项目交接说明.md" \
+  --out "$demo_dir/导出/项目交接说明.docx" \
   --title "项目交接说明" \
   --toc \
-  --header "Doc Forge 文档工坊"
+  --header "文档工坊"
+printf '生成文件：%s\n' "$demo_dir/导出/项目交接说明.docx"
 ```
 
-`--title` 设置文档属性标题和默认页眉，未指定时使用 Markdown 的首个一级标题或文件名；`--toc` 在正文前添加可更新的目录；`--header` 可指定页眉文字。本地图片路径相对于输入 Markdown 文件解析并嵌入文档；SVG 图片请先转换为 PNG，远程图片请先下载到本地。查看全部选项可运行 `doc-forge docx --help`。完整样稿和检查方法见 [Word 导出示例与说明](examples/docx_export/README.md)。
+用 Word 或 LibreOffice 打开生成文件，将表格中的“待核对”改为“已完成”，保存后重新打开，确认修改保留且图片仍可见。标题、列表和表格都可继续编辑；本地图片已嵌入，交付时只需复制生成的 `.docx` 文件。
+
+`--title` 设置文档属性标题和默认页眉，未指定时使用 Markdown 的首个一级标题或文件名；`--toc` 在正文前添加可更新的目录，可在文字处理软件中使用“更新目录”；`--header` 可指定页眉文字。查看全部选项可运行 `doc-forge docx --help`。
+
+本地图片的相对路径按**源 Markdown 所在目录**解析，与运行命令时所在目录和输出目录无关；示例中的 `图片/交付标记.png` 因此指向 `原稿/图片/交付标记.png`。缺少图片时，命令会以非零状态退出，给出包含原始引用路径的中文错误，不会静默跳过。推荐使用本地 PNG 或 JPEG；SVG 请先转换为 PNG。HTTP(S) 远程图片不会自动下载，需要先保存到本地再引用，普通网页链接则保留为可点击链接。
+
+在仓库根目录运行富内容冒烟验证，无需额外测试依赖：
+
+```sh
+python scripts/smoke_docx_rich_content.py
+```
+
+脚本在临时目录中通过真实 CLI 导出同一份含标题、列表、链接、表格和本地 PNG 的中文文档，检查表格内容与图片嵌入，并验证缺图时的中文诊断；不会访问远程图片或在仓库中留下导出文件。完整样稿和检查方法见 [Word 导出示例与说明](examples/docx_export/README.md)。
 
 ### 链接检查
 

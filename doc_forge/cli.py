@@ -1013,7 +1013,7 @@ def make_parser() -> argparse.ArgumentParser:
             "示例：doc-forge docx 文档.md -o 文档.docx --title 文档标题 --toc\n"
             "      doc-forge docx 文档.md -o 文档.docx --header 部门名称\n\n"
             "本地 PNG、JPEG 等图片按 Markdown 所在目录解析并嵌入文档；"
-            "SVG 图片请先转换为 PNG，远程图片请先下载到本地。"
+            "SVG 图片请先转换为 PNG，远程图片请先下载到本地，不会自动联网。"
         ),
     )
     docx.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")

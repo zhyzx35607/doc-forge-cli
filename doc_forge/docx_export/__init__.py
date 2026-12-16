@@ -94,7 +94,7 @@ def _formatting_run(paragraph, text: str, marks: set[str], link: str | None = No
             properties.append(fonts)
 
 
-def _append_image(paragraph, source_dir: Path, token, max_width: int) -> None:
+def _append_image(paragraph, source_dir: Path, token, max_width: int, link: str | None = None) -> None:
     src = token.attrGet("src") or ""
     path = resolve_local_image(source_dir, src)
     try:
@@ -118,6 +118,15 @@ def _append_image(paragraph, source_dir: Path, token, max_width: int) -> None:
     alt = token.content.strip()
     if alt:
         image._inline.docPr.set("descr", alt)
+    if link is not None:
+        relationship_id = paragraph.part.relate_to(
+            link,
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
+            is_external=True,
+        )
+        hyperlink = OxmlElement("a:hlinkClick")
+        hyperlink.set(qn("r:id"), relationship_id)
+        image._inline.docPr.append(hyperlink)
 
 
 def _append_inline(
@@ -153,7 +162,7 @@ def _append_inline(
                 current.add("strong")
             _formatting_run(paragraph, child.content, current, links[-1] if links else None)
         elif child.type == "image":
-            _append_image(paragraph, source_dir, child, image_width)
+            _append_image(paragraph, source_dir, child, image_width, links[-1] if links else None)
         elif child.type == "softbreak":
             paragraph.add_run(" ")
         elif child.type == "hardbreak":
