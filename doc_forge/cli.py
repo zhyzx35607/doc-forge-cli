@@ -307,6 +307,26 @@ def _docx(args: argparse.Namespace) -> int:
     return 0
 
 
+def _docx_batch(args: argparse.Namespace) -> int:
+    from doc_forge.batch_docx import convert_directory
+
+    source = args.source.resolve()
+    output = args.out.resolve()
+    converted, errors = convert_directory(source, output)
+    if converted:
+        print(f"成功转换 {len(converted)} 个 Markdown 文件：")
+        for path in converted:
+            print(f"  成功：{path.relative_to(output)}")
+    if errors:
+        print(f"转换失败 {len(errors)} 个 Markdown 文件：")
+        for source_path, error in errors:
+            print(f"  失败：{source_path.relative_to(source)}：{error}")
+    if not converted and not errors:
+        print(f"输入目录中没有 Markdown 文件：{source}")
+    print(f"批量转换结果：成功 {len(converted)} 个，失败 {len(errors)} 个。")
+    return 1 if errors else 0
+
+
 def _table_export(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     output = args.out.resolve()
@@ -1028,6 +1048,23 @@ def make_parser() -> argparse.ArgumentParser:
     docx.add_argument("--toc", action="store_true", help="在正文前生成可更新的目录")
     docx.add_argument("--header", metavar="页眉", help="设置页眉文字，默认使用文档标题")
     docx.set_defaults(handler=_docx)
+
+    docx_batch = commands.add_parser(
+        "docx-batch",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        help="将目录中的 Markdown 文件批量导出为 Word 文档",
+        description="递归转换目录中的 .md 和 .markdown 文件，并分别报告成功与失败。",
+        epilog=(
+            "示例：doc-forge docx-batch 文档目录 --out Word文档目录\n\n"
+            "输出目录会保留输入目录中的相对路径；单个文件失败不会中断其余转换。"
+        ),
+    )
+    docx_batch.add_argument("source", type=Path, metavar="输入目录", help="Markdown 文件所在目录")
+    docx_batch.add_argument(
+        "-o", "--output", "--out", dest="out", required=True, type=Path,
+        metavar="输出目录", help="DOCX 文件输出目录",
+    )
+    docx_batch.set_defaults(handler=_docx_batch)
 
     table_export = commands.add_parser(
         "table-export",
