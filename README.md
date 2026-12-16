@@ -98,6 +98,21 @@ python scripts/smoke_assemble_handbook.py --clean-install
 | 断网阅读截图 | `$TMPDIR/offline-html-smoke/离线阅读.png` | `.tmp/offline-html-smoke/离线阅读.png` |
 | 长文拆分结果 | `$TMPDIR/split-chapters/` | 不在综合脚本中运行 |
 
+如需在本地复现 CI 的仓库内产物路径，可在仓库根目录执行以下命令。`.tmp/` 是被 Git 忽略的运行时目录，必须由当前检出目录创建为普通目录，不要将它提交为指向其他路径的符号链接；这样标题重命名日志和离线阅读截图才能落在表格所示位置。
+
+```sh
+export TMPDIR="$PWD/.tmp"
+export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
+export UV_CACHE_DIR="$TMPDIR/uv-cache"
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+mkdir -p "$TMPDIR"
+uv sync --extra test --locked
+uv run pytest
+bash scripts/smoke_cli.sh
+```
+
+`smoke_cli.sh` 会通过已安装的 CLI 实际运行标题重命名和离线 HTML 阅读验证；成功后可检查 `$TMPDIR/doc-forge-heading-rename/verification.log`、`$TMPDIR/offline-html-smoke/离线交付指南.html` 和 `$TMPDIR/offline-html-smoke/离线阅读.png`。以上命令复现转换与截图检查，不替代 CI 中其他独立冒烟步骤。
+
 ### 一键检查链接
 
 `link-audit` 是默认离线的 Markdown 链接检查命令。输入单篇 Markdown 文件可检查该文件，输入目录则递归检查其中的 Markdown 文件；失效链接报告会列出链接文本、源文件、行号和目标，便于定位修复。它可以检查相对文件链接、图片引用、文内锚点（例如 `#安装`）和跨文档锚点（例如 `guides/maintenance.md#恢复流程`）。HTTP(S) 链接默认跳过；只有显式添加 `--check-web` 才会访问网络。
