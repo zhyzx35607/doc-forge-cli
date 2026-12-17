@@ -361,6 +361,7 @@ category: 文档入门
 | 预览 Markdown 文件迁移 | `doc-forge move-doc 原文件.md 目标文件.md --root 文档目录` |
 | 导出 Word 文档 | `doc-forge docx 文档.md --out 文档.docx` |
 | 批量导出目录中的 Word 文档 | `doc-forge docx-batch <输入目录> --out <输出目录>` |
+| 将目录中的 Markdown 批量导出为 DOCX、HTML、PDF 或 EPUB | `doc-forge convert-batch <输入目录> --format {docx,html,pdf,epub} --out <输出目录>` |
 | 导出 EPUB 电子书 | `doc-forge 电子书 文档目录 --output 文档.epub` |
 | 批量生成个性化文档 | `doc-forge merge 模板.md 名单.csv --name-field 姓名 --out 输出目录` |
 | 导出 Markdown 表格 | `doc-forge table-export 文档目录 --out csv目录` |
@@ -405,6 +406,17 @@ doc-forge docx-batch <输入目录> --out <输出目录>
 ```
 
 输出目录会自动创建，并保留源文件相对于输入目录的子目录结构，仅将扩展名替换为 `.docx`。终端分别列出成功输出的相对路径、失败源文件的相对路径及原因，最后显示成功和失败总数。单个文件失败不会中断其他转换；有文件失败时返回 `1`，全部成功或未找到 Markdown 文件时返回 `0`；参数或输入目录错误返回 `2`。
+
+### 多格式批量转换
+
+`doc-forge convert-batch` 递归查找输入目录中的 `.md`、`.markdown` 和 `.mdown` 文件，并将每篇文档分别导出为 DOCX、HTML、PDF 或 EPUB。必须通过 `--format` 选择一种格式，并通过 `--out` 指定输出目录；输出会保留源文件相对于输入目录的子目录结构，并按所选格式替换文件扩展名。以下示例分别批量导出为 DOCX 和 HTML：
+
+```sh
+doc-forge convert-batch examples/handbook --format docx --out dist/handbook-docx
+doc-forge convert-batch examples/handbook --format html --out dist/handbook-html
+```
+
+命令会逐文件显示生成的目标路径；转换失败时会显示源文件和失败原因，并继续处理其他文件，最后汇总成功与失败数量。PDF 或 EPUB 导出产生的提示也会按源文件显示。只要有文件失败，命令返回 `1`；没有找到 Markdown 文件时返回 `0`。导出 PDF 还需要安装上方[安装说明](#安装)中列出的 WeasyPrint 系统渲染库和简体中文字体。
 
 ### 链接检查
 

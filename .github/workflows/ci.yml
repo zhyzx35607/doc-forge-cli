@@ -50,6 +50,8 @@ jobs:
       - run: uv run pytest
       - name: 检查批量 Markdown 到 DOCX 导出
         run: uv run python scripts/smoke_batch_docx.py
+      - name: 检查多格式批量转换
+        run: uv run python scripts/smoke_batch_conversion.py
       - run: uv run python scripts/smoke_move_document.py
       - run: uv run python scripts/smoke_split_chapters.py --cold-start --output .tmp/split-chapters
       - run: uv run python scripts/smoke_assemble_handbook.py --clean-install
