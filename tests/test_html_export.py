@@ -400,7 +400,7 @@ def test_html_export_refuses_to_overwrite_markdown_source(tmp_path: Path) -> Non
     assert source.read_text(encoding="utf-8") == content
 
 
-@pytest.mark.parametrize("output_option", ["--out", "-o"], ids=["长输出选项", "短输出选项"])
+@pytest.mark.parametrize("output_option", ["--out", "--output", "-o"])
 def test_html_cli_accepts_output_options(tmp_path: Path, output_option: str) -> None:
     source = tmp_path / "命令行说明.md"
     source.write_text("# 命令行导出\n\n单篇文档可以直接交付。\n", encoding="utf-8")
@@ -413,15 +413,140 @@ def test_html_cli_accepts_output_options(tmp_path: Path, output_option: str) -> 
     assert any("命令行导出" in element.text for element in page.tagged("h1"))
 
 
-def test_html_cli_defaults_to_html_suffix(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("toc_arguments", "show_toc"),
+    [((), True), (("--no-toc",), False)],
+    ids=["默认开启目录", "显式关闭目录"],
+)
+def test_html_cli_defaults_to_html_suffix_and_controls_toc(
+    tmp_path: Path, toc_arguments: tuple[str, ...], show_toc: bool,
+) -> None:
     source = tmp_path / "默认输出.md"
     source.write_text("# 默认输出\n\n无需手动指定输出文件。\n", encoding="utf-8")
 
-    result = _run_html(source)
+    result = _run_html(source, *toc_arguments)
 
     assert result.returncode == 0, result.stderr
-    assert source.with_suffix(".html").is_file()
+    page = _read_document(source.with_suffix(".html"))
+    assert bool(page.tagged("nav")) is show_toc
     assert source.read_text(encoding="utf-8").startswith("# 默认输出")
+
+
+@pytest.mark.parametrize(
+    ("contents", "diagnostic"),
+    [(None, "不存在"), (" \t\n", "不能为空")],
+    ids=["缺失输入", "空白输入"],
+)
+def test_html_cli_rejects_missing_or_blank_input(
+    tmp_path: Path, contents: str | None, diagnostic: str,
+) -> None:
+    source = tmp_path / "输入.md"
+    output = tmp_path / "输出.html"
+    if contents is not None:
+        source.write_text(contents, encoding="utf-8")
+
+    result = _run_html(source, "--out", str(output))
+
+    assert result.returncode == 2
+    assert diagnostic in result.stderr
+    assert not output.exists()
+
+
+def test_html_cli_merges_sources_in_order_with_unique_anchors_and_local_images(
+    tmp_path: Path,
+) -> None:
+    labels = ("先读此篇", "再读此篇")
+    sources = []
+    images = []
+    for directory_name, label in zip(("z-input", "a-input"), labels, strict=True):
+        directory = tmp_path / directory_name
+        directory.mkdir()
+        source = directory / "手册.md"
+        source.write_text(
+            f"# 共同标题\n\n{label}\n\n![{label}插图](diagram.svg)\n",
+            encoding="utf-8",
+        )
+        image = f'<svg xmlns="http://www.w3.org/2000/svg"><title>{label}</title></svg>'
+        (directory / "diagram.svg").write_text(image, encoding="utf-8")
+        sources.append(source)
+        images.append(image.encode("utf-8"))
+    output = tmp_path / "交付" / "合并.html"
+
+    result = _run_html(sources[0], str(sources[1]), "--output", str(output))
+
+    assert result.returncode == 0, result.stderr
+    page = _read_document(output)
+    assert tuple(element.text for element in page.tagged("p") if element.text in labels) == labels
+    heading_ids = [element.attrs.get("id") for element in page.tagged("h1")]
+    assert len(heading_ids) == 2 and all(heading_ids) and len(set(heading_ids)) == 2
+    toc_targets = [
+        unquote(urlsplit(element.attrs.get("href") or "").fragment)
+        for element in page.tagged("a")
+        if element.text == "共同标题"
+    ]
+    assert toc_targets == heading_ids
+    for image, expected in zip(page.tagged("img"), images, strict=True):
+        metadata, separator, payload = (image.attrs.get("src") or "").partition(",")
+        assert separator and metadata.startswith("data:image/svg+xml")
+        embedded = (
+            base64.b64decode(payload, validate=True)
+            if ";base64" in metadata
+            else unquote_to_bytes(payload)
+        )
+        assert embedded == expected
+
+
+def test_html_cli_requires_output_for_multiple_sources(tmp_path: Path) -> None:
+    first = tmp_path / "第一篇.md"
+    second = tmp_path / "第二篇.md"
+    first.write_text("# 第一篇\n", encoding="utf-8")
+    second.write_text("# 第二篇\n", encoding="utf-8")
+
+    result = _run_html(first, str(second))
+
+    assert result.returncode == 2
+    assert "输出" in result.stderr
+    assert set(tmp_path.iterdir()) == {first, second}
+
+
+@pytest.mark.parametrize(
+    ("second_contents", "output_is_second_input", "diagnostic"),
+    [
+        (None, False, "不存在"),
+        ("# 第二篇\n\n![缺失图片](不存在.png)\n", False, "图片"),
+        ("# 第二篇\n", True, "覆盖"),
+    ],
+    ids=["后续输入缺失", "后续输入缺图", "输出与后续输入同文件"],
+)
+def test_html_cli_preserves_existing_files_when_merge_fails(
+    tmp_path: Path,
+    second_contents: str | None,
+    output_is_second_input: bool,
+    diagnostic: str,
+) -> None:
+    first = tmp_path / "第一篇.md"
+    first_contents = "# 第一篇\n"
+    first.write_text(first_contents, encoding="utf-8")
+    second = tmp_path / "第二篇.md"
+    if second_contents is not None:
+        second.write_text(second_contents, encoding="utf-8")
+    output = tmp_path / "交付.html"
+    if output_is_second_input:
+        output.hardlink_to(second)
+    else:
+        output.write_text("<p>已有交付文件</p>\n", encoding="utf-8")
+    existing_output = output.read_bytes()
+    existing_files = set(tmp_path.iterdir())
+
+    result = _run_html(first, str(second), "--out", str(output))
+
+    assert result.returncode == 2
+    assert diagnostic in result.stderr
+    assert first.read_text(encoding="utf-8") == first_contents
+    if second_contents is not None:
+        assert second.read_text(encoding="utf-8") == second_contents
+    assert output.read_bytes() == existing_output
+    assert set(tmp_path.iterdir()) == existing_files
 
 
 @pytest.mark.parametrize("failure", ["缺少图片", "覆盖源文件"])
@@ -435,7 +560,7 @@ def test_html_cli_reports_failures_without_damaging_source(tmp_path: Path, failu
 
     result = _run_html(source, "--out", str(output))
 
-    assert result.returncode != 0
+    assert result.returncode == 2
     assert result.stderr.strip(), "失败时应在标准错误中说明原因"
     assert source.read_text(encoding="utf-8") == content
     if failure == "缺少图片":
