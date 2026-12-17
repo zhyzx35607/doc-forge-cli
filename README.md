@@ -416,7 +416,7 @@ doc-forge convert-batch examples/handbook --format docx --out dist/handbook-docx
 doc-forge convert-batch examples/handbook --format html --out dist/handbook-html
 ```
 
-命令会逐文件显示生成的目标路径；转换失败时会显示源文件和失败原因，并继续处理其他文件，最后汇总成功与失败数量。PDF 或 EPUB 导出产生的提示也会按源文件显示。只要有文件失败，命令返回 `1`；没有找到 Markdown 文件时返回 `0`。导出 PDF 还需要安装上方[安装说明](#安装)中列出的 WeasyPrint 系统渲染库和简体中文字体。
+命令会逐文件显示生成的目标路径；转换失败时会显示源文件和失败原因，并继续处理其他 Markdown 文件。输入目录中的其他文档文件（如已有的 `reference.docx`）也会作为不支持的文件报告，不会阻止 Markdown 转换。比如目录同时包含 `guide.md` 和 `reference.docx` 时，`guide.md` 仍会导出成功，但 `reference.docx` 会列为失败，因此命令返回 `1`。最后会汇总成功与失败数量；PDF 或 EPUB 导出产生的提示也会按源文件显示。只要有转换失败或不支持的文件，命令返回 `1`；没有任何待处理文件或全部处理成功时返回 `0`。导出 PDF 还需要安装上方[安装说明](#安装)中列出的 WeasyPrint 系统渲染库和简体中文字体。
 
 ### 链接检查
 
