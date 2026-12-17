@@ -62,6 +62,8 @@ doc-forge --help
 
 激活环境后可直接运行 `doc-forge`。使用 uv 时，也可以在仓库根目录执行 `uv run doc-forge …` 或 `uv run python …`。
 
+Word 导出所需的 `python-docx` 是项目依赖，运行 `python -m pip install -e .` 或 `uv sync --locked` 时会一并安装，无需单独安装。生成 DOCX 不需要安装 Word 或 LibreOffice；打开和编辑成品时再使用这些办公软件。
+
 链接审计随 `doc-forge` 一同安装，无需额外依赖。安装后可检查单篇 Markdown 或递归检查整个目录；默认只检查本地文件和锚点，不访问网络。
 
 PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲染库，以及简体中文字体；也可通过 `--font` 指定本地字体文件。其他常用导出功能不需要额外的前端构建工具。
@@ -433,7 +435,15 @@ uv run python scripts/smoke_document_diff.py
 
 ### 导出为 Word 文档
 
-`doc-forge docx` 将单个 UTF-8 Markdown 文件转换为可继续编辑的 `.docx` 文件。输入路径是 Markdown 文件，`-o`、`--out` 或 `--output` 必须指定输出文件路径；输出目录不存在时会自动创建。安装项目后，在仓库根目录运行：
+`doc-forge docx` 将单个 UTF-8 Markdown 文件转换为可继续编辑的 `.docx` 文件。输入路径是 Markdown 文件，`-o`、`--out` 或 `--output` 必须指定输出文件路径；输出目录不存在时会自动创建。安装并激活环境后，一条命令即可导出：
+
+```sh
+doc-forge docx 输入.md --output 输出.docx
+```
+
+生成的 Word 文档保留可编辑的标题、正文、编号列表、项目列表和表格；外部超链接保留为可点击链接，代码块是带等宽字体和浅色背景的可修改文本，而不是截图。
+
+要使用仓库中的完整样稿并添加目录、页眉，可在仓库根目录运行：
 
 ```sh
 doc-forge docx examples/docx_export/示例.md \
@@ -444,6 +454,14 @@ doc-forge docx examples/docx_export/示例.md \
 ```
 
 `--title` 设置文档属性标题和默认页眉，未指定时使用 Markdown 的首个一级标题或文件名；`--toc` 在正文前添加可更新的目录；`--header` 可指定页眉文字。本地图片路径相对于输入 Markdown 文件解析并嵌入文档；SVG 图片请先转换为 PNG，远程图片请先下载到本地。查看全部选项可运行 `doc-forge docx --help`。完整样稿和检查方法见 [Word 导出示例与说明](examples/docx_export/README.md)。
+
+安装并激活环境后，可在仓库根目录一键验证 Markdown 到 DOCX 的导出：
+
+```sh
+python scripts/smoke_markdown_docx_export.py
+```
+
+脚本在临时目录通过真实命令行验证标题、列表、超链接、代码块及中文错误提示，完成后自动清理，不改动源文件。
 
 需要批量导出时，可递归扫描输入目录中的 `.md` 和 `.markdown` 文件（扩展名不区分大小写），将每篇文档分别转换为 DOCX。必须通过 `--out` 指定输出目录，也可使用 `-o` 或 `--output`：
 
