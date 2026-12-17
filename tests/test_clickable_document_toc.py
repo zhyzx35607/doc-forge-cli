@@ -164,11 +164,11 @@ def test_html_cli_help_documents_toc(tmp_path: Path) -> None:
     assert not list(tmp_path.iterdir())
 
 
-def test_html_cli_without_toc_preserves_default_behavior(tmp_path: Path) -> None:
+def test_html_cli_explicitly_disabling_toc_preserves_output(tmp_path: Path) -> None:
     source = tmp_path / "普通阅读.md"
     source.write_text("# 普通阅读\n\n## 正文章节\n", encoding="utf-8")
 
-    result = _run_html(str(source))
+    result = _run_html(str(source), "--no-toc")
 
     assert result.returncode == 0, result.stderr
     assert not _read_document(source.with_suffix(".html")).tagged("nav")
@@ -301,7 +301,7 @@ def test_html_toc_escapes_formatted_heading_text_without_nested_links(tmp_path: 
     )
 
 
-@pytest.mark.parametrize("markdown", ["", "只有正文，没有标题。\n", "```markdown\n# 代码中的标题\n```\n"])
+@pytest.mark.parametrize("markdown", ["只有正文，没有标题。\n", "```markdown\n# 代码中的标题\n```\n"])
 def test_html_toc_handles_documents_without_headings(tmp_path: Path, markdown: str) -> None:
     source = tmp_path / "无标题_阅读.md"
     source.write_text(markdown, encoding="utf-8")

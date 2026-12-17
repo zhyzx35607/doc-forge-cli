@@ -193,15 +193,22 @@ def _slides(args: argparse.Namespace) -> int:
 
 
 def _html(args: argparse.Namespace) -> int:
-    source = args.source.resolve()
-    output = args.out.resolve() if args.out is not None else source.with_suffix(".html")
-    if not source.is_file():
-        raise ValueError(f"Markdown 输入文件不存在：{source}")
-    if output == source or (output.exists() and output.samefile(source)):
-        raise ValueError("--out 不能覆盖输入文件；请为 HTML 指定其他输出路径")
+    sources = [source.resolve() for source in args.source]
+    for source in sources:
+        if not source.is_file():
+            raise ValueError(f"Markdown 输入文件不存在：{source}")
+    if args.out is None and len(sources) > 1:
+        raise ValueError("合并多个 Markdown 输入文件时，请使用 --out 指定 HTML 输出路径")
+    output = args.out.resolve() if args.out is not None else sources[0].with_suffix(".html")
+    if any(output == source or (output.exists() and output.samefile(source)) for source in sources):
+        raise ValueError("--out 不能覆盖输入文件，请为 HTML 指定其他输出路径")
 
-    exported = export_html(source, output, toc=args.toc)
-    print(f"已生成离线 HTML 文件：{exported}")
+    source_arg = sources[0] if len(sources) == 1 else sources
+    exported = export_html(source_arg, output, toc=args.toc)
+    if len(sources) == 1:
+        print(f"已生成离线 HTML 文件：{exported}")
+    else:
+        print(f"已按输入顺序将 {len(sources)} 份 Markdown 合并为一个离线 HTML 文件：{exported}")
     print("直接用浏览器打开即可阅读，无需联网或启动服务。")
     return 0
 
@@ -973,7 +980,8 @@ def make_parser() -> argparse.ArgumentParser:
         prog="doc-forge",
         description=(
             "构建可搜索的 Markdown 手册、从 OpenAPI 文档生成离线接口手册，"
-            "将 Markdown 文档导出为可编辑的 DOCX、离线阅读站点，或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
+            "将一份或多份 Markdown 按指定顺序合并为单个离线 HTML，将文档导出为可编辑的 DOCX、离线阅读站点，"
+            "或将长文导出为带目录书签的 PDF、EPUB 电子书或离线幻灯片，"
             "将指定 Markdown 及根目录内引用的本地图片打包为 ZIP，"
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
             "生成 Markdown 文档元数据目录和简体中文术语表，按指定顺序汇编 Markdown 章节，"
@@ -1230,26 +1238,32 @@ def make_parser() -> argparse.ArgumentParser:
 
     html = commands.add_parser(
         "html",
-        help="将单个 Markdown 文件导出为离线 HTML 文件",
+        help="将一份或多份 Markdown 按顺序合并为单个离线 HTML 文件",
         description=(
-            "将单个 Markdown 文件导出为可离线阅读的 HTML 文件。"
+            "将一份或多份 Markdown 按输入顺序合并为单个离线 HTML 文件，默认包含可点击目录。"
             "直接用浏览器打开即可阅读，无需联网或启动服务，不会修改 Markdown 源文件。"
         ),
         epilog=(
-            "示例：doc-forge html 文档.md --out 文档.html --toc\n"
-            "      doc-forge html 文档.md -o 阅读.html\n"
+            "示例：doc-forge html 文档.md --output 文档.html --toc\n"
+            "      doc-forge html 第一章.md 第二章.md -o 阅读.html\n"
+            "      doc-forge html 文档.md --no-toc\n"
             "      doc-forge html 文档.md\n"
-            "未指定输出路径时，默认在输入文件旁生成同名的 .html 文件。"
+            "单个输入未指定输出路径时，默认在输入文件旁生成同名的 .html 文件。\n"
+            "多个输入按命令行顺序合并为同一个 HTML 文件，必须使用 --out 指定输出路径。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    html.add_argument("source", type=Path, metavar="输入文件", help="UTF-8 Markdown 文件")
     html.add_argument(
-        "-o", "--out", type=Path, metavar="输出文件",
-        help="输出的 .html 文件路径，默认与输入文件同目录、同名；不能覆盖输入文件",
+        "source", nargs="+", type=Path, metavar="输入文件",
+        help="一份或多份 UTF-8 Markdown 文件，按输入顺序合并为同一个 HTML 文件",
     )
     html.add_argument(
-        "--toc", action="store_true", help="在正文前生成可点击的标题目录，默认不生成",
+        "-o", "--out", "--output", type=Path, metavar="输出文件",
+        help="输出的 .html 文件路径，单文件默认同目录同名，多文件必须指定，不能覆盖输入文件",
+    )
+    html.add_argument(
+        "--toc", action=argparse.BooleanOptionalAction, default=True,
+        help="在正文前生成可点击的标题目录（默认开启），使用 --no-toc 关闭",
     )
     html.set_defaults(handler=_html)
 

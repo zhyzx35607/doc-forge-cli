@@ -1,12 +1,12 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将单篇文档导出为自包含的 HTML 文件，构建多篇文档的离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
+Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将一篇或多篇 Markdown 导出为一个自包含的 HTML 文件，构建离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
-快速入口：[安装](#安装) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+**快速入口** [安装](#安装) · [一键运行示例](#一键运行示例) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 功能亮点
 
-- **单篇离线 HTML：** 将一篇 Markdown 导出为自包含的 HTML 文件，内嵌样式与本地图片；只需分享一个文件，即可断网双击阅读，无 JavaScript 或 CDN 依赖。
+- **离线 HTML 导出** 将一篇或多篇 Markdown 导出为一个 HTML 文件，内嵌样式与本地图片，并生成可点击的标题目录。接收者可双击文件离线阅读。
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
 - **离线交付 ZIP：** 将明确选择的 Markdown 原文及其实际引用的本地图片按根目录相对路径打包；先列清单和外部链接报告，不扫描整个目录或下载网络资源。
 - **Markdown 导航页：** 递归整理 Markdown 文档目录，按文件夹层级生成带相对文件链接和标题锚点的 Markdown 导航页；文档标题取首个一级标题，没有一级标题时使用文件名。
@@ -70,6 +70,27 @@ PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲�
 
 Markdown 导航页可通过 `doc-forge toc` 生成，无需额外安装步骤。旧命令 `nav-index` 仍作为兼容入口保留；新用法及其安全更新规则见下文。
 
+## 一键运行示例
+
+完成安装并激活环境后，运行下方命令，在临时目录创建 Markdown 并导出 HTML。 [安装说明](#安装)
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-demo.XXXXXX")"
+cat > "$demo_dir/开始阅读.md" <<'EOF'
+# 开始阅读
+
+Doc Forge 可以把 Markdown 转换为可离线阅读的 HTML。
+
+## 下一步
+
+用浏览器打开生成的 HTML 文件即可阅读。
+EOF
+
+doc-forge html "$demo_dir/开始阅读.md"
+```
+
+用浏览器打开命令打印的 `开始阅读.html`，点击目录中的“下一步”即可跳转到该节。
+
 ## 一键体验
 
 ### 冷启动冒烟验证
@@ -89,7 +110,7 @@ python scripts/smoke_assemble_handbook.py --clean-install
 `scripts/smoke_cli.sh` 依次同步锁定的测试依赖、验证安装生成的 `doc-forge --help`、运行标题重命名和断网 HTML 检查；任一步失败即停止并返回非零。它沿用当前终端的 `$TMPDIR`、`UV_PROJECT_ENVIRONMENT` 和 `UV_CACHE_DIR`；未设置时会在系统临时目录创建独立工作区。CI 显式将 `$TMPDIR` 设为仓库内 `.tmp/`，本地验证可按[安装](#安装)一节将环境与缓存放在独立临时目录。浏览器验证复用已有 Chromium，不会下载浏览器。
 
 - 标题重命名检查依次预览、应用并审计链接，日志保留预览前后的快照及实际修改。 [手动验证步骤](#markdown-标题重命名)
-- 断网 HTML 检查删除临时源文档和图片后，通过 `file://` 打开生成文件，验证中文内容、内嵌图片和页内跳转，并保存截图。 [离线阅读验证](#单篇离线-html)
+- 断网 HTML 检查删除临时源文档和图片后，通过 `file://` 打开生成文件，验证中文内容、内嵌图片和页内跳转，并保存截图。 [离线阅读验证](#离线-html-导出)
 - 拆分脚本验证预览、章节目录和跨章节链接，将结果保存在 `$TMPDIR/split-chapters`。再次运行时，为 `--output` 指定一个尚不存在的路径。
 - `smoke_markdown_bundle.py` 通过真实 CLI 验证多文件汇编的输入顺序、目录锚点和正文，并清理临时输出；`smoke_assemble_handbook.py` 进一步检查资源链接与渲染结果。
 
@@ -140,9 +161,9 @@ uv run doc-forge link-audit docs \
 
 全部链接有效时命令返回 `0`；发现失效链接时返回 `1`，但仍会生成报告；参数或执行错误返回 `2`。因此可以直接把 `link-audit` 放进 CI，在链接失效时让构建失败。
 
-### 单篇离线 HTML
+### 离线 HTML 导出
 
-在仓库根目录运行下面的命令，将[离线交付指南](examples/offline_html/离线交付指南.md)导出到临时目录：
+在仓库根目录运行以下命令，将包含本地图片的示例导出到临时目录。 [离线交付指南](examples/offline_html/离线交付指南.md)
 
 ```sh
 demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-html.XXXXXX")"
@@ -150,11 +171,34 @@ doc-forge html examples/offline_html/离线交付指南.md --out "$demo_dir/离�
 printf '生成文件：%s\n' "$demo_dir/离线交付指南.html"
 ```
 
-`--out` 可简写为 `-o`；省略时，在源 Markdown 所在目录生成同名 `.html` 文件。双击打开生成的 HTML，断网后仍可阅读中文标题、列表、代码块和表格，沿页内链接跳转，并查看已内嵌为 data URI 的本地图片。分享时**只需复制这一个 HTML 文件**，不必携带原 Markdown、图片目录或样式文件。
+输入支持 `.md`、`.markdown` 和 `.mdown` 文件，内容须为非空的 UTF-8 Markdown。用 `--out`、`--output` 或 `-o` 指定 `.html` 或 `.htm` 输出。只有一个输入时可以省略输出路径，命令会在源文件旁生成同名 `.html` 文件。输入多篇时须指定输出路径。
 
-此命令只转换单篇文档，不构建站点或合并多篇 Markdown。原始 HTML 按文本展示，不会执行；页面不加载 JavaScript、CDN 或外部字体。HTTP(S) 外链保留原地址并附中文联网提示，只有主动点击才会尝试打开外部网页。
+有标题时，命令默认在正文前生成可点击的目录。可显式传入 `--toc`，或用 `--no-toc` 关闭目录。双击生成的 HTML 即可离线阅读中文正文、代码块和表格，并查看已内嵌的本地图片。分享时只需复制这一份 HTML 文件。
 
-导出时不会下载或内嵌网络资源。HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。完整说明见[单篇离线 HTML 示例](examples/offline_html/README.md)。
+源文件缺失、内容为空或全是空白、文件格式无效、本地图片缺失、输出指向任一源文件或无法写入时，命令向标准错误打印中文原因并返回 `2`。命令只读取 Markdown，并在完整生成 HTML 后才写入目标路径。成功时返回 `0`。
+
+Markdown 中的原始 HTML 按文本展示，页面使用内嵌样式。HTTP(S) 外链保留原地址并附中文提示，点击才会访问。
+
+HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。 [单篇离线 HTML 示例](examples/offline_html/README.md)
+
+#### 多篇 Markdown 合并为一个 HTML
+
+正文按命令中给出的文件顺序编排，目录涵盖各篇的标题。相对图片路径以引用它的 Markdown 文件所在目录为基准。
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-merge-html.XXXXXX")"
+printf '# 准备材料\n\n收集手册正文和配图。\n' > "$demo_dir/准备.md"
+printf '# 检查交付\n\n在浏览器中检查生成的 HTML。\n' > "$demo_dir/检查.md"
+doc-forge html "$demo_dir/准备.md" "$demo_dir/检查.md" --output "$demo_dir/交付手册.html"
+```
+
+#### 冒烟验证
+
+激活环境后，在仓库根目录运行命令行冒烟脚本，检查生成内容和失败时的退出码。
+
+```sh
+python scripts/smoke_markdown_html_export.py
+```
 
 断网冒烟验证使用 uv 环境和已经安装的 Playwright Chromium，不会下载浏览器。使用[安装](#安装)一节配置的临时目录，在仓库根目录单独运行以下命令即可只验证离线 HTML；完整冷启动流程会由 `scripts/smoke_cli.sh` 同时验证标题重命名：
 
@@ -168,7 +212,7 @@ bash scripts/smoke_offline_html.sh
 
 #### 长文可点击目录
 
-长文可以加上 `--toc`，在正文前生成与各级标题对应的静态可点击目录。下面的示例把 Markdown、图片和导出结果都放在临时目录，不会在仓库中留下演示产物：
+下面的示例在临时目录中生成一篇带多级标题、重复标题和本地配图的长文，再导出带可点击目录的 HTML。
 
 ```sh
 demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-toc.XXXXXX")"
@@ -341,6 +385,7 @@ category: 文档入门
 | 需求 | 命令 |
 | --- | --- |
 | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
+| 将多篇 Markdown 按输入顺序合并为一个离线 HTML 文件 | `doc-forge html 序言.md 第一章.md --out 手册.html` |
 | 将长文导出为带可点击标题目录的离线 HTML | `doc-forge html 长文.md --toc --out 长文.html` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
 | 打包所选 Markdown 原文及实际引用的本地图片 | `doc-forge offline-bundle 文档.md --root 文档目录 --out 交付.zip` |
@@ -690,7 +735,7 @@ doc-forge link-audit "$demo_root"
 - [Markdown 文件迁移示例与说明](examples/document_move/README.md)
 - [Markdown 代码片段同步示例与说明](examples/code-snippets/README.md)
 
-Markdown 文档中的相对链接和图片会随所选导出方式处理；需要离线交付的素材请保存在源文档目录中。站点构建完成后请整体复制输出目录，以保留页面依赖的样式、脚本、图片和搜索数据；单篇 `html` 导出会内嵌本地图片，只需复制生成的 HTML 文件。
+Markdown 文档中的相对链接和图片会随所选导出方式处理；需要离线交付的素材请保存在源文档目录中。站点构建完成后请整体复制输出目录，以保留页面依赖的样式、脚本、图片和搜索数据。`doc-forge html` 会内嵌本地图片，只需复制生成的 HTML 文件。
 
 ## 开发与测试
 
@@ -704,4 +749,4 @@ bash scripts/smoke_cli.sh
 uv build --out-dir "$TMPDIR/dist"
 ```
 
-已有浏览器缓存位于其他目录时，设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录，再运行[断网冒烟验证](#单篇离线-html)或测试。没有可用 Chromium 时，部分浏览器测试会跳过，而断网冒烟验证会失败；仅测试套件通过不代表已完成截图验证。完整 CI 还会运行 `scripts/` 和示例目录中的功能冒烟检查，以及构建 Python 包。PDF 导出需要安装上方列出的系统渲染依赖。
+已有浏览器缓存位于其他目录时，设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录，再运行[断网冒烟验证](#冒烟验证)或测试。没有可用 Chromium 时，部分浏览器测试会跳过，而断网冒烟验证会失败；仅测试套件通过不代表已完成截图验证。完整 CI 还会运行 `scripts/` 和示例目录中的功能冒烟检查，以及构建 Python 包。PDF 导出需要安装上方列出的系统渲染依赖。

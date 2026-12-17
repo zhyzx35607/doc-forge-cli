@@ -24,14 +24,14 @@ doc-forge html examples/offline_html/离线交付指南.md -o "$demo_dir/离线�
 
 ## 单文件交付边界
 
-- **只处理单篇：** 输入是一篇 UTF-8 Markdown，输出是一个自包含的 HTML 文件；不合并其他 Markdown，也不提供多篇站点导航或全文搜索。
+- **一个文件导出：** `doc-forge html` 接受一篇或多篇 UTF-8 Markdown，并生成一个自包含的 HTML 文件；多篇输入按命令行顺序合并，须指定输出路径。
 - **本地图片内嵌：** 相对图片路径以输入 Markdown 所在目录为基准，转换时读取本地文件并写为 data URI。本例 SVG 也会内嵌，不必随输出复制 `assets/`。
 - **不自动联网：** 样式写在 HTML 内，没有 JavaScript、CDN 或外部字体。HTTP(S) 链接保留原地址并附中文联网提示；导出与打开页面都不会自动访问这些地址。
 - **网络资源不内嵌：** 导出时不下载网络资源，HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。
 - **原始 HTML 不执行：** Markdown 中直接书写的 HTML 按文本展示，不会作为页面元素执行。本例的原始 HTML 安全示例可用于检查这一行为。
 - **页内链接可跳转：** 点击正文中的“交付检查”链接可跳到对应中文标题；外链在断网时不可用，不属于离线内容。
 
-已有的 `build`、`html-site`、`site build` 和 `publish --format html` 面向站点或手册目录。即使 `html-site` 的输入只有一篇文档，也要保留整个输出目录；新的 `html` 命令用于只发送一个 HTML 文件的场景。
+已有的 `build`、`html-site`、`site build` 和 `publish --format html` 面向站点或手册目录。即使 `html-site` 的输入只有一篇文档，也要保留整个输出目录；`html` 命令可将一篇或多篇 Markdown 导出为一个自包含 HTML 文件。
 
 ## 断网验收
 

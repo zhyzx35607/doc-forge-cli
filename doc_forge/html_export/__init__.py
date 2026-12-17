@@ -1,4 +1,4 @@
-"""将单篇 Markdown 导出为自包含的离线 HTML。"""
+"""将一篇或多篇 Markdown 导出为自包含的离线 HTML。"""
 
 from __future__ import annotations
 
@@ -6,8 +6,10 @@ import base64
 import html
 import mimetypes
 import tempfile
+from collections.abc import Sequence
+from os import PathLike
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from markdown_it.token import Token
 from pygments.formatters import HtmlFormatter
@@ -140,6 +142,28 @@ def _table_of_contents(tokens: list[Token]) -> str:
     return "".join(parts)
 
 
+def _rewrite_document_links(
+    tokens: list[Token],
+    source: Path,
+    targets: dict[Path, tuple[str, dict[str, str]]],
+) -> None:
+    for token in tokens:
+        if token.children:
+            _rewrite_document_links(token.children, source, targets)
+        if token.type != "link_open":
+            continue
+        parsed = urlsplit(token.attrGet("href") or "")
+        if parsed.scheme or parsed.netloc:
+            continue
+        target = (source.parent / unquote(parsed.path)).resolve() if parsed.path else source
+        if target not in targets:
+            continue
+        document_anchor, headings = targets[target]
+        anchor = headings.get(unquote(parsed.fragment)) if parsed.fragment else document_anchor
+        if anchor is not None:
+            token.attrSet("href", f"#{quote(anchor)}")
+
+
 def _document(title: str, body: str, navigation: str = "") -> str:
     styles = _STYLES + HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
     policy = (
@@ -159,24 +183,24 @@ def _document(title: str, body: str, navigation: str = "") -> str:
     )
 
 
-def export_html(source: Path, output: Path, toc: bool = False) -> Path:
-    """导出单篇 Markdown，成功后返回独立 HTML 文件的绝对路径。"""
-    source = Path(source).expanduser().resolve()
+def export_html(source: Path | Sequence[Path], output: Path, toc: bool = False) -> Path:
+    """按输入顺序导出 Markdown，成功后返回独立 HTML 文件的绝对路径。"""
+    sources = [source] if isinstance(source, (str, PathLike)) else list(source)
+    if not sources:
+        raise ValueError("HTML 输入至少需要一个 Markdown 文件")
+    sources = [Path(path).expanduser().resolve() for path in sources]
     output = Path(output).expanduser().resolve()
-    if source.is_dir():
-        raise ValueError(f"HTML 输入必须是单个 Markdown 文件：{source}")
-    if not source.is_file():
-        raise ValueError(f"Markdown 源文件不存在：{source}")
-    if source == output or (output.exists() and source.samefile(output)):
-        raise ValueError("HTML 输出文件不能覆盖 Markdown 源文件")
-    if source.suffix.lower() not in MARKDOWN_SUFFIXES:
-        raise ValueError("HTML 源文件必须是 Markdown 文件")
+    for path in sources:
+        if path.is_dir():
+            raise ValueError(f"HTML 输入必须是 Markdown 文件：{path}")
+        if not path.is_file():
+            raise ValueError(f"Markdown 源文件不存在：{path}")
+        if path == output or (output.exists() and path.samefile(output)):
+            raise ValueError("HTML 输出文件不能覆盖 Markdown 源文件")
+        if path.suffix.lower() not in MARKDOWN_SUFFIXES:
+            raise ValueError("HTML 源文件必须是 Markdown 文件")
     if output.suffix.lower() not in {".html", ".htm"}:
         raise ValueError("HTML 输出文件名必须以 .html 或 .htm 结尾")
-    try:
-        markdown = source.read_text(encoding="utf-8")
-    except (OSError, UnicodeError) as error:
-        raise ValueError(f"无法读取 UTF-8 Markdown 源文件：{source}") from error
 
     renderer = _make_markdown(locale="zh")
     renderer.options["html"] = False
@@ -186,11 +210,51 @@ def export_html(source: Path, output: Path, toc: bool = False) -> Path:
         return note + "</a>"
 
     renderer.renderer.rules["link_close"] = link_close
-    tokens = renderer.parse(markdown)
-    title = _set_headings(tokens) or source.stem.replace("_", " ").replace("-", " ")
+    documents: list[tuple[Path, list[Token]]] = []
+    for path in sources:
+        try:
+            markdown = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            raise ValueError(f"无法读取 UTF-8 Markdown 源文件：{path}") from error
+        if not markdown.strip():
+            raise ValueError(f"Markdown 源文件内容不能为空：{path}")
+        tokens = renderer.parse(markdown)
+        if len(sources) > 1:
+            _set_headings(tokens)
+            for token in tokens:
+                if token.type == "heading_open":
+                    token.meta["local_slug"] = token.meta["slug"]
+        documents.append((path, tokens))
+
+    tokens = [token for _, document_tokens in documents for token in document_tokens]
+    title = _set_headings(tokens) or sources[0].stem.replace("_", " ").replace("-", " ")
     navigation = _table_of_contents(tokens) if toc else ""
-    _prepare_resources(tokens, source)
-    markup = _document(title, renderer.renderer.render(tokens, renderer.options, {}), navigation)
+    document_targets: list[tuple[str, dict[str, str]]] = []
+    targets: dict[Path, tuple[str, dict[str, str]]] = {}
+    if len(documents) > 1:
+        used_anchors = {token.meta["slug"] for token in tokens if token.type == "heading_open"}
+        for index, (path, document_tokens) in enumerate(documents, start=1):
+            anchor = _unique_slug(f"document-{index}", used_anchors)
+            headings = {
+                token.meta["local_slug"]: token.meta["slug"]
+                for token in document_tokens if token.type == "heading_open"
+            }
+            document_targets.append((anchor, headings))
+            targets.setdefault(path, (anchor, headings))
+
+    bodies: list[str] = []
+    for index, (path, document_tokens) in enumerate(documents):
+        if document_targets:
+            local_targets = dict(targets)
+            local_targets[path] = document_targets[index]
+            _rewrite_document_links(document_tokens, path, local_targets)
+        _prepare_resources(document_tokens, path)
+        body = renderer.renderer.render(document_tokens, renderer.options, {})
+        if document_targets:
+            anchor = document_targets[index][0]
+            body = f'<section id="{html.escape(anchor, quote=True)}">\n{body}</section>\n'
+        bodies.append(body)
+    markup = _document(title, "".join(bodies), navigation)
     temporary: Path | None = None
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
