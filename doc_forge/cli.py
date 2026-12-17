@@ -342,18 +342,20 @@ def _convert_batch(args: argparse.Namespace) -> int:
 
     converted, errors, warnings = convert_directory(source, output, args.format)
     if converted:
-        print(f"成功转换 {len(converted)} 个 Markdown 文件：")
+        print(f"成功转换 {len(converted)} 个文件：")
         for path in converted:
             print(f"  成功：{path.relative_to(output)}")
     if errors:
-        print(f"转换失败 {len(errors)} 个 Markdown 文件：")
+        print(f"转换失败 {len(errors)} 个文件：")
         for source_path, error in errors:
             print(f"  失败：{source_path.relative_to(source)}：{error}")
     for source_path, warning in warnings:
         print(f"  警告：{source_path.relative_to(source)}：{warning}")
     if not converted and not errors:
         print(f"输入目录中没有 Markdown 文件：{source}")
-    print(f"批量转换结果：成功 {len(converted)} 个，失败 {len(errors)} 个。")
+    print(
+        f"批量转换结果：成功 {len(converted)} 个文件，失败 {len(errors)} 个文件。"
+    )
     return 1 if errors else 0
 
 
@@ -1117,7 +1119,9 @@ def make_parser() -> argparse.ArgumentParser:
         "convert-batch",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         help="将目录中的 Markdown 文件批量转换为指定格式",
-        description="递归转换目录中的 .md、.markdown 和 .mdown 文件，并分别报告成功与失败。",
+        description=(
+            "递归转换目录中的 .md、.markdown 和 .mdown 文件；不支持的文档格式会按文件报告失败。"
+        ),
         epilog=(
             "示例：doc-forge convert-batch 文档目录 --format docx --out 转换结果\n"
             "      doc-forge convert-batch 文档目录 --format html --out HTML文件目录\n\n"

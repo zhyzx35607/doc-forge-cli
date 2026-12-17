@@ -52,6 +52,8 @@ jobs:
         run: uv run python scripts/smoke_batch_docx.py
       - name: 检查多格式批量转换
         run: uv run python scripts/smoke_batch_conversion.py
+      - name: 检查文件夹转换
+        run: uv run python scripts/smoke_folder_convert.py
       - run: uv run python scripts/smoke_move_document.py
       - run: uv run python scripts/smoke_split_chapters.py --cold-start --output .tmp/split-chapters
       - run: uv run python scripts/smoke_assemble_handbook.py --clean-install
