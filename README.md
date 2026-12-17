@@ -109,10 +109,10 @@ python scripts/smoke_assemble_handbook.py --clean-install
 完成安装并激活上述虚拟环境后，在仓库根目录运行一键冒烟验证：
 
 ```sh
-python scripts/smoke_link_audit.py
+python scripts/smoke_markdown_link_audit.py
 ```
 
-脚本在临时目录中通过真实 CLI 检查有效文件链接、有效跨文档锚点、失效文件链接和失效锚点，确认结果含源文件、行号和目标，且有效链接不会误报；修复失效项后再检查应返回 `0`。可手动检查和修复的示例见[链接审计示例](examples/link_audit/README.md)。
+脚本在临时目录中通过真实 CLI 检查单篇文件和文档目录，验证有效文件链接、有效锚点、失效文件链接和失效锚点的报告与退出状态，并确认检查不会修改文档；修复失效项后再检查应返回 `0`。可手动检查和修复的示例见[链接审计示例](examples/link_audit/README.md)。
 
 也可以运行另一个冒烟脚本，验证有效相对链接、默认跳过的 HTTP(S) 外链、失效链接定位信息和退出状态：
 
