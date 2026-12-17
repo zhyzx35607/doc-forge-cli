@@ -27,6 +27,11 @@ from doc_forge.duplicate_headings import (
     render_duplicate_heading_report,
     scan_duplicate_headings,
 )
+from doc_forge.document_diff import (
+    compare_documents,
+    render_markdown as render_document_diff_markdown,
+    render_terminal as render_document_diff_terminal,
+)
 from doc_forge.epub_export import export_epub
 from doc_forge.frontmatter_catalog import build_catalog
 from doc_forge.glossary import (
@@ -503,6 +508,23 @@ def _diff(args: argparse.Namespace) -> int:
         print(f"Wrote handbook diff to {report_path}")
     else:
         print(output, end="" if output.endswith("\n") else "\n")
+    return 0
+
+
+def _document_diff(args: argparse.Namespace) -> int:
+    old = args.old
+    new = args.new
+    report = compare_documents(old, new)
+    output = render_document_diff_terminal(report)
+    print(output)
+
+    if args.out:
+        report_path = args.out.resolve()
+        if report_path in {old.resolve(), new.resolve()}:
+            raise ValueError("差异报告不能覆盖输入文档")
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(render_document_diff_markdown(report), encoding="utf-8")
+        print(f"已导出 Markdown 差异报告：{report_path}")
     return 0
 
 
@@ -1416,6 +1438,19 @@ def make_parser() -> argparse.ArgumentParser:
     )
     diff.add_argument("--out", type=Path, help="将报告写入文件而不是输出到终端")
     diff.set_defaults(handler=_diff)
+
+    document_diff = commands.add_parser(
+        "document-diff",
+        help="逐段比较两份本地文档",
+        description="比较两份 Markdown、TXT 或 DOCX 文档，显示新增、删除和修改的段落。",
+        epilog="示例：\n  doc-forge document-diff 旧版.md 新版.md\n"
+        "  doc-forge document-diff 旧版.docx 新版.docx --out 差异报告.md",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    document_diff.add_argument("old", type=Path, metavar="旧文件", help="较早版本的本地文档")
+    document_diff.add_argument("new", type=Path, metavar="新文件", help="较新版本的本地文档")
+    document_diff.add_argument("--out", type=Path, metavar="报告.md", help="导出 Markdown 差异报告")
+    document_diff.set_defaults(handler=_document_diff)
 
     link_audit = commands.add_parser(
         "link-audit",

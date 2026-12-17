@@ -2,7 +2,7 @@
 
 Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将单篇文档导出为自包含的 HTML 文件，构建多篇文档的离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
 
-快速入口：[安装](#安装) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+快速入口：[安装](#安装) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [单篇离线阅读](#单篇离线-html) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 功能亮点
 
@@ -14,6 +14,7 @@ Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读
 - **术语表：** 自动提取 Markdown 标题和加粗术语，并可补充指定词条，导出带原始来源链接的 Markdown 术语表。
 - **Markdown 目录：** 从标题层级生成带可点击锚点的目录；可先预览，再导出单独文件或安全地插入、更新原文目录。
 - **多格式交付：** 将文档导出为 HTML、可编辑的 DOCX、带书签的 PDF 或 EPUB 电子书。
+- **本地文档逐段比较：** 比较 Markdown、TXT 和 DOCX 文档，在终端列出新增、删除和修改的段落及其来源，并可导出 Markdown 差异报告；相同内容和无法读取的文件都会给出明确提示。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
 - **链接审计：** 递归检查 Markdown 文件、图片引用、文内锚点和跨文档锚点，默认离线运行；可选检查 HTTP(S) 网页，并在失效链接报告中列出链接文本、来源文件、行号和目标。
@@ -348,6 +349,7 @@ category: 文档入门
 | 生成 Markdown 术语表并链接原始来源 | `doc-forge glossary 文档目录 --terms-file 术语.txt --out 术语表.md` |
 | 检查 Markdown 代码片段是否与源文件一致（`--write` 写入更新） | `doc-forge sync-snippets 文档.md --check` |
 | 从 Markdown 标题生成可点击目录 | `doc-forge toc 长文.md` |
+| 逐段比较两份本地 Markdown、TXT 或 DOCX 文档 | `doc-forge document-diff 旧稿.md 新稿.md --out 差异报告.md` |
 | 按显式输入顺序汇编多篇 Markdown，预览章节顺序后确认生成 | `doc-forge assemble 序言.md 第一章.md 第二章.md --out 完整手册.md` |
 | 列出长文的章节标题与唯一选择 ID | `doc-forge extract-sections 长文.md --list` |
 | 将选中的一个或多个章节导出为一份 Markdown | `doc-forge extract-sections 长文.md --section 章节ID --section 另一章节ID --out 节选.md` |
@@ -366,6 +368,21 @@ category: 文档入门
 | 检查链接并导出 Markdown 报告 | `doc-forge link-audit 文档目录 --format markdown --output 报告.md` |
 | 检查 HTTP(S) 网页链接（需要联网） | `doc-forge link-audit 文档目录 --check-web` |
 | 检查重复标题与基础 slug 冲突 | `doc-forge heading-audit <文档目录> [--out 报告.md]` |
+
+### 本地文档逐段比较
+
+`doc-forge document-diff` 按段落比较两份本地文档，支持 Markdown（`.md`、`.markdown`）、UTF-8 TXT 和 DOCX。终端报告区分新增、删除和修改的段落，并列出相应的旧稿或新稿来源；指定 `--out` 后会额外将差异写入 Markdown 报告：
+
+```sh
+doc-forge document-diff 旧稿.md 新稿.md --out 差异报告.md
+```
+
+如果两份文档内容相同，命令会明确提示没有差异；输入文件不存在、无法读取或格式不受支持时，会显示明确错误，而不会生成误导性的比较结果。可用专用测试和真实 CLI 冒烟脚本快速验证：
+
+```sh
+uv run pytest tests/test_document_diff.py
+uv run python scripts/smoke_document_diff.py
+```
 
 ### 导出为 Word 文档
 
