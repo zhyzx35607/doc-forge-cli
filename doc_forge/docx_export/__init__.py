@@ -453,6 +453,13 @@ def _configure_document(document, document_title: str, header: str | None) -> No
         _set_run_fonts(run, "宋体")
 
 
+def _resolve_path(path: Path, label: str) -> Path:
+    try:
+        return Path(path).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as error:
+        raise ValueError(f"无法解析 {label}路径：{path}") from error
+
+
 def export_docx(
     source: Path,
     output: Path,
@@ -462,22 +469,39 @@ def export_docx(
     header: str | None = None,
 ) -> Path:
     """Convert a UTF-8 Markdown file to an editable DOCX document."""
-    source = Path(source).expanduser().resolve()
-    output = Path(output).expanduser().resolve()
-    if not source.is_file():
-        raise ValueError(f"Markdown 文件不存在：{source}")
+    source = _resolve_path(source, "Markdown 源文件")
+    output = _resolve_path(output, "DOCX 输出文件")
+    try:
+        source_is_file = source.is_file()
+    except OSError as error:
+        raise ValueError(f"无法访问 Markdown 文件：{source}") from error
+    if not source_is_file:
+        raise ValueError(f"Markdown 文件不存在或不是普通文件：{source}")
     if source.suffix.lower() not in MARKDOWN_SUFFIXES:
         raise ValueError("DOCX 源文件必须是 Markdown 文件")
     if source == output:
         raise ValueError("DOCX 输出文件不能覆盖 Markdown 源文件")
     if output.suffix.lower() != ".docx":
         raise ValueError("DOCX 输出文件名必须以 .docx 结尾")
+    try:
+        if output.exists():
+            if not output.is_file():
+                raise ValueError(f"DOCX 输出路径必须是普通文件，不能是目录或特殊文件：{output}")
+            if output.samefile(source):
+                raise ValueError("DOCX 输出文件不能覆盖 Markdown 源文件")
+    except OSError as error:
+        raise ValueError(f"无法访问 DOCX 输出路径：{output}") from error
     if title is not None and not title.strip():
         raise ValueError("--title 不能为空")
     if header is not None and not header.strip():
         raise ValueError("页眉内容不能为空")
 
-    markdown = source.read_text(encoding="utf-8")
+    try:
+        markdown = source.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"Markdown 文件不是有效的 UTF-8 编码，请先转换编码：{source}") from error
+    except OSError as error:
+        raise ValueError(f"无法读取 Markdown 文件，请检查文件路径和读取权限：{source}") from error
     parser = _make_markdown("zh")
     parser.options["html"] = False
     tokens = parser.parse(markdown)
@@ -493,7 +517,7 @@ def export_docx(
     quote_depth = 0
     pending_style: str | None = None
     heading_index = 0
-    source_dir = source.resolve().parent
+    source_dir = source.parent
     index = 0
 
     while index < len(tokens):
@@ -552,6 +576,12 @@ def export_docx(
         index += 1
 
     document.core_properties.title = document_title
-    output.parent.mkdir(parents=True, exist_ok=True)
-    document.save(output)
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise ValueError(f"无法创建 DOCX 输出目录，请检查路径和写入权限：{output.parent}") from error
+    try:
+        document.save(output)
+    except OSError as error:
+        raise ValueError(f"无法写入 DOCX 文件，请检查写入权限、可用空间及文件是否被占用：{output}") from error
     return output
