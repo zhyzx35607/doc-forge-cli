@@ -82,6 +82,7 @@ uv sync --extra test --locked
 uv run pytest
 bash scripts/smoke_cli.sh
 python scripts/smoke_split_chapters.py --cold-start --output "$TMPDIR/split-chapters"
+python scripts/smoke_markdown_bundle.py
 python scripts/smoke_assemble_handbook.py --clean-install
 ```
 
@@ -90,7 +91,7 @@ python scripts/smoke_assemble_handbook.py --clean-install
 - 标题重命名检查依次预览、应用并审计链接，日志保留预览前后的快照及实际修改。 [手动验证步骤](#markdown-标题重命名)
 - 断网 HTML 检查删除临时源文档和图片后，通过 `file://` 打开生成文件，验证中文内容、内嵌图片和页内跳转，并保存截图。 [离线阅读验证](#单篇离线-html)
 - 拆分脚本验证预览、章节目录和跨章节链接，将结果保存在 `$TMPDIR/split-chapters`。再次运行时，为 `--output` 指定一个尚不存在的路径。
-- 汇编脚本验证章节顺序、目录锚点和资源链接，结束时清理临时输出。
+- `smoke_markdown_bundle.py` 通过真实 CLI 验证多文件汇编的输入顺序、目录锚点和正文，并清理临时输出；`smoke_assemble_handbook.py` 进一步检查资源链接与渲染结果。
 
 | 验证产物 | 单独运行功能脚本或综合脚本 | CI（`TMPDIR=.tmp`） |
 | --- | --- | --- |
