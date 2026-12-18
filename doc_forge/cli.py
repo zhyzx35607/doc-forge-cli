@@ -287,7 +287,7 @@ def _site_export(args: argparse.Namespace) -> int:
 
     index = export_site(source, args.out)
     print(f"已生成离线文档站：{index}")
-    print("用浏览器打开 index.html 即可阅读；分享时请复制整个输出目录。")
+    print("用浏览器打开 index.html 即可阅读并搜索标题和正文；分享时请复制整个输出目录。")
     return 0
 
 
@@ -1378,11 +1378,14 @@ def make_parser() -> argparse.ArgumentParser:
         help="将多篇 Markdown 文档目录导出为离线文档站",
         description=(
             "将包含多篇 Markdown 文档的目录生成为可离线浏览的 HTML 文档站，"
-            "按文件夹组织章节，提供侧边目录、上一篇、下一篇和首页导航，并复制本地资源。"
+            "按文件夹组织章节，提供中文标题和正文搜索、命中摘要、侧边目录、"
+            "上一篇、下一篇和首页导航，并复制本地资源。搜索在浏览器本地运行，无需额外服务。"
         ),
         epilog=(
             "示例：doc-forge site-export 项目手册 --out 项目手册站\n"
-            "生成后打开“项目手册站/index.html”。移动或分享时请复制整个输出目录。"
+            "生成后打开“项目手册站/index.html”即可浏览和搜索。也可运行\n"
+            "python -m http.server 8000 --bind 127.0.0.1 --directory 项目手册站\n"
+            "再访问 http://127.0.0.1:8000/ 预览。移动或分享时请复制整个输出目录。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

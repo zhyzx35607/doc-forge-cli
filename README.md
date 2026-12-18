@@ -1,13 +1,13 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一套本地命令行工具，把 Markdown 内容整理成可阅读、可分享的文档成品。它可以将一篇或多篇 Markdown 导出为一个自包含的 HTML 文件，构建离线阅读站，检查文档中的失效文件链接和标题锚点，并同步 Markdown 中引用的代码片段与源文件。它适合需要离线交付项目手册、培训资料、接口文档和演示稿的个人与团队。
+Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
 **快速入口** [安装](#安装) · [一键运行示例](#一键运行示例) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 功能亮点
 
 - **离线 HTML 导出** 将一篇或多篇 Markdown 导出为一个 HTML 文件，内嵌样式与本地图片，并生成可点击的标题目录。接收者可双击文件离线阅读。
-- **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；生成后可直接打开 `index.html`，无需部署或联网。
+- **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；搜索索引与页面资源保存在输出目录中，可直接打开 `index.html` 使用，无需部署或联网。
 - **离线交付 ZIP：** 将明确选择的 Markdown 原文及其实际引用的本地图片按根目录相对路径打包；先列清单和外部链接报告，不扫描整个目录或下载网络资源。
 - **Markdown 导航页：** 递归整理 Markdown 文档目录，按文件夹层级生成带相对文件链接和标题锚点的 Markdown 导航页；文档标题取首个一级标题，没有一级标题时使用文件名。
 - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
@@ -268,15 +268,15 @@ pytest tests/test_clickable_document_toc.py
 
 ### Markdown 集合静态站点
 
-`doc-forge site-export 文档目录 --out 站点目录` 递归读取目录中的 `.md`、`.markdown` 和 `.mdown` 文件，一次导出为可离线阅读的静态站点。在仓库根目录可运行以下示例。
+`doc-forge site-export 文档目录 --out 站点目录` 递归读取目录中的 `.md`、`.markdown` 和 `.mdown` 文件，一次导出为可离线阅读的静态站点，并生成本地全文搜索索引。在仓库根目录可运行以下示例。
 
 ```sh
 doc-forge site-export examples/site_export --out dist/markdown-site
 ```
 
-站点保留源目录层级，按文件夹组织侧边目录，并提供“首页”“上一篇”“下一篇”导航。源目录根部有 `index.md`（或同名 `.markdown`、`.mdown` 文件）时将其用作首页，否则自动生成文档入口页。Markdown 页间的相对链接会转换为对应 HTML 链接，并保留章节锚点。本地图片和附件等静态资源按原相对路径复制到站点目录，源 Markdown 和资源文件保持原样。
+站点保留源目录层级，按文件夹组织侧边目录，并提供“首页”“上一篇”“下一篇”导航。页面搜索框可匹配中文标题和可见正文，展示命中摘要并跳转至对应页面或章节；搜索索引和程序随站点生成，在浏览器本地运行，不依赖云搜索、模型服务或额外后端。源目录根部有 `index.md`（或同名 `.markdown`、`.mdown` 文件）时将其用作首页，否则自动生成文档入口页。Markdown 页间的相对链接会转换为对应 HTML 链接，并保留章节锚点。本地图片和附件等静态资源按原相对路径复制到站点目录，源 Markdown 和资源文件保持原样。
 
-用浏览器打开 `dist/markdown-site/index.html` 即可阅读，也可启动本机预览，然后访问 `http://127.0.0.1:8000/`。
+用浏览器打开 `dist/markdown-site/index.html` 即可阅读和搜索；也可启动本机预览，然后访问 `http://127.0.0.1:8000/`。
 
 ```sh
 python -m http.server 8000 --bind 127.0.0.1 --directory dist/markdown-site
@@ -290,13 +290,23 @@ python scripts/smoke_markdown_site.py
 
 ### 多篇离线阅读站
 
-如果需要文档导航和全文搜索，可生成已有的中文离线阅读站：
+将 Markdown 文档目录生成带文件导航、页内标题目录和中文全文搜索的静态阅读站。先按[安装](#安装)安装并激活环境，然后在仓库根目录运行：
 
 ```sh
 doc-forge site build examples/reading_site --out dist/reading-site
 ```
 
-用浏览器打开 `dist/reading-site/index.html` 即可浏览示例、搜索内容并沿文档链接阅读。试着搜索“步骤是否连贯”，点击结果即可跳到《开始阅读》的“中文关键词搜索”一节。分享时复制整个 `dist/reading-site/` 目录。
+`examples/reading_site` 是示例 Markdown 源目录；可将其替换为自己的文档目录。构建时会重新生成 `dist/reading-site`，请使用与源目录分开的输出目录，并确认其中没有需要保留的文件。
+
+**预览阅读站：** 构建完成后，用浏览器直接打开 `dist/reading-site/index.html`。也可以启动仅监听本机的临时 HTTP 服务预览：
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1 --directory dist/reading-site
+```
+
+然后访问 `http://127.0.0.1:8000/`；按 `Ctrl+C` 停止服务。直接打开 HTML 或使用本机预览都不需要部署到服务器。
+
+**使用本地搜索：** 在页面顶部搜索框输入中文关键词或短语，例如“步骤是否连贯”，再点击搜索结果即可跳转到对应文档和段落。搜索在本地浏览器中完成，不会访问网络。修改源 Markdown 后，重新运行构建命令即可更新站点；交付或分享时复制整个 `dist/reading-site/` 目录，不要只复制首页。
 
 `build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含文件，请使用上方的 `html` 命令。
 
