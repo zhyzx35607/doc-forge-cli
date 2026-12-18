@@ -280,10 +280,12 @@ def _offline_site(args: argparse.Namespace) -> int:
 
 def _site_export(args: argparse.Namespace) -> int:
     source = args.source.resolve()
-    if not source.is_dir():
+    if not source.exists():
         raise ValueError(f"Markdown 文档目录不存在：{source}")
+    if not source.is_dir():
+        raise ValueError(f"Markdown 输入路径不是目录：{source}")
 
-    index = export_site(source, args.out.resolve())
+    index = export_site(source, args.out)
     print(f"已生成离线文档站：{index}")
     print("用浏览器打开 index.html 即可阅读；分享时请复制整个输出目录。")
     return 0
@@ -1851,6 +1853,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return args.handler(args)
     except (OSError, TypeError, ValueError, tomllib.TOMLDecodeError) as error:
+        if args.command == "site-export":
+            parser.error(f"文档站导出失败：{error}")
         parser.error(str(error))
     return 2
 
