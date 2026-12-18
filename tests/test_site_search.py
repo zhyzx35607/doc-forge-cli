@@ -139,3 +139,61 @@ def test_site_export_adds_local_search_without_changing_navigation_or_page_links
     previous_link = next(href for href, _, rel in guide_refs.anchors if rel == "prev")
     assert _local_target(output, home, next_link) == guide.resolve()
     assert _local_target(output, guide, previous_link) == home.resolve()
+
+
+def test_site_search_index_encodes_special_paths_and_omits_hidden_markup(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "特殊路径资料"
+    (source / "指南").mkdir(parents=True)
+    special_name = "中文 #50%?&.md"
+    (source / "index.md").write_text(
+        "# 首页\n\n请读[特殊文档](指南/中文%20%2350%25%3F%26.md#特殊标题)。\n",
+        encoding="utf-8",
+    )
+    (source / "指南" / special_name).write_text(
+        "# 特殊标题\n\n这段可见正文应该被索引。\n\n"
+        "```text\n可见代码正文\n```\n\n"
+        "<script>隐藏脚本标识</script>\n"
+        "<style>隐藏样式标识</style>\n"
+        "<noscript>隐藏降级标识</noscript>\n"
+        "<template><strong>隐藏模板标识</strong></template>\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "特殊路径站点"
+
+    export_site(source, output)
+
+    search_data_files = [
+        path
+        for path in output.rglob("search-index.js")
+        if "window.DOC_FORGE_SEARCH" in path.read_text(encoding="utf-8")
+    ]
+    assert len(search_data_files) == 1
+    script = search_data_files[0].read_text(encoding="utf-8")
+    payload = re.search(r"window\.DOC_FORGE_SEARCH\s*=\s*(\{.*\});?\s*$", script, re.S)
+    assert payload, script
+    pages = json.loads(payload.group(1))["pages"]
+    assert len(pages) == 2
+
+    expected_path = quote("指南/中文 #50%?&.html", safe="/@:+-._~")
+    special_entry = next(page for page in pages if page["path"] == expected_path)
+    special_page = output / unquote(urlsplit(special_entry["path"]).path)
+    assert special_page.is_file()
+    indexed_text = " ".join(section["text"] for section in special_entry["sections"])
+    assert "这段可见正文应该被索引" in indexed_text
+    assert "可见代码正文" in indexed_text
+    for hidden_text in ("隐藏脚本标识", "隐藏样式标识", "隐藏降级标识", "隐藏模板标识"):
+        assert hidden_text not in indexed_text
+
+    home = output / "index.html"
+    home_refs = _references(home)
+    document_link = next(
+        href for href, text, _ in home_refs.anchors if text == "特殊文档"
+    )
+    assert _local_target(output, home, document_link) == special_page.resolve()
+    assert unquote(urlsplit(document_link).fragment) == "特殊标题"
+    previous_link = next(
+        href for href, _, rel in _references(special_page).anchors if rel == "prev"
+    )
+    assert _local_target(output, special_page, previous_link) == home.resolve()

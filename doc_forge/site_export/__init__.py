@@ -194,12 +194,19 @@ _SEARCH_APP = r'''(() => {
     const matches = pages.map(page => {
       const title = page.title.toLocaleLowerCase();
       const sections = page.sections || [];
-      const matchedSection = sections.find(section => {
-        const text = section.text.toLocaleLowerCase();
-        return terms.every(term => text.includes(term));
-      });
+      const sectionTexts = sections.map(section => section.text.toLocaleLowerCase());
       const titleMatch = terms.every(term => title.includes(term));
-      if (!titleMatch && !matchedSection) return null;
+      const pageMatch = terms.every(term =>
+        title.includes(term) || sectionTexts.some(text => text.includes(term))
+      );
+      if (!pageMatch) return null;
+      const fullMatchIndex = sectionTexts.findIndex(text =>
+        terms.every(term => text.includes(term))
+      );
+      const partialMatchIndex = sectionTexts.findIndex(text =>
+        terms.some(term => text.includes(term))
+      );
+      const matchedSection = sections[fullMatchIndex >= 0 ? fullMatchIndex : partialMatchIndex];
       const score = titleMatch ? 2 : 1;
       return { page, matchedSection, score };
     }).filter(Boolean).sort((left, right) =>

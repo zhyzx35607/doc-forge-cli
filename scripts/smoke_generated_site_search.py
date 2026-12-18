@@ -27,14 +27,14 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def build_site(work: Path) -> tuple[Path, str]:
+def build_site(work: Path) -> Path:
     source = work / "搜索验证源"
     output = work / "生成站点"
     documents = {
         "index.md": "# 搜索验证首页\n\n这是用于验证首页资源的内容。\n",
         "guides/title-match.md": (
             "# 极光导航手册\n\n"
-            "这篇文档用于验证搜索能命中文档标题。\n"
+            "这篇文档用于验证搜索能命中文档标题，正文还带有跨字段关键词校准。\n"
         ),
         "guides/body-match.md": (
             "# 设备维护指南\n\n"
@@ -76,7 +76,13 @@ def build_site(work: Path) -> tuple[Path, str]:
         result.returncode == 0,
         f"site-export 失败，退出码 {result.returncode}\n{result.stdout}{result.stderr}",
     )
-    require((output / "index.html").is_file(), "CLI 未生成首页")
+    for page in (
+        "index.html",
+        "guides/title-match.html",
+        "guides/body-match.html",
+        "guides/chinese-match.html",
+    ):
+        require((output / page).is_file(), f"CLI 未生成页面：{page}")
     require((output / "_docforge" / "search-index.js").is_file(), "CLI 未生成搜索索引资源")
     require((output / "_docforge" / "search.js").is_file(), "CLI 未生成搜索程序资源")
     build_record = (
@@ -87,7 +93,7 @@ def build_site(work: Path) -> tuple[Path, str]:
     )
     (work / "verification.log").write_text(build_record, encoding="utf-8")
     print(build_record, end="")
-    return output, build_record
+    return output
 
 
 def start_subdirectory_server(site: Path) -> tuple[ThreadingHTTPServer, threading.Thread, str]:
@@ -129,7 +135,7 @@ def require_successful_resource(
     )
 
 
-def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
+def exercise_browser(site: Path, artifacts: Path) -> None:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as error:
@@ -154,7 +160,11 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
                 page.on("pageerror", lambda error: browser_errors.append(f"pageerror: {error}"))
 
                 nested_page = f"{base_url}/guides/chinese-match.html"
-                page.goto(nested_page, wait_until="networkidle")
+                initial_response = page.goto(nested_page, wait_until="networkidle")
+                require(
+                    initial_response is not None and initial_response.status == 200,
+                    f"嵌套页面访问状态异常：{initial_response.status if initial_response else '无响应'}",
+                )
                 require(
                     page.locator("body").get_attribute("data-site-root") in {"..", "../"},
                     "嵌套页面的站点资源前缀不是相对上级目录",
@@ -195,7 +205,7 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
                 )
                 title_result.wait_for(state="visible", timeout=5000)
                 require(
-                    "这篇文档用于验证搜索能命中文档标题。"
+                    "这篇文档用于验证搜索能命中文档标题，正文还带有跨字段关键词校准。"
                     in title_result.locator("xpath=..").locator(".search-snippet").inner_text(),
                     "标题命中结果没有展示页面正文摘要",
                 )
@@ -206,10 +216,25 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
                     )
                 ]
                 require(
-                    any(urlsplit(url).path.endswith("/guides/title-match.html") for url in title_result_urls),
+                    any(
+                        urlsplit(url).path == f"{MOUNT_PATH}/guides/title-match.html"
+                        for url in title_result_urls
+                    ),
                     "标题关键词没有返回对应文档",
                 )
                 print("通过 标题搜索")
+
+                search.fill("极光 校准")
+                cross_field_result = results.filter(has_text="极光导航手册")
+                cross_field_result.wait_for(state="visible", timeout=5000)
+                require(
+                    "跨字段关键词校准"
+                    in cross_field_result.locator("xpath=..")
+                    .locator(".search-snippet")
+                    .inner_text(),
+                    "标题与正文分布的多词查询没有展示命中摘要",
+                )
+                print("通过 标题与正文分布的多词搜索")
 
                 search.fill("青色山脊云图")
                 chinese_result = results.filter(has_text="中文关键词验证")
@@ -226,7 +251,10 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
                     )
                 ]
                 require(
-                    any(urlsplit(url).path.endswith("/guides/chinese-match.html") for url in chinese_urls),
+                    any(
+                        urlsplit(url).path == f"{MOUNT_PATH}/guides/chinese-match.html"
+                        for url in chinese_urls
+                    ),
                     "中文关键词没有返回对应文档",
                 )
                 page.screenshot(path=str(artifacts / "中文正文搜索.png"), full_page=True)
@@ -311,8 +339,8 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
 def main() -> int:
     temporary_root = Path(tempfile.gettempdir())
     artifacts = Path(tempfile.mkdtemp(prefix="doc-forge-site-search-", dir=temporary_root))
-    site, build_record = build_site(artifacts)
-    exercise_browser(site, artifacts, build_record)
+    site = build_site(artifacts)
+    exercise_browser(site, artifacts)
     print(f"站点搜索浏览器冒烟通过；验证记录与截图保存在：{artifacts}")
     return 0
 
