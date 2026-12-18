@@ -266,6 +266,28 @@ printf '生成文件：%s\n' "$demo_dir/导出/长文.html"
 pytest tests/test_clickable_document_toc.py
 ```
 
+### Markdown 集合静态站点
+
+`doc-forge site-export 文档目录 --out 站点目录` 递归读取目录中的 `.md`、`.markdown` 和 `.mdown` 文件，一次导出为可离线阅读的静态站点。在仓库根目录可运行以下示例。
+
+```sh
+doc-forge site-export examples/site_export --out dist/markdown-site
+```
+
+站点保留源目录层级，按文件夹组织侧边目录，并提供“首页”“上一篇”“下一篇”导航。源目录根部有 `index.md`（或同名 `.markdown`、`.mdown` 文件）时将其用作首页，否则自动生成文档入口页。Markdown 页间的相对链接会转换为对应 HTML 链接，并保留章节锚点。本地图片和附件等静态资源按原相对路径复制到站点目录，源 Markdown 和资源文件保持原样。
+
+用浏览器打开 `dist/markdown-site/index.html` 即可阅读，也可启动本机预览，然后访问 `http://127.0.0.1:8000/`。
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1 --directory dist/markdown-site
+```
+
+输出目录须与源目录分开，分享时复制整个 `dist/markdown-site/` 目录。安装并激活环境后，可在仓库根目录运行端到端冒烟检查。
+
+```sh
+python scripts/smoke_markdown_site.py
+```
+
 ### 多篇离线阅读站
 
 如果需要文档导航和全文搜索，可生成已有的中文离线阅读站：
@@ -389,6 +411,7 @@ category: 文档入门
 | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
 | 将多篇 Markdown 按输入顺序合并为一个离线 HTML 文件 | `doc-forge html 序言.md 第一章.md --out 手册.html` |
 | 将长文导出为带可点击标题目录的离线 HTML | `doc-forge html 长文.md --toc --out 长文.html` |
+| 将 Markdown 集合导出为带目录导航的静态站点 | `doc-forge site-export 文档目录 --out 站点目录` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
 | 打包所选 Markdown 原文及实际引用的本地图片 | `doc-forge offline-bundle 文档.md --root 文档目录 --out 交付.zip` |
 | 从 Markdown 文档目录生成层级导航页 | `doc-forge toc --input-dir 文档目录 --output 导航.md` |

@@ -96,19 +96,28 @@ def export_site(source: Path, output: Path) -> Path:
     relative paths.
     """
     source = Path(source).resolve()
-    output = Path(output).resolve()
+    output = Path(output)
+    if output.is_symlink():
+        raise ValueError(f"输出目录不能是符号链接：{output}")
+    output = output.resolve()
+    if not source.exists():
+        raise ValueError(f"Markdown 源目录不存在：{source}")
     if not source.is_dir():
-        raise ValueError(f"Markdown source directory does not exist: {source}")
+        raise ValueError(f"Markdown 输入路径不是目录：{source}")
     if source == output or source in output.parents or output in source.parents or output == output.parent:
-        raise ValueError("Output directory must be separate from the Markdown source directory")
+        raise ValueError("输出目录必须与 Markdown 源目录分开，且不能互相包含")
+    if output.exists() and not output.is_dir():
+        raise ValueError(f"输出路径不是目录：{output}")
+    for parent in output.parents:
+        if parent.exists() and not parent.is_dir():
+            raise ValueError(f"输出目录的上级路径不是目录：{parent}")
 
+    source_files = [
+        path for path in source.rglob("*")
+        if path.is_file() and ".git" not in path.relative_to(source).parts
+    ]
     markdown_files = sorted(
-        (
-            path for path in source.rglob("*")
-            if path.is_file()
-            and path.suffix.lower() in MARKDOWN_SUFFIXES
-            and ".git" not in path.relative_to(source).parts
-        ),
+        (path for path in source_files if path.suffix.lower() in MARKDOWN_SUFFIXES),
         key=lambda path: (
             not (
                 path.relative_to(source).parent == Path(".")
@@ -118,23 +127,36 @@ def export_site(source: Path, output: Path) -> Path:
         ),
     )
     if not markdown_files:
-        raise ValueError(f"No Markdown files found in {source}")
+        raise ValueError(f"目录中未找到 Markdown 文件：{source}")
 
-    # A simple path rewrite can only represent one output page for each source
-    # path, so reject alternate Markdown suffixes with the same stem.
-    relative_outputs = [path.relative_to(source).with_suffix(".html").as_posix().casefold() for path in markdown_files]
-    if len(relative_outputs) != len(set(relative_outputs)):
-        raise ValueError("Markdown files with the same path and different extensions cannot share one page")
+    ignored = {"doc-forge.toml", ".doc-forge-api-reference.json"}
+    asset_files = [
+        path for path in source_files
+        if path.suffix.lower() not in MARKDOWN_SUFFIXES and path.name not in ignored
+    ]
+    relative_outputs = [path.relative_to(source).with_suffix(".html") for path in markdown_files]
+    if not any(path.parent == Path(".") and path.stem.casefold() == "index" for path in relative_outputs):
+        relative_outputs.append(Path("index.html"))
+    relative_outputs.extend(path.relative_to(source) for path in asset_files)
+
+    # Check every destination before replacing an existing site, including
+    # parent directories needed by static resources and the generated home.
+    output_files: set[str] = set()
+    output_directories: set[str] = set()
+    for relative in relative_outputs:
+        key = relative.as_posix().casefold()
+        parents = {parent.as_posix().casefold() for parent in relative.parents if parent != Path(".")}
+        if key in output_files or key in output_directories or parents & output_files:
+            raise ValueError(f"站点输出路径冲突，请调整源文件或目录名称：{relative.as_posix()}")
+        output_files.add(key)
+        output_directories.update(parents)
 
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
 
-    ignored = {"doc-forge.toml", ".doc-forge-api-reference.json"}
-    for path in source.rglob("*"):
+    for path in asset_files:
         relative = path.relative_to(source)
-        if not path.is_file() or ".git" in relative.parts or path.suffix.lower() in MARKDOWN_SUFFIXES or path.name in ignored:
-            continue
         target = output / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
@@ -164,14 +186,19 @@ def export_site(source: Path, output: Path) -> Path:
     page_by_source = {page.source.resolve(): page for page in pages}
     link_warnings: list[str] = []
     for page in pages:
-        _rewrite_local_links(page.tokens, page, source, output, page_by_source, link_warnings)
+        _rewrite_local_links(page.tokens, page, source, output, page_by_source, link_warnings, locale="zh")
         page.body_html = markdown.renderer.render(page.tokens, markdown.options, {})
 
     title = _display_name(source.name) or "离线文档"
-    stylesheet_path = Path("_docforge") / "site.css"
+    stylesheet_directory = Path("_docforge")
     suffix = 1
-    while (source / stylesheet_path).exists():
-        stylesheet_path = Path("_docforge") / f"site-{suffix}.css"
+    while stylesheet_directory.as_posix().casefold() in output_files:
+        stylesheet_directory = Path(f"_docforge-{suffix}")
+        suffix += 1
+    stylesheet_path = stylesheet_directory / "site.css"
+    suffix = 1
+    while stylesheet_path.as_posix().casefold() in output_files or stylesheet_path.as_posix().casefold() in output_directories:
+        stylesheet_path = stylesheet_directory / f"site-{suffix}.css"
         suffix += 1
     stylesheet_output = output / stylesheet_path
     stylesheet_output.parent.mkdir(parents=True, exist_ok=True)

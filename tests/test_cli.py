@@ -88,6 +88,29 @@ def test_nav_index_cli_generates_markdown_navigation_in_subprocess(tmp_path: Pat
     assert {path: path.read_bytes() for path in originals} == originals
 
 
+def test_site_export_cli_rejects_output_symlink_without_touching_target(
+    tmp_path: Path, capsys
+) -> None:
+    source = tmp_path / "文档"
+    source.mkdir()
+    (source / "README.md").write_text("# 原始文档\n", encoding="utf-8")
+    target = tmp_path / "已有站点"
+    target.mkdir()
+    preserved = target / "保留.txt"
+    preserved.write_text("原站点", encoding="utf-8")
+    output_link = tmp_path / "站点链接"
+    output_link.symlink_to(target, target_is_directory=True)
+
+    with pytest.raises(SystemExit) as result:
+        cli.main(["site-export", str(source), "--out", str(output_link)])
+
+    assert result.value.code == 2
+    diagnostic = capsys.readouterr().err
+    assert "文档站导出失败" in diagnostic
+    assert "不能是符号链接" in diagnostic
+    assert preserved.read_text(encoding="utf-8") == "原站点"
+
+
 def test_build_writes_navigable_handbook_and_reports_broken_link(tmp_path: Path) -> None:
     source = make_handbook(tmp_path)
     output = tmp_path / "site"

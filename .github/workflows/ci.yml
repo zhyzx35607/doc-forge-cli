@@ -50,6 +50,8 @@ jobs:
       - run: uv run pytest
       - name: 检查 Markdown 单页 HTML 导出
         run: uv run python scripts/smoke_markdown_html_export.py
+      - name: 检查多篇 Markdown 离线阅读站
+        run: uv run python scripts/smoke_markdown_site.py
       - name: 检查单文件 Markdown 到 DOCX 导出
         run: uv run python scripts/smoke_markdown_docx_export.py
       - name: 检查批量 Markdown 到 DOCX 导出
