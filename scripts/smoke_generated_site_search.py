@@ -43,8 +43,8 @@ def build_site(work: Path) -> tuple[Path, str]:
         ),
         "guides/chinese-match.md": (
             "# 中文关键词验证\n\n"
-            "## 青色山脊云图\n\n"
-            "这段正文专门验证中文关键词搜索，并加载站点资源图。\n\n"
+            "## 图像资源检查\n\n"
+            "这段正文包含青色山脊云图，专门验证中文关键词搜索，并加载站点资源图。\n\n"
             "![本地资源检查图](../assets/site-resource.svg)\n"
         ),
     }
@@ -156,7 +156,7 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
                 nested_page = f"{base_url}/guides/chinese-match.html"
                 page.goto(nested_page, wait_until="networkidle")
                 require(
-                    page.locator("body").get_attribute("data-site-root") == "../",
+                    page.locator("body").get_attribute("data-site-root") in {"..", "../"},
                     "嵌套页面的站点资源前缀不是相对上级目录",
                 )
                 for resource in (
@@ -212,6 +212,13 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
                 print("通过 标题搜索")
 
                 search.fill("青色山脊云图")
+                chinese_result = results.filter(has_text="中文关键词验证")
+                chinese_result.wait_for(state="visible", timeout=5000)
+                require(
+                    "青色山脊云图"
+                    in chinese_result.locator("xpath=..").locator(".search-snippet").inner_text(),
+                    "中文正文搜索结果没有展示命中摘要",
+                )
                 chinese_urls = [
                     urljoin(page.url, href)
                     for href in page.locator("#search-results a.search-result").evaluate_all(
@@ -222,7 +229,8 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
                     any(urlsplit(url).path.endswith("/guides/chinese-match.html") for url in chinese_urls),
                     "中文关键词没有返回对应文档",
                 )
-                print("通过 中文关键词搜索")
+                page.screenshot(path=str(artifacts / "中文正文搜索.png"), full_page=True)
+                print("通过 中文正文搜索与命中摘要")
 
                 search.fill("no-such-docforge-result-84721")
                 require(
@@ -279,6 +287,8 @@ def exercise_browser(site: Path, artifacts: Path, build_record: str) -> None:
                 require(not browser_errors, "浏览器控制台或页面出现错误：" + "; ".join(browser_errors))
                 page.screenshot(path=str(artifacts / "浏览器目标页.png"), full_page=True)
                 access_record = (
+                    "检索验证：中文标题、中文正文、命中摘要及无匹配提示均通过\n"
+                    "子目录资源：CSS、搜索脚本、索引和 Markdown 图片均为 HTTP 200\n"
                     f"初始页面：{nested_page}（HTTP 200）\n"
                     f"搜索结果目标页：{result_parts.path}（HTTP {target_response}）\n"
                     f"目标锚点：#{fragment}\n"

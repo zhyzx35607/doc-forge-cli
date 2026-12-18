@@ -99,14 +99,18 @@ def test_site_export_adds_local_search_without_changing_navigation_or_page_links
             assert target is not None and target.is_file(), f"missing local script: {script}"
             referenced_scripts.add(target)
 
-    search_indexes = [
+    search_data_files = [
         path
         for path in output.rglob("*.js")
-        if "window.DOC_FORGE_SEARCH" in path.read_text(encoding="utf-8")
+        if re.search(
+            r"^\s*window\.DOC_FORGE_SEARCH\s*=\s*\{",
+            path.read_text(encoding="utf-8"),
+            re.M,
+        )
     ]
-    assert len(search_indexes) == 1
-    assert search_indexes[0].resolve() in referenced_scripts
-    search_script = search_indexes[0].read_text(encoding="utf-8")
+    assert len(search_data_files) == 1
+    assert search_data_files[0].resolve() in referenced_scripts
+    search_script = search_data_files[0].read_text(encoding="utf-8")
     payload = re.search(r"window\.DOC_FORGE_SEARCH\s*=\s*(\{.*\});?\s*$", search_script, re.S)
     assert payload, search_script
     pages = json.loads(payload.group(1))["pages"]
