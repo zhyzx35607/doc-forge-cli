@@ -1406,7 +1406,7 @@ def make_parser() -> argparse.ArgumentParser:
         "-o", "--out", "--output", dest="out", required=True, type=Path,
         metavar="输出目录或ZIP", help="输出目录，或以 .zip 结尾的 ZIP 文件路径",
     )
-    site_bundle.set_defaults(handler=_bundle_offline_site)
+    site_bundle.set_defaults(handler=_bundle_offline_site, error_parser=site_bundle)
 
     site_export = commands.add_parser(
         "site-export",
@@ -1893,7 +1893,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, TypeError, ValueError, tomllib.TOMLDecodeError) as error:
         if args.command == "site-export":
             parser.error(f"文档站导出失败：{error}")
-        parser.error(str(error))
+        getattr(args, "error_parser", parser).error(str(error))
     return 2
 
 

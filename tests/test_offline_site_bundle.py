@@ -47,6 +47,56 @@ def _site_files(root: Path) -> dict[str, bytes]:
     }
 
 
+def test_build_offline_site_copies_resources_referenced_by_raw_html(tmp_path: Path) -> None:
+    source = tmp_path / "文档源"
+    (source / "assets").mkdir(parents=True)
+    (source / "index.md").write_text(
+        '<img src="assets/流程.svg" alt="流程图">\n', encoding="utf-8"
+    )
+    image = source / "assets" / "流程.svg"
+    image.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n', encoding="utf-8")
+    output = tmp_path / "生成站点"
+
+    build_offline_site(source, output)
+
+    assert (output / "assets" / "流程.svg").read_bytes() == image.read_bytes()
+    assert 'src="assets/流程.svg"' in (output / "index.html").read_text(encoding="utf-8")
+
+
+def test_build_offline_site_rejects_output_symlink_without_removing_target(tmp_path: Path) -> None:
+    source = tmp_path / "文档源"
+    source.mkdir()
+    (source / "index.md").write_text("# 离线手册\n", encoding="utf-8")
+    target = tmp_path / "已有目录"
+    target.mkdir()
+    sentinel = target / "保留文件.txt"
+    sentinel.write_text("不得删除", encoding="utf-8")
+    output = tmp_path / "输出链接"
+    output.symlink_to(target, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="输出目录不能是符号链接"):
+        build_offline_site(source, output)
+
+    assert sentinel.read_text(encoding="utf-8") == "不得删除"
+
+
+def test_build_offline_site_rejects_asset_collision_before_replacing_output(tmp_path: Path) -> None:
+    source = tmp_path / "文档源"
+    source.mkdir()
+    (source / "index.md").write_text("[资源](guide.html)\n", encoding="utf-8")
+    (source / "guide.md").write_text("# 指南\n", encoding="utf-8")
+    (source / "guide.html").write_text("资源内容\n", encoding="utf-8")
+    output = tmp_path / "已有站点"
+    output.mkdir()
+    sentinel = output / "保留文件.txt"
+    sentinel.write_text("不得清理", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="静态资源与生成页面或站点文件路径冲突"):
+        build_offline_site(source, output)
+
+    assert sentinel.read_text(encoding="utf-8") == "不得清理"
+
+
 @pytest.mark.parametrize("as_zip", [False, True], ids=["目录", "ZIP"])
 def test_bundle_preserves_chinese_pages_search_and_static_resources(
     offline_site: Path, tmp_path: Path, as_zip: bool
@@ -185,6 +235,27 @@ def test_missing_css_image_fails_through_api_and_cli(offline_site: Path, tmp_pat
     assert "Traceback" not in result.stdout + result.stderr
     assert not output.exists()
     assert not output.parent.exists()
+
+
+def test_bundle_cli_uses_bundle_usage_for_missing_source(tmp_path: Path) -> None:
+    missing_site = tmp_path / "不存在的站点"
+    output = tmp_path / "阅读站.zip"
+    result = subprocess.run(
+        [
+            sys.executable, "-m", "doc_forge", "site", "bundle",
+            str(missing_site), "--out", str(output),
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "用法：doc-forge site bundle" in result.stderr
+    assert "离线站点目录不存在" in result.stderr
+    assert "Traceback" not in result.stdout + result.stderr
 
 
 def test_bundle_rejects_absolute_file_url(offline_site: Path, tmp_path: Path) -> None:

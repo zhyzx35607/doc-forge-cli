@@ -10,6 +10,7 @@ import html
 import re
 import shutil
 import warnings
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -26,6 +27,36 @@ from doc_forge.reading_site import _display_name, _search_script, _sections, _to
 
 _ASSET_DIR = Path(__file__).parent / "assets"
 _STATIC_DIR = "_offline_site"
+_CSS_URL = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.I | re.S)
+
+
+class _HtmlResources(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.references: list[str] = []
+        self._in_style = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        for name in ("href", "src", "poster"):
+            value = attributes.get(name)
+            if value:
+                self.references.append(value)
+        for candidate in (attributes.get("srcset") or "").split(","):
+            reference = candidate.strip().split(maxsplit=1)
+            if reference:
+                self.references.append(reference[0])
+        self.references.extend(match[1] for match in _CSS_URL.finditer(attributes.get("style") or ""))
+        if tag == "style":
+            self._in_style = True
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "style":
+            self._in_style = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_style:
+            self.references.extend(match[1] for match in _CSS_URL.finditer(data))
 
 
 def _iter_tokens(tokens: list):
@@ -45,19 +76,24 @@ def _referenced_assets(page: Page, source_root: Path) -> set[Path]:
     """
     assets: set[Path] = set()
     for token in _iter_tokens(page.tokens):
-        attr = "src" if token.type == "image" else "href" if token.type == "link_open" else None
-        if not attr:
-            continue
-        href = token.attrGet(attr)
-        if not href:
-            continue
-        parsed = urlsplit(href)
-        if parsed.scheme or parsed.netloc or not parsed.path:
-            continue
-        target, _, _ = _local_target(href, page.source, source_root)
-        if target is None or target.suffix.lower() in MARKDOWN_SUFFIXES or not target.is_file():
-            continue
-        assets.add(target.resolve())
+        if token.type in {"html_block", "html_inline"}:
+            parser = _HtmlResources()
+            parser.feed(token.content)
+            parser.close()
+            references = parser.references
+        else:
+            attr = "src" if token.type == "image" else "href" if token.type == "link_open" else None
+            references = [token.attrGet(attr)] if attr else []
+        for href in references:
+            if not href:
+                continue
+            parsed = urlsplit(href)
+            if parsed.scheme or parsed.netloc or not parsed.path:
+                continue
+            target, _, _ = _local_target(href, page.source, source_root)
+            if target is None or target.suffix.lower() in MARKDOWN_SUFFIXES or not target.is_file():
+                continue
+            assets.add(target.resolve())
     return assets
 
 
@@ -75,7 +111,10 @@ def _copy_referenced_assets(assets: set[Path], source_root: Path, output_root: P
 def build_offline_site(source: Path, output: Path, title: str | None = None) -> Path:
     """将 Markdown 目录构建为自包含离线站，返回生成的 ``index.html`` 路径。"""
     source = Path(source).resolve()
-    output = Path(output).resolve()
+    requested_output = Path(output)
+    if requested_output.is_symlink():
+        raise ValueError(f"输出目录不能是符号链接：{requested_output}")
+    output = requested_output.resolve()
     if not source.is_dir():
         raise ValueError(f"Markdown 文档目录不存在：{source}")
     if source == output or source in output.parents or output in source.parents or output == output.parent:
@@ -107,9 +146,6 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
             raise ValueError(f"文档输出路径冲突：{first} 与 {second} 都将生成 {output_relative.as_posix()}")
         output_sources[output_relative] = file
         output_paths[file] = output_relative
-    if output.exists():
-        shutil.rmtree(output)
-    output.mkdir(parents=True)
 
     markdown = _make_markdown("zh")
     pages: list[Page] = []
@@ -122,10 +158,34 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
         page.title = page.title or _display_name(relative)
         pages.append(page)
 
-    # 收集并复制文档实际引用的图片/附件，再改写链接为站内相对路径。
     assets: set[Path] = set()
     for page in pages:
         assets.update(_referenced_assets(page, source))
+    generated_files = set(output_paths.values()) | {
+        Path("index.html"),
+        Path(_STATIC_DIR) / "offline-site.css",
+        Path(_STATIC_DIR) / "offline-site.js",
+        Path(_STATIC_DIR) / "search-index.js",
+    }
+    collisions = sorted(
+        (
+            asset.relative_to(source)
+            for asset in assets
+            if any(
+                asset.relative_to(source) == generated
+                or generated in asset.relative_to(source).parents
+                for generated in generated_files
+            )
+        ),
+        key=lambda path: path.as_posix(),
+    )
+    if collisions:
+        names = "、".join(path.as_posix() for path in collisions)
+        raise ValueError(f"静态资源与生成页面或站点文件路径冲突：{names}")
+
+    if output.exists():
+        shutil.rmtree(output)
+    output.mkdir(parents=True)
     _copy_referenced_assets(assets, source, output)
 
     page_by_source = {page.source.resolve(): page for page in pages}

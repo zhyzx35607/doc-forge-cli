@@ -110,9 +110,10 @@ def main() -> int:
             packaged = {path.relative_to(delivered): path.read_bytes() for path in delivered.rglob("*") if path.is_file()}
             assert original == packaged, f"交付站点的文件或内容与原站点不一致：{delivered}"
         shutil.rmtree(built)
-        _check_browser(extracted)
+        for delivered in (copied, extracted):
+            _check_browser(delivered)
 
-    print("PASS 解压后通过 file:// 离线验证中文搜索、标题链接和本地图片")
+    print("PASS 目录副本及解压 ZIP 均通过 file:// 离线验证中文搜索、标题链接和本地图片")
     return 0
 
 
