@@ -18,11 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TMPDIR: ${{ runner.temp }}/doc-forge-ci
-      UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/doc-forge-ci/venv
-      UV_CACHE_DIR: ${{ runner.temp }}/doc-forge-ci/uv-cache
-      PIP_CACHE_DIR: ${{ runner.temp }}/doc-forge-ci/pip-cache
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/doc-forge-ci/browsers
       UV_NO_EDITABLE: "1"
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +35,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: 初始化 CI 临时目录
+        run: |
+          ci_tmp="$RUNNER_TEMP/doc-forge-ci"
+          mkdir -p "$ci_tmp"
+          {
+            echo "TMPDIR=$ci_tmp"
+            echo "UV_PROJECT_ENVIRONMENT=$ci_tmp/venv"
+            echo "UV_CACHE_DIR=$ci_tmp/uv-cache"
+            echo "PIP_CACHE_DIR=$ci_tmp/pip-cache"
+            echo "PLAYWRIGHT_BROWSERS_PATH=$ci_tmp/browsers"
+          } >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v5
         with:
           cache-local-path: ${{ env.UV_CACHE_DIR }}
@@ -64,7 +70,8 @@ jobs:
       - name: 检查断网离线包全文搜索与跳转
         run: uv run python scripts/smoke_offline_search.py
       - name: 检查可打印长文档手册
-        run: uv run python scripts/smoke_printable_manual.py
+        shell: bash
+        run: uv run python scripts/smoke_printable_manual.py 2>&1 | tee "$TMPDIR/printable-manual.log"
       - name: 检查单文件 Markdown 到 DOCX 导出
         run: uv run python scripts/smoke_markdown_docx_export.py
       - name: 检查批量 Markdown 到 DOCX 导出
@@ -180,5 +187,15 @@ jobs:
         with:
           name: 可打印手册打印截图
           path: ${{ runner.temp }}/doc-forge-ci/doc-forge-printable-manual/print.png
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传可打印手册完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 可打印手册完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/printable-manual.log
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-printable-manual/
           include-hidden-files: true
           if-no-files-found: error

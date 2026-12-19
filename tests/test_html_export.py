@@ -133,7 +133,8 @@ def test_html_manual_escapes_title_and_keeps_duplicate_chinese_links_and_fallbac
     second = tmp_path / "无主标题.md"
     first.write_text(
         "# 相同章节\n\n[跳到本篇详情](#详情) [跳到下一篇](无主标题.md#详情) "
-        "[跳到下一篇篇章](无主标题.md#无主标题)\n\n## 详情\n",
+        "[跳到下一篇篇章](无主标题.md#无主标题)\n\n"
+        "[外部参考](https://example.org/guide?q=1&lang=zh#part)\n\n## 详情\n",
         encoding="utf-8",
     )
     second.write_text("## 详情\n\n没有一级标题的篇章。\n", encoding="utf-8")
@@ -170,6 +171,11 @@ def test_html_manual_escapes_title_and_keeps_duplicate_chinese_links_and_fallbac
     }
     identifiers = [element.attrs["id"] for element in page.elements if element.attrs.get("id")]
     assert len(identifiers) == len(set(identifiers))
+    external_links = [element for element in page.tagged("a") if element.text.startswith("外部参考")]
+    assert len(external_links) == 1
+    assert external_links[0].attrs["href"] == "https://example.org/guide?q=1&lang=zh#part"
+    assert external_links[0].text == "外部参考（外部链接）"
+    assert set((external_links[0].attrs["rel"] or "").split()) == {"noopener", "noreferrer"}
 
 
 def test_html_manual_print_styles_and_plain_untitled_compatibility(tmp_path: Path) -> None:

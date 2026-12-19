@@ -23,6 +23,7 @@ from smoke_offline_html import _find_chromium, _validate_screenshot
 CONFIG_TITLE = "配置中的可打印手册"
 MANUAL_TITLE = "中文 离线打印手册"
 EXPLICIT_TITLE = "显式文件顺序"
+EXTERNAL_URL = "https://example.org/guide?q=1&lang=zh#part"
 CODE = (
     'def render_manual():\n'
     '    message = "保留四个空格"\n'
@@ -93,6 +94,7 @@ def _fixtures(root: Path) -> tuple[Path, Path, Path]:
         f"[跨文档重复章节]({quote('../开始 使用.md')}#{quote('重复章节')})\n\n"
         f"[前往另一文档开头]({quote('../开始 使用.md')})\n\n"
         f"[当前文档第二节](#{quote('重复章节-1')})\n\n"
+        f"[外部参考]({EXTERNAL_URL})\n\n"
         f"## 重复章节\n\n{BODY_MARKERS[3]}\n\n"
         "| 检查项 | 状态 |\n| --- | --- |\n| 可打印手册 | 完整保留 |\n\n"
         f"[返回当前首节](#{quote('重复章节')})\n\n{BODY_MARKERS[4]}\n",
@@ -250,6 +252,7 @@ def _browser_check(root: Path, report: dict) -> None:
 
             page.goto((root / "manual.html").as_uri(), wait_until="load")
             assert page.evaluate("navigator.onLine") is False, "浏览器上下文没有断网"
+            evidence["offline"] = True
             assert page.title() == MANUAL_TITLE, "--title 未覆盖配置标题"
             assert page.locator("html").get_attribute("lang") == "zh-CN"
             assert page.locator("nav").count() == 1
@@ -301,6 +304,15 @@ def _browser_check(root: Path, report: dict) -> None:
             assert page.locator("article th").all_text_contents() == ["检查项", "状态"]
             assert page.locator("article td").all_text_contents() == ["可打印手册", "完整保留"]
             assert page.locator("article pre code").all_text_contents() == [CODE, TEXT_CODE], "代码缩进或长行被修改"
+            external = page.get_by_role("link", name="外部参考（外部链接）", exact=True)
+            assert external.count() == 1
+            assert external.get_attribute("href") == EXTERNAL_URL
+            assert set((external.get_attribute("rel") or "").split()) == {"noopener", "noreferrer"}
+            assert external.locator(".external-note").is_visible()
+            evidence["external_link"] = {
+                "href": external.get_attribute("href"), "rel": external.get_attribute("rel"),
+                "screen_note_visible": True, "clicked": False,
+            }
             images = page.locator("article img")
             assert images.count() == 2
             for index in range(images.count()):
@@ -353,6 +365,9 @@ def _browser_check(root: Path, report: dict) -> None:
                 "elements => elements.every(element => element.scrollWidth <= element.clientWidth + 1)"
             ), "打印长代码仍需横向滚动"
             assert page.locator("article pre code").all_text_contents() == [CODE, TEXT_CODE]
+            assert external.get_attribute("href") == EXTERNAL_URL
+            assert external.locator(".external-note").is_visible(), "打印时丢失外部链接提示"
+            evidence["external_link"]["print_note_visible"] = True
             for index in (1, 5):
                 evidence["jumps"].append(_jump(page, toc.nth(index), heading_ids[index]))
             page.evaluate("window.scrollTo(0, 0)")
@@ -375,6 +390,8 @@ def _browser_check(root: Path, report: dict) -> None:
                 )
             long_line = "0123456789abcdefghijklmnopqrstuvwxyz" * 20
             assert long_line in printed_text, "实际 PDF 的长代码行被裁切或丢失"
+            assert "外部参考(外部链接)" in printed_text, "实际 PDF 丢失外部链接中文提示"
+            evidence["external_link"]["pdf_note_present"] = True
             evidence["pdf"] = {
                 "page_count": len(pdf.pages), "body_markers_present": len(BODY_MARKERS),
                 "long_code_present": True, "path": str(pdf_path),
@@ -387,6 +404,12 @@ def _browser_check(root: Path, report: dict) -> None:
             ):
                 assert not evidence[category], f"离线浏览器出现 {category}：{evidence[category]}"
             print("PASS 打印目录可点击、标题自链接隐藏、代码精确保留并换行，零网络请求与浏览器错误", flush=True)
+            print("PASS 外链查询参数与片段原样保留、安全 rel、屏幕与打印及 PDF 的中文提示；未访问外站", flush=True)
+            print(
+                f"PASS Chromium {browser.version} 真实离线浏览：{len(evidence['jumps'])} 次跳转，"
+                f"A4 PDF {len(pdf.pages)} 页、{len(BODY_MARKERS)} 段中文与完整长代码",
+                flush=True,
+            )
         finally:
             browser.close()
 
