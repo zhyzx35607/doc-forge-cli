@@ -23,7 +23,10 @@ def git_output(root: Path, *arguments: str) -> str:
     return subprocess.check_output(["git", *arguments], cwd=root, text=True).strip()
 
 
-def replay(root: Path, output: Path, uv_cache: Path | None, browsers: Path | None) -> int:
+def replay(
+    root: Path, output: Path, uv_cache: Path | None, browsers: Path | None,
+    seed_requirements: Path | None = None, seed_wheelhouse: Path | None = None,
+) -> int:
     if output.is_relative_to(root):
         raise ValueError("证据必须写入工作树外。")
     if git_output(root, "status", "--porcelain"):
@@ -71,6 +74,7 @@ def replay(root: Path, output: Path, uv_cache: Path | None, browsers: Path | Non
         "runner_temp": str(runner_temp), "working_tree_before": "",
         "local_cache_inputs": {"uv_cache": str(uv_cache), "browsers": str(browsers)},
         "local_uv_config": environment.get("UV_CONFIG_FILE"),
+        "dependency_bootstrap": [],
         "versions": {
             executable: subprocess.check_output([executable, "--version"], text=True).strip()
             for executable in ("python3", "uv")
@@ -85,6 +89,34 @@ def replay(root: Path, output: Path, uv_cache: Path | None, browsers: Path | Non
         )
 
     save()
+    if seed_requirements is not None and seed_wheelhouse is not None:
+        results["seed_requirements_sha256"] = hashlib.sha256(seed_requirements.read_bytes()).hexdigest()
+        seed_environment = environment | {
+            "TMPDIR": str(ci_temp), "UV_CACHE_DIR": str(ci_temp / "uv-cache"),
+        }
+        commands = [
+            ["uv", "venv", "--python", "3.12", str(ci_temp / "venv")],
+            [
+                "uv", "pip", "install", "--python", str(ci_temp / "venv/bin/python"),
+                "--no-index", "--find-links", str(seed_wheelhouse), "--require-hashes",
+                "--requirement", str(seed_requirements),
+            ],
+        ]
+        for index, command in enumerate(commands, 1):
+            log_path = output / f"bootstrap-{index:02d}.log"
+            print(f"BOOTSTRAP {command}", flush=True)
+            with log_path.open("w", encoding="utf-8") as log:
+                completed = subprocess.run(
+                    command, cwd=root, env=seed_environment, stdout=log, stderr=subprocess.STDOUT,
+                )
+            results["dependency_bootstrap"].append({
+                "command": command, "exit_code": completed.returncode, "log": log_path.name,
+                "log_sha256": hashlib.sha256(log_path.read_bytes()).hexdigest(),
+            })
+            save()
+            if completed.returncode:
+                print(log_path.read_text(encoding="utf-8"), flush=True)
+                return completed.returncode
     for index, step in enumerate(job["steps"], 1):
         if "run" not in step:
             continue
@@ -176,9 +208,15 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--uv-cache", type=Path)
     parser.add_argument("--browsers", type=Path)
+    parser.add_argument("--seed-requirements", type=Path)
+    parser.add_argument("--seed-wheelhouse", type=Path)
     arguments = parser.parse_args()
+    if (arguments.seed_requirements is None) != (arguments.seed_wheelhouse is None):
+        parser.error("--seed-requirements 和 --seed-wheelhouse 必须同时提供。")
     raise SystemExit(replay(
         arguments.workspace.resolve(), arguments.output.resolve(),
         arguments.uv_cache.resolve() if arguments.uv_cache else None,
         arguments.browsers.resolve() if arguments.browsers else None,
+        arguments.seed_requirements.resolve() if arguments.seed_requirements else None,
+        arguments.seed_wheelhouse.resolve() if arguments.seed_wheelhouse else None,
     ))

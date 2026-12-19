@@ -67,8 +67,8 @@ jobs:
         run: uv run python scripts/smoke_generated_site_search.py
       - name: 检查离线站点打包与解压浏览
         run: uv run python scripts/smoke_doc_offline_bundle.py
-      - name: 检查断网离线包全文搜索与跳转
-        run: uv run python scripts/smoke_offline_search.py
+      - name: 检查发行包安装后的断网搜索与跳转
+        run: uv run python scripts/smoke_docforge_current_ci_recovery.py
       - name: 检查可打印长文档手册
         shell: bash
         run: uv run python scripts/smoke_printable_manual.py 2>&1 | tee "$TMPDIR/printable-manual.log"
@@ -170,7 +170,18 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: 离线包搜索验证记录
-          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-offline-search-*
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-current-ci-recovery-*/doc-forge-offline-search-*
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传发行包安装验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 发行包安装验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-current-ci-recovery-*/verification.log
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-current-ci-recovery-*/verification.json
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-current-ci-recovery-*/distribution/*.whl
           include-hidden-files: true
           if-no-files-found: error
       - name: 上传可打印手册屏幕截图
