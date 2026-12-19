@@ -271,10 +271,10 @@ def _offline_site(args: argparse.Namespace) -> int:
     from doc_forge.offline_site import build_offline_site
 
     source = args.source.resolve()
-    output = args.out.resolve()
+    output = args.out
     index = build_offline_site(source, output, args.title)
     print(f"已生成可搜索的离线阅读站：{index}")
-    print("直接打开 index.html 即可阅读；无需联网，分享时请复制整个输出目录。")
+    print("直接打开 index.html 即可搜索中英文标题与正文；无需联网，分享时请复制整个输出目录。")
     return 0
 
 
@@ -1351,7 +1351,7 @@ def make_parser() -> argparse.ArgumentParser:
         help="将 Markdown 目录生成可搜索的离线阅读站",
         description=(
             "将项目中的 Markdown 目录生成普通阅读布局的静态文档站，"
-            "提供文件树、页内标题目录和中文关键词全文搜索。"
+            "提供文件树、页内标题目录和中英文关键词全文搜索。"
             "搜索结果可直接跳转到文档段落，保留文档间相对链接、代码块和本地图片。"
             "生成后通过 file:// 直接打开，无需部署服务或安装前端工具。"
         ),
