@@ -12,7 +12,7 @@ import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from markdown_it import MarkdownIt
@@ -21,6 +21,7 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import TextLexer, get_lexer_by_name
 from pygments.util import ClassNotFound
 
+from doc_forge.navigation_order import navigation_tree
 from doc_forge.reader_notes import assets as reader_notes_assets
 from doc_forge.reader_notes import panel_html as reader_notes_panel
 
@@ -252,30 +253,11 @@ def _display_name(path: Path) -> str:
 
 
 def _nav_tree(pages: list[Page], nav_order: list[str] | None, locale: str = "en") -> dict:
-    order = {PurePosixPath(item).as_posix().lstrip("./"): rank for rank, item in enumerate(nav_order or [])}
-    root: dict = {"folders": {}, "pages": []}
-    for page in pages:
-        node = root
-        parts = page.relative.with_suffix("").parts
-        for folder in parts[:-1]:
-            node = node["folders"].setdefault(folder, {"folders": {}, "pages": []})
-        node["pages"].append(page)
-
-    def rank(page: Page) -> tuple[int, str]:
-        key = page.relative.as_posix()
-        explicit = order.get(key, order.get(page.relative.with_suffix("").as_posix(), 10**9))
-        return explicit, key.casefold()
+    root = navigation_tree(pages, lambda page: page.relative, nav_order)
 
     def render(node: dict, current: Path) -> str:
         rows = []
-        children: list[tuple[tuple[int, str], str, object]] = []
-        for page in node["pages"]:
-            children.append((rank(page), "page", page))
-        for name, folder in node["folders"].items():
-            folder_pages = _descendant_pages(folder)
-            folder_rank = min((rank(page) for page in folder_pages), default=(10**9, name.casefold()))
-            children.append((folder_rank, "folder", (name, folder)))
-        for _, kind, item in sorted(children, key=lambda entry: entry[0]):
+        for kind, item in node["children"]:
             if kind == "page":
                 page = item
                 href = Path(os.path.relpath(page.output, current.parent)).as_posix()

@@ -18,10 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TMPDIR: ${{ github.workspace }}/.tmp
-      UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.tmp/venv
-      UV_CACHE_DIR: ${{ github.workspace }}/.tmp/uv-cache
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.tmp/browsers
+      TMPDIR: ${{ runner.temp }}/doc-forge-ci
+      UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/doc-forge-ci/venv
+      UV_CACHE_DIR: ${{ runner.temp }}/doc-forge-ci/uv-cache
+      PIP_CACHE_DIR: ${{ runner.temp }}/doc-forge-ci/pip-cache
+      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/doc-forge-ci/browsers
+      UV_NO_EDITABLE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,9 +43,12 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           cache-local-path: ${{ env.UV_CACHE_DIR }}
-      - run: mkdir -p "$TMPDIR"
+      - run: |
+          mkdir -p "$TMPDIR"
+          rm -rf "$GITHUB_WORKSPACE/.tmp"
+          ln -s "$TMPDIR" "$GITHUB_WORKSPACE/.tmp"
       - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk fontconfig libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b poppler-utils
-      - run: uv sync --extra test --locked
+      - run: uv sync --extra test --locked --no-editable
       - run: uv run playwright install --with-deps chromium
         env:
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 180000
@@ -58,6 +63,8 @@ jobs:
         run: uv run python scripts/smoke_doc_offline_bundle.py
       - name: 检查断网离线包全文搜索与跳转
         run: uv run python scripts/smoke_offline_search.py
+      - name: 检查可打印长文档手册
+        run: uv run python scripts/smoke_printable_manual.py
       - name: 检查单文件 Markdown 到 DOCX 导出
         run: uv run python scripts/smoke_markdown_docx_export.py
       - name: 检查批量 Markdown 到 DOCX 导出
@@ -67,7 +74,7 @@ jobs:
       - name: 检查文件夹转换
         run: uv run python scripts/smoke_folder_convert.py
       - run: uv run python scripts/smoke_move_document.py
-      - run: uv run python scripts/smoke_split_chapters.py --cold-start --output .tmp/split-chapters
+      - run: uv run python scripts/smoke_split_chapters.py --cold-start --output "$TMPDIR/split-chapters"
       - run: uv run python scripts/smoke_assemble_handbook.py --clean-install
       - name: 检查多文件 Markdown 汇编 CLI
         run: uv run python scripts/smoke_markdown_bundle.py
@@ -83,13 +90,14 @@ jobs:
         run: uv run python scripts/smoke_duplicate_headings.py
       - name: 批量导出 Markdown 表格并回读 CSV
         run: |
-          rm -rf .tmp/table-export
-          uv run table-export examples/table_export/documents --out .tmp/table-export
+          rm -rf "$TMPDIR/table-export"
+          uv run table-export examples/table_export/documents --out "$TMPDIR/table-export"
           uv run python - <<'PY'
           import csv
+          import os
           from pathlib import Path
 
-          output = Path(".tmp/table-export")
+          output = Path(os.environ["TMPDIR"]) / "table-export"
           files = sorted(path.name for path in output.glob("*.csv"))
           assert files == [
               "交付计划-发布清单-2.csv",
@@ -108,17 +116,18 @@ jobs:
           PY
       - name: 导出并检查中文 PDF
         run: |
-          uv run doc-forge pdf examples/pdf_export/长文示例.md -o dist/中文长文.pdf
-          pdfinfo dist/中文长文.pdf
-          pdftotext -layout dist/中文长文.pdf dist/中文长文.txt
-          uv run python -c "from pathlib import Path; text = Path('dist/中文长文.txt').read_text(); assert '离线文档交付指南' in text and '交付检查表' in text"
+          mkdir -p "$TMPDIR/dist"
+          uv run doc-forge pdf examples/pdf_export/长文示例.md -o "$TMPDIR/dist/中文长文.pdf"
+          pdfinfo "$TMPDIR/dist/中文长文.pdf"
+          pdftotext -layout "$TMPDIR/dist/中文长文.pdf" "$TMPDIR/dist/中文长文.txt"
+          uv run python -c "import os; from pathlib import Path; text = (Path(os.environ['TMPDIR']) / 'dist' / '中文长文.txt').read_text(); assert '离线文档交付指南' in text and '交付检查表' in text"
       - run: uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
       - run: uv run python scripts/smoke-reading-site.py
       - run: uv run python scripts/smoke-api-reference.py
       - run: uv run python scripts/smoke-glossary.py
       - run: uv run python examples/openapi_handbook/smoke.py
       - run: uv run python scripts/smoke-epub-export.py
-      - run: uv run python scripts/smoke-slides.py
+      - run: uv run python scripts/smoke-slides.py --out "$TMPDIR/slides-smoke"
       - run: uv run python scripts/smoke_release_notes.py
       - run: uv run python scripts/smoke-template-merge.py
       - run: uv run python examples/checklist_handbook/smoke.py
@@ -129,16 +138,16 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: 标题重命名完整验证记录
-          path: .tmp/doc-forge-heading-rename/verification.log
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-heading-rename/verification.log
           include-hidden-files: true
           if-no-files-found: error
-      - run: uv build
+      - run: uv build --out-dir "$TMPDIR/dist"
       - name: 上传离线阅读截图
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: 离线阅读截图
-          path: .tmp/offline-html-smoke/离线阅读.png
+          path: ${{ runner.temp }}/doc-forge-ci/offline-html-smoke/离线阅读.png
           include-hidden-files: true
           if-no-files-found: error
       - name: 上传生成站点搜索验证记录
@@ -146,7 +155,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: 生成站点搜索验证记录
-          path: .tmp/doc-forge-site-search-*
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-site-search-*
           include-hidden-files: true
           if-no-files-found: error
       - name: 上传离线包搜索验证记录
@@ -154,6 +163,22 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: 离线包搜索验证记录
-          path: .tmp/doc-forge-offline-search-*
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-offline-search-*
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传可打印手册屏幕截图
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 可打印手册屏幕截图
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-printable-manual/screen.png
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传可打印手册打印截图
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 可打印手册打印截图
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-printable-manual/print.png
           include-hidden-files: true
           if-no-files-found: error

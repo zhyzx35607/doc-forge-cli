@@ -2,7 +2,7 @@
 
 Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中英文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
-**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 快速开始
 
@@ -30,7 +30,7 @@ uv run --extra test --locked python scripts/smoke_offline_search.py
 
 ## 功能亮点
 
-- **离线 HTML 导出** 将一篇或多篇 Markdown 导出为一个 HTML 文件，内嵌样式与本地图片，并生成可点击的标题目录。接收者可双击文件离线阅读。
+- **离线 HTML 导出** 将单篇、多篇 Markdown 或整个文档目录导出为一个 HTML 文件，内嵌样式与本地图片，并生成可点击的标题目录。接收者可双击文件离线阅读，或通过浏览器打印为纸质手册或 PDF。
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中英文全文搜索的网站；搜索索引与页面资源保存在输出目录中，可直接打开 `index.html` 使用，无需部署或联网。
 - **离线站点打包：** 校验已生成站点的页面、搜索索引、相对链接和静态资源，再复制为目录或 ZIP，解压后可直接打开 `index.html`。
 - **离线交付 ZIP：** 将明确选择的 Markdown 原文及其实际引用的本地图片按根目录相对路径打包；先列清单和外部链接报告，不扫描整个目录或下载网络资源。
@@ -134,18 +134,18 @@ python scripts/smoke_markdown_bundle.py
 python scripts/smoke_assemble_handbook.py --clean-install
 ```
 
-`scripts/smoke_cli.sh` 依次同步锁定的测试依赖、验证安装生成的 `doc-forge --help`、运行标题重命名和断网 HTML 检查；任一步失败即停止并返回非零。它沿用当前终端的 `$TMPDIR`、`UV_PROJECT_ENVIRONMENT` 和 `UV_CACHE_DIR`；未设置时会在系统临时目录创建独立工作区。CI 显式将 `$TMPDIR` 设为仓库内 `.tmp/`，本地验证可按[安装](#安装)一节将环境与缓存放在独立临时目录。浏览器验证复用已有 Chromium，不会下载浏览器。
+`scripts/smoke_cli.sh` 依次同步锁定的测试依赖、验证安装生成的 `doc-forge --help`、运行标题重命名和断网 HTML 检查；任一步失败即停止并返回非零。它沿用当前终端的 `$TMPDIR`、`UV_PROJECT_ENVIRONMENT` 和 `UV_CACHE_DIR`；未设置时会在系统临时目录创建独立工作区。CI 将 `$TMPDIR` 设在 GitHub Actions runner 的临时目录中，本地验证可按[安装](#安装)一节将环境与缓存放在独立临时目录。浏览器验证复用已有 Chromium，不会下载浏览器。
 
 - 标题重命名检查依次预览、应用并审计链接，日志保留预览前后的快照及实际修改。 [手动验证步骤](#markdown-标题重命名)
 - 断网 HTML 检查删除临时源文档和图片后，通过 `file://` 打开生成文件，验证中文内容、内嵌图片和页内跳转，并保存截图。 [离线阅读验证](#离线-html-导出)
 - 拆分脚本验证预览、章节目录和跨章节链接，将结果保存在 `$TMPDIR/split-chapters`。再次运行时，为 `--output` 指定一个尚不存在的路径。
 - `smoke_markdown_bundle.py` 通过真实 CLI 验证多文件汇编的输入顺序、目录锚点和正文，并清理临时输出；`smoke_assemble_handbook.py` 进一步检查资源链接与渲染结果。
 
-| 验证产物 | 单独运行功能脚本或综合脚本 | CI（`TMPDIR=.tmp`） |
+| 验证产物 | 单独运行功能脚本或综合脚本 | CI（runner 临时目录） |
 | --- | --- | --- |
-| 标题重命名完整日志 | `$TMPDIR/doc-forge-heading-rename/verification.log` | `.tmp/doc-forge-heading-rename/verification.log` |
-| 自包含离线 HTML | `$TMPDIR/offline-html-smoke/离线交付指南.html` | `.tmp/offline-html-smoke/离线交付指南.html` |
-| 断网阅读截图 | `$TMPDIR/offline-html-smoke/离线阅读.png` | `.tmp/offline-html-smoke/离线阅读.png` |
+| 标题重命名完整日志 | `$TMPDIR/doc-forge-heading-rename/verification.log` | runner 临时目录中的 `doc-forge-heading-rename/verification.log` |
+| 自包含离线 HTML | `$TMPDIR/offline-html-smoke/离线交付指南.html` | runner 临时目录中的 `offline-html-smoke/离线交付指南.html` |
+| 断网阅读截图 | `$TMPDIR/offline-html-smoke/离线阅读.png` | runner 临时目录中的 `offline-html-smoke/离线阅读.png` |
 | 长文拆分结果 | `$TMPDIR/split-chapters/` | 不在综合脚本中运行 |
 
 ### 一键检查链接
@@ -198,7 +198,7 @@ doc-forge html examples/offline_html/离线交付指南.md --out "$demo_dir/离�
 printf '生成文件：%s\n' "$demo_dir/离线交付指南.html"
 ```
 
-输入支持 `.md`、`.markdown` 和 `.mdown` 文件，内容须为非空的 UTF-8 Markdown。用 `--out`、`--output` 或 `-o` 指定 `.html` 或 `.htm` 输出。只有一个输入时可以省略输出路径，命令会在源文件旁生成同名 `.html` 文件。输入多篇时须指定输出路径。
+输入支持 `.md`、`.markdown` 和 `.mdown` 文件，或包含这些文件的单个文档目录；文件内容须为非空的 UTF-8 Markdown。用 `--out`、`--output` 或 `-o` 指定 `.html` 或 `.htm` 输出。只有单个 Markdown 文件时可以省略输出路径，命令会在源文件旁生成同名 `.html` 文件。输入多篇或整个目录时须指定输出路径。
 
 有标题时，命令默认在正文前生成可点击的目录。可显式传入 `--toc`，或用 `--no-toc` 关闭目录。双击生成的 HTML 即可离线阅读中文正文、代码块和表格，并查看已内嵌的本地图片。分享时只需复制这一份 HTML 文件。
 
@@ -219,6 +219,35 @@ printf '# 检查交付\n\n在浏览器中检查生成的 HTML。\n' > "$demo_dir
 doc-forge html "$demo_dir/准备.md" "$demo_dir/检查.md" --output "$demo_dir/交付手册.html"
 ```
 
+#### 目录生成可打印单页手册
+
+目录模式递归读取 Markdown，按网站导航顺序合并为单个 HTML，并读取源目录中 `doc-forge.toml` 的 `title` 和 `nav_order`。`--title` 可覆盖默认标题，同时用于正文页首和浏览器标签页；显式传入多篇文件时，正文仍严格遵循命令参数顺序。
+
+准备好 Python 3.11+ 和 uv 后，可在仓库根目录复制运行以下完整流程。命令会按锁文件安装依赖，并以非 editable 方式安装项目；虚拟环境和成品均放在临时目录，不需要启动服务器：
+
+```sh
+mkdir -p "${TMPDIR:-/tmp}"
+TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-printable.XXXXXX")"
+export TMPDIR
+export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
+export UV_CACHE_DIR="$TMPDIR/uv-cache"
+export PYTHONPYCACHEPREFIX="$TMPDIR/pycache"
+uv sync --locked --no-editable
+. "$UV_PROJECT_ENVIRONMENT/bin/activate"
+doc-forge html examples/handbook -o "$TMPDIR/客户手册.html" --title "客户培训手册"
+python - "$TMPDIR/客户手册.html" <<'PY'
+import sys
+import webbrowser
+from pathlib import Path
+
+webbrowser.open(Path(sys.argv[1]).resolve().as_uri())
+PY
+```
+
+若浏览器未自动打开，双击命令输出的 `客户手册.html` 即可。先点击目录检查章节跳转，再按 `Ctrl+P`（macOS：`Command+P`）打开打印预览，选择打印机或“另存为 PDF”。打印样式保留目录和正文，隐藏标题旁的 `#` 操作标记。PDF 由浏览器打印功能生成，不依赖额外的 PDF 服务或打印脚本。
+
+分享时只需交付这一份 HTML，无需附带 Markdown、配图目录或站点资源目录；本地图片已经内嵌，远程图片仍遵循上文的占位提示规则。
+
 #### 冒烟验证
 
 激活环境后，在仓库根目录运行命令行冒烟脚本，检查生成内容和失败时的退出码。
@@ -227,15 +256,18 @@ doc-forge html "$demo_dir/准备.md" "$demo_dir/检查.md" --output "$demo_dir/�
 python scripts/smoke_markdown_html_export.py
 ```
 
-断网冒烟验证使用 uv 环境和已经安装的 Playwright Chromium，不会下载浏览器。使用[安装](#安装)一节配置的临时目录，在仓库根目录单独运行以下命令即可只验证离线 HTML；完整冷启动流程会由 `scripts/smoke_cli.sh` 同时验证标题重命名：
+断网冒烟验证使用 uv 环境和已经安装的 Playwright Chromium，不会下载浏览器。使用[安装](#安装)一节配置的临时目录，在仓库根目录运行以下命令，分别验证离线 HTML 和可打印单页手册；完整冷启动流程会由 `scripts/smoke_cli.sh` 同时验证标题重命名：
 
 ```sh
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
-uv sync --extra test --locked
+uv sync --extra test --locked --no-editable
 bash scripts/smoke_offline_html.sh
+python scripts/smoke_printable_manual.py
 ```
 
-其他环境可将 `PLAYWRIGHT_BROWSERS_PATH` 指向已有缓存；未设置时，脚本默认查找 `~/.cache/ms-playwright`。找不到可用浏览器时验证会报错，不会尝试联网安装。生成的 HTML 和截图保存在 `$TMPDIR/offline-html-smoke/`，截图文件名为 `离线阅读.png`。验证会检查 PNG 文件头和非零尺寸。CI 的截图位于 `.tmp/offline-html-smoke/离线阅读.png`，可从该次运行的“离线阅读截图”产物下载。
+其他环境可将 `PLAYWRIGHT_BROWSERS_PATH` 指向已有缓存；未设置时，脚本默认查找 `~/.cache/ms-playwright`。找不到可用浏览器时验证会报错，不会尝试联网安装。生成的 HTML 和截图保存在 `$TMPDIR/offline-html-smoke/`，截图文件名为 `离线阅读.png`。验证会检查 PNG 文件头和非零尺寸。CI 截图可从该次运行的“离线阅读截图”产物下载。
+
+可打印手册验证另将成品和屏幕、打印样式截图保存为 `$TMPDIR/doc-forge-printable-manual/manual.html`、`$TMPDIR/doc-forge-printable-manual/screen.png` 和 `$TMPDIR/doc-forge-printable-manual/print.png`。CI 会将屏幕截图和打印样式截图分别作为“可打印手册屏幕截图”和“可打印手册打印截图”产物上传，可从该次运行下载。
 
 #### 长文可点击目录
 
@@ -483,6 +515,7 @@ category: 文档入门
 | --- | --- |
 | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
 | 将多篇 Markdown 按输入顺序合并为一个离线 HTML 文件 | `doc-forge html 序言.md 第一章.md --out 手册.html` |
+| 将文档目录导出为可离线阅读、通过浏览器打印的单页手册 | `doc-forge html 文档目录 --out 手册.html --title "客户培训手册"` |
 | 将长文导出为带可点击标题目录的离线 HTML | `doc-forge html 长文.md --toc --out 长文.html` |
 | 将 Markdown 集合导出为带目录导航的静态站点 | `doc-forge site-export 文档目录 --out 站点目录` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
@@ -799,7 +832,7 @@ doc-forge link-audit "$demo_root"
 
 应用后，第二个“检查清单”变为“归档清单”，指向它的文内和跨文件链接更新为 `#归档清单`；第一个同名标题保持不变。链接审计通过时返回 `0`。每次重新体验时请创建新的临时副本。 [Markdown 标题重命名示例](examples/rename-heading/README.md)
 
-冷启动验证会记录预览前后的快照、实际修改和链接审计结果，并将运行结果保存在 `$TMPDIR/doc-forge-heading-rename/verification.log`。CI 将 `.tmp/doc-forge-heading-rename/verification.log` 上传为“标题重命名完整验证记录”。 [冷启动冒烟验证](#冷启动冒烟验证)
+冷启动验证会记录预览前后的快照、实际修改和链接审计结果，并将运行结果保存在 `$TMPDIR/doc-forge-heading-rename/verification.log`。CI 将 runner 临时目录中的 `doc-forge-heading-rename/verification.log` 上传为“标题重命名完整验证记录”。 [冷启动冒烟验证](#冷启动冒烟验证)
 
 ### Markdown 文件迁移
 
