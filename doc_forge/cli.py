@@ -42,6 +42,7 @@ from doc_forge.glossary import (
 from doc_forge.heading_index import insert_toc, render_toc
 from doc_forge.html_export import export_html
 from doc_forge.html_site_export import export_html_site
+from doc_forge.image_alt_audit import scan_image_alt
 from doc_forge.link_audit import (
     render_html as render_link_audit_html,
     render_json as render_link_audit_json,
@@ -635,6 +636,18 @@ def _link_audit(args: argparse.Namespace) -> int:
     return 1 if any(result.reason for result in results) else 0
 
 
+def _image_alt_check(args: argparse.Namespace) -> int:
+    issues = scan_image_alt(args.source.resolve())
+    if not issues:
+        print("未发现缺少替代文本的图片。")
+        return 0
+
+    print(f"发现 {len(issues)} 个缺少替代文本的图片：")
+    for issue in issues:
+        print(f"{issue.path}:{issue.line}  {issue.url}")
+    return 1
+
+
 def _move(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     plan = plan_move(root, args.source, args.destination)
@@ -1031,6 +1044,7 @@ def make_parser() -> argparse.ArgumentParser:
             "生成可保存勾选进度的离线清单手册、检查 Markdown 文档链接、将 Markdown 表格批量导出为 CSV，"
             "生成 Markdown 文档元数据目录和简体中文术语表，按指定顺序汇编 Markdown 章节，"
             "生成 Markdown 文档导航页、按唯一标识提取章节、检查孤立页面，或用 CSV 名单批量生成个性化文档。"
+            "也可检查 Markdown 图片是否缺少替代文本。"
         ),
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1614,6 +1628,26 @@ def make_parser() -> argparse.ArgumentParser:
     check_links.set_defaults(
         handler=_link_audit, check_web=False, format="terminal", only_failed=False, output=None, report=None
     )
+
+    image_alt_check = commands.add_parser(
+        "image-alt-check",
+        help="检查 Markdown 图片是否缺少替代文本",
+        description=(
+            "检查单篇 Markdown 文件或递归检查文档目录中的 Markdown 图片，"
+            "列出缺少替代文本的图片 URL、源文件和行号。"
+        ),
+        epilog=(
+            "示例：\n"
+            "  doc-forge image-alt-check README.md\n"
+            "  doc-forge image-alt-check 文档目录\n"
+            "没有发现问题时返回状态码 0，发现缺少替代文本的图片时返回状态码 1。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    image_alt_check.add_argument(
+        "source", type=Path, metavar="文件或目录", help="UTF-8 Markdown 文件或文档目录"
+    )
+    image_alt_check.set_defaults(handler=_image_alt_check)
 
     link_audit = commands.add_parser(
         "link-audit",
