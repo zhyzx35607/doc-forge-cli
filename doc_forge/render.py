@@ -531,28 +531,29 @@ _APP_JS = r'''(() => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "copy-code";
-    button.textContent = "Copy";
-    button.setAttribute("aria-label", "Copy code example");
+    button.textContent = "复制";
+    button.setAttribute("aria-label", "复制代码示例");
+    const status = document.createElement("span");
+    status.className = "copy-code-status";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
     button.addEventListener("click", async () => {
-      const original = button.textContent;
+      const text = code.textContent;
       try {
         if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
-        await navigator.clipboard.writeText(code.innerText);
-        button.textContent = "Copied";
+        await navigator.clipboard.writeText(text);
+        status.textContent = "已复制";
       } catch (_) {
-        const field = document.createElement("textarea");
-        field.value = code.innerText;
-        field.style.position = "fixed";
-        field.style.opacity = "0";
-        document.body.append(field);
-        field.select();
-        const copied = document.execCommand("copy");
-        field.remove();
-        button.textContent = copied ? "Copied" : "Copy failed";
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent = "代码已选中，请手动复制";
       }
-      window.setTimeout(() => { button.textContent = original; }, 1600);
+      window.setTimeout(() => { status.textContent = ""; }, 1600);
     });
-    pre.append(button);
+    pre.append(button, status);
   });
 
   const input = document.querySelector("#handbook-search");
@@ -598,10 +599,6 @@ def _app_script(locale: str) -> str:
     if locale != "zh":
         return _APP_JS
     translations = {
-        'button.textContent = "Copy";': 'button.textContent = "复制";',
-        'button.setAttribute("aria-label", "Copy code example");': 'button.setAttribute("aria-label", "复制代码示例");',
-        'button.textContent = "Copied";': 'button.textContent = "已复制";',
-        'button.textContent = copied ? "Copied" : "Copy failed";': 'button.textContent = copied ? "已复制" : "复制失败";',
         'status.textContent = "Enter a phrase to search the handbook.";': 'status.textContent = "请输入路径或摘要进行搜索。";',
         'status.textContent = `${matches.length}${matches.length === 30 ? "+" : ""} result${matches.length === 1 ? "" : "s"}`;': 'status.textContent = `${matches.length}${matches.length === 30 ? "+" : ""} 条结果`;',
         'status.textContent = "No pages matched. Try a different phrase.";': 'status.textContent = "没有找到匹配接口，请更换搜索词。";',
@@ -612,4 +609,4 @@ def _app_script(locale: str) -> str:
     return script
 
 
-_STYLE = r'''*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f7f8fb;color:#202b3c;font:16px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}.topbar{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 max(24px,calc((100vw - 1380px)/2));background:#fff;border-bottom:1px solid #e5e9f0;position:sticky;top:0;z-index:5}.brand{font-weight:750;color:#172a46;text-decoration:none;font-size:1.08rem}.tools{display:flex;gap:22px}.tools a,.content footer a{color:#315cb9;text-decoration:none;font-weight:600}.tools a:hover,.content a:hover{text-decoration:underline}.layout{max-width:1380px;margin:auto;display:grid;grid-template-columns:260px minmax(0,820px);gap:56px;padding:32px 24px 80px}.sidebar{position:sticky;top:88px;align-self:start;max-height:calc(100vh - 112px);overflow:auto;padding:4px 0 20px}.sidebar nav ul{list-style:none;margin:0;padding-left:14px}.sidebar nav>ul{padding:0}.sidebar li{margin:3px 0}.sidebar a,.sidebar .folder>span{display:block;color:#536176;text-decoration:none;padding:5px 10px;border-radius:7px;font-size:.94rem}.sidebar .folder>span{font-weight:700;color:#293b55;margin-top:12px}.sidebar a[aria-current=page]{background:#e9effb;color:#244d9e;font-weight:650}.content{min-width:0;background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:52px 64px;box-shadow:0 8px 24px #22334a08}.content h1,.search-panel h1{font-size:2.35rem;line-height:1.18;letter-spacing:-.035em;color:#172a46;margin:0 0 1.2em}.content h2{margin-top:2.2em;padding-top:.6em;border-top:1px solid #edf0f5;font-size:1.55rem;color:#203553}.content h3{margin-top:1.8em;font-size:1.2rem;color:#253d60}.content p,.content li{color:#3f4c5f}.content a{color:#315cb9}.content img{max-width:100%;height:auto;border-radius:8px;box-shadow:0 3px 16px #1b2c451c}.content blockquote{margin:1.4em 0;padding:2px 18px;border-left:3px solid #86a3e2;background:#f6f8fd;color:#56657b}.content pre{overflow:auto;background:#172333;color:#e8edf5;padding:18px 20px;border-radius:9px;line-height:1.5;font-size:.88rem}.content pre.codehilite{position:relative;padding-top:2.8rem}.copy-code{position:absolute;top:8px;right:8px;border:1px solid #617084;border-radius:5px;background:#29394d;color:#fff;padding:3px 10px;font:600 .78rem/1.5 inherit;cursor:pointer}.copy-code:hover{background:#3b506b}.content pre code{font:inherit}.content :not(pre)>code{background:#f0f3f8;color:#a03a52;padding:.15em .4em;border-radius:4px;font-size:.9em}.content table{border-collapse:collapse;display:block;overflow:auto}.content th,.content td{border:1px solid #dfe5ee;padding:8px 12px;text-align:left}.content th{background:#f4f6fa}.heading-anchor{opacity:0;margin-left:8px;text-decoration:none;font-size:.75em;color:#8a9ab2!important}.content h1:hover .heading-anchor,.content h2:hover .heading-anchor,.content h3:hover .heading-anchor{opacity:1}.content footer{border-top:1px solid #e9edf3;margin-top:56px;padding-top:18px;display:flex;justify-content:space-between;color:#8995a5;font-size:.86rem}.search-panel{min-height:420px}.search-panel h1{margin:.2em 0 .8em}.eyebrow{font-size:.75rem;font-weight:750;letter-spacing:.12em;color:#72819a}.search-panel label{display:block;font-size:.92rem;font-weight:650;margin-bottom:8px}.search-panel input{width:100%;height:54px;padding:0 16px;border:1px solid #cad3e0;border-radius:8px;font:inherit;box-shadow:0 2px 8px #24354a0a}.search-panel input:focus{outline:3px solid #cad9fa;border-color:#6488db}.search-hint,#search-status{font-size:.88rem;color:#778398}.search-results{padding-left:24px}.search-results li{margin:20px 0;padding:0 0 16px 6px;border-bottom:1px solid #edf0f5}.search-results a{font-weight:700;color:#315cb9;text-decoration:none}.search-results p{margin:5px 0 0;color:#58677b;font-size:.92rem}@media(max-width:850px){.layout{grid-template-columns:1fr;gap:18px;padding:18px 14px 40px}.sidebar{position:static;max-height:180px;background:#fff;border:1px solid #e5e9f0;border-radius:10px;padding:10px 12px}.sidebar nav>ul{display:flex;gap:4px;overflow:auto}.sidebar .folder{min-width:120px}.sidebar .folder ul{display:none}.content{padding:30px 24px}.content h1,.search-panel h1{font-size:1.9rem}.topbar{padding:0 16px}.tools{gap:12px;font-size:.88rem}}@media(max-width:420px){.brand{max-width:45%;font-size:.95rem}.tools{gap:9px}.content{padding:25px 18px}}'''
+_STYLE = r'''*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f7f8fb;color:#202b3c;font:16px/1.65 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}.topbar{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 max(24px,calc((100vw - 1380px)/2));background:#fff;border-bottom:1px solid #e5e9f0;position:sticky;top:0;z-index:5}.brand{font-weight:750;color:#172a46;text-decoration:none;font-size:1.08rem}.tools{display:flex;gap:22px}.tools a,.content footer a{color:#315cb9;text-decoration:none;font-weight:600}.tools a:hover,.content a:hover{text-decoration:underline}.layout{max-width:1380px;margin:auto;display:grid;grid-template-columns:260px minmax(0,820px);gap:56px;padding:32px 24px 80px}.sidebar{position:sticky;top:88px;align-self:start;max-height:calc(100vh - 112px);overflow:auto;padding:4px 0 20px}.sidebar nav ul{list-style:none;margin:0;padding-left:14px}.sidebar nav>ul{padding:0}.sidebar li{margin:3px 0}.sidebar a,.sidebar .folder>span{display:block;color:#536176;text-decoration:none;padding:5px 10px;border-radius:7px;font-size:.94rem}.sidebar .folder>span{font-weight:700;color:#293b55;margin-top:12px}.sidebar a[aria-current=page]{background:#e9effb;color:#244d9e;font-weight:650}.content{min-width:0;background:#fff;border:1px solid #e5e9f0;border-radius:14px;padding:52px 64px;box-shadow:0 8px 24px #22334a08}.content h1,.search-panel h1{font-size:2.35rem;line-height:1.18;letter-spacing:-.035em;color:#172a46;margin:0 0 1.2em}.content h2{margin-top:2.2em;padding-top:.6em;border-top:1px solid #edf0f5;font-size:1.55rem;color:#203553}.content h3{margin-top:1.8em;font-size:1.2rem;color:#253d60}.content p,.content li{color:#3f4c5f}.content a{color:#315cb9}.content img{max-width:100%;height:auto;border-radius:8px;box-shadow:0 3px 16px #1b2c451c}.content blockquote{margin:1.4em 0;padding:2px 18px;border-left:3px solid #86a3e2;background:#f6f8fd;color:#56657b}.content pre{overflow:auto;background:#172333;color:#e8edf5;padding:18px 20px;border-radius:9px;line-height:1.5;font-size:.88rem}.content pre.codehilite{position:relative;padding-top:2.8rem}.copy-code{position:absolute;top:8px;right:8px;border:1px solid #617084;border-radius:5px;background:#29394d;color:#fff;padding:3px 10px;font:600 .78rem/1.5 inherit;cursor:pointer}.copy-code:hover{background:#3b506b}.copy-code-status{position:absolute;top:11px;left:12px;max-width:calc(100% - 100px);color:#dbe7ff;font-size:.78rem;line-height:1.5}.content pre code{font:inherit}.content :not(pre)>code{background:#f0f3f8;color:#a03a52;padding:.15em .4em;border-radius:4px;font-size:.9em}.content table{border-collapse:collapse;display:block;overflow:auto}.content th,.content td{border:1px solid #dfe5ee;padding:8px 12px;text-align:left}.content th{background:#f4f6fa}.heading-anchor{opacity:0;margin-left:8px;text-decoration:none;font-size:.75em;color:#8a9ab2!important}.content h1:hover .heading-anchor,.content h2:hover .heading-anchor,.content h3:hover .heading-anchor{opacity:1}.content footer{border-top:1px solid #e9edf3;margin-top:56px;padding-top:18px;display:flex;justify-content:space-between;color:#8995a5;font-size:.86rem}.search-panel{min-height:420px}.search-panel h1{margin:.2em 0 .8em}.eyebrow{font-size:.75rem;font-weight:750;letter-spacing:.12em;color:#72819a}.search-panel label{display:block;font-size:.92rem;font-weight:650;margin-bottom:8px}.search-panel input{width:100%;height:54px;padding:0 16px;border:1px solid #cad3e0;border-radius:8px;font:inherit;box-shadow:0 2px 8px #24354a0a}.search-panel input:focus{outline:3px solid #cad9fa;border-color:#6488db}.search-hint,#search-status{font-size:.88rem;color:#778398}.search-results{padding-left:24px}.search-results li{margin:20px 0;padding:0 0 16px 6px;border-bottom:1px solid #edf0f5}.search-results a{font-weight:700;color:#315cb9;text-decoration:none}.search-results p{margin:5px 0 0;color:#58677b;font-size:.92rem}@media(max-width:850px){.layout{grid-template-columns:1fr;gap:18px;padding:18px 14px 40px}.sidebar{position:static;max-height:180px;background:#fff;border:1px solid #e5e9f0;border-radius:10px;padding:10px 12px}.sidebar nav>ul{display:flex;gap:4px;overflow:auto}.sidebar .folder{min-width:120px}.sidebar .folder ul{display:none}.content{padding:30px 24px}.content h1,.search-panel h1{font-size:1.9rem}.topbar{padding:0 16px}.tools{gap:12px;font-size:.88rem}}@media(max-width:420px){.brand{max-width:45%;font-size:.95rem}.tools{gap:9px}.content{padding:25px 18px}}'''
