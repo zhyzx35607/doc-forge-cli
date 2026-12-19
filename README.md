@@ -20,13 +20,13 @@ uv run doc-forge site build examples/reading_site --out dist/reading-site
 
 双击 `dist/reading-site/index.html`，通过浏览器的 `file://` 地址即可离线阅读和搜索，无需启动服务器。发布或分享时请复制整个 `dist/reading-site/` 目录，或按下文的[离线站点打包](#离线站点打包)生成 ZIP。
 
-在已有 Chromium 浏览器的环境中，可用以下单条命令验证正式 CLI 构建、打包、解压后的中英文搜索与结果跳转：
+在已有 Chromium 浏览器的环境中，可用以下单条命令构建 wheel、安装到全新临时环境，再从源码目录外调用正式 CLI。脚本会生成目录和 ZIP 两种离线文档包，并以断网浏览器验证中英文正文搜索、结果跳转、站内链接和本地资源：
 
 ```sh
-uv run --extra test --locked python scripts/smoke_offline_search.py
+uv run --extra test --locked python scripts/smoke_docforge_current_ci_recovery.py
 ```
 
-复验只使用已安装的浏览器，不会下载浏览器；运行记录和截图保存在 `$TMPDIR/doc-forge-offline-search-*`。未设置 `TMPDIR` 时使用系统临时目录。依赖与浏览器准备见[离线站点打包](#离线站点打包)，完整临时环境设置和其他安装方式见下文。
+复验只使用已安装的 Chromium，不会下载浏览器；wheel、隔离环境、完整命令输出、报告和截图保存在 `$TMPDIR/doc-forge-current-ci-recovery-*`。未设置 `TMPDIR` 时使用系统临时目录。依赖与浏览器准备见[离线站点打包](#离线站点打包)，完整临时环境设置和其他安装方式见下文。
 
 ## 功能亮点
 
