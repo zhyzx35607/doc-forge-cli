@@ -2,7 +2,7 @@
 
 Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中英文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
-**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 快速开始
 
@@ -44,7 +44,7 @@ uv run --extra test --locked python scripts/smoke_docforge_current_ci_recovery.p
 - **本地文档逐段比较：** 比较 Markdown、TXT 和 DOCX 文档，在终端列出新增、删除和修改的段落及其来源，并可导出 Markdown 差异报告；相同内容和无法读取的文件都会给出明确提示。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
-- **链接审计：** 递归检查 Markdown 文件、图片引用、文内锚点和跨文档锚点，默认离线运行；可选检查 HTTP(S) 网页，并在失效链接报告中列出链接文本、来源文件、行号和目标。
+- **本地链接检查：** 离线检查 Markdown 中的相对文件链接、图片引用和标题锚点，列出失效链接的文本、源文件、行号、目标和原因。
 - **标题审计：** 递归检查文档目录中的重复标题和标题基础 slug 冲突，报告列出文件路径与标题所在行号。
 - **孤立页面检查：** 扫描 Markdown 文档目录，找出没有被目录内其他文档链接引用的页面；结果可显示在终端或保存为 Markdown 报告。
 - **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
@@ -91,7 +91,7 @@ doc-forge --help
 
 Word 导出所需的 `python-docx` 是项目依赖，运行 `python -m pip install -e .` 或 `uv sync --locked` 时会一并安装，无需单独安装。生成 DOCX 不需要安装 Word 或 LibreOffice；打开和编辑成品时再使用这些办公软件。
 
-链接审计随 `doc-forge` 一同安装，无需额外依赖。安装后可检查单篇 Markdown 或递归检查整个目录；默认只检查本地文件和锚点，不访问网络。
+`check-links` 随 `doc-forge` 一同安装，无需额外依赖。激活虚拟环境后运行 `doc-forge check-links --help` 查看用法。
 
 PDF 导出还需要系统提供 WeasyPrint 所需的 Pango、Fontconfig 等渲染库，以及简体中文字体；也可通过 `--font` 指定本地字体文件。其他常用导出功能不需要额外的前端构建工具。
 
@@ -152,43 +152,45 @@ python scripts/smoke_assemble_handbook.py --clean-install
 
 ### 一键检查链接
 
-`link-audit` 是默认离线的 Markdown 链接检查命令。输入单篇 Markdown 文件可检查该文件，输入目录则递归检查其中的 Markdown 文件；失效链接报告会列出链接文本、源文件、行号和目标，便于定位修复。它可以检查相对文件链接、图片引用、文内锚点（例如 `#安装`）和跨文档锚点（例如 `guides/maintenance.md#恢复流程`）。HTTP(S) 链接默认跳过；只有显式添加 `--check-web` 才会访问网络。
+用 `doc-forge check-links 文档.md` 检查单篇 Markdown，或用 `doc-forge check-links 文档目录` 递归检查其中的 Markdown 文件。检查范围包括相对文件链接、图片引用、文内标题锚点（如 `#安装`）和跨文档标题锚点（如 `guides/maintenance.md#恢复流程`）。命令全程离线，不修改源文档。HTTP(S) 等外部 URL 会被跳过，终端会提示外部 URL 未检查。
 
-终端报告会显示链接文本、目标和失效原因，格式为 `文件:行号 链接文本 → 目标 原因`；全部链接有效时会显示成功摘要并返回 `0`，发现失效链接返回 `1`，参数或执行错误返回 `2`。
-
-完成安装并激活上述虚拟环境后，在仓库根目录运行一键冒烟验证：
+安装并激活虚拟环境后，在仓库根目录运行以下命令，检查示例文档的临时副本。
 
 ```sh
-python scripts/smoke_markdown_link_audit.py
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-link-check.XXXXXX")"
+cp -R examples/link_audit/documents "$demo_dir/documents"
+doc-forge check-links "$demo_dir/documents"
 ```
 
-脚本在临时目录中通过真实 CLI 检查单篇文件和文档目录，验证有效文件链接、有效锚点、失效文件链接和失效锚点的报告与退出状态，并确认检查不会修改文档；修复失效项后再检查应返回 `0`。可手动检查和修复的示例见[链接审计示例](examples/link_audit/README.md)。
+首次检查发现失效链接，退出码为 `1`。`文件:行号` 用于定位源文档，箭头右侧依次是目标和失效原因。
 
-也可以运行另一个冒烟脚本，验证有效相对链接、默认跳过的 HTTP(S) 外链、失效链接定位信息和退出状态：
+```text
+链接检查完成，发现 2 个失效链接。
+index.md:6  缺失指南 → guides/missing.md  目标文件不存在
+index.md:8  不存在的标题 → guides/maintenance.md#不存在的小节  标题锚点不存在
+外部 URL 未检查。
+```
+
+编辑 `$demo_dir/documents/index.md`，按下表修正两个链接目标。
+
+| 位置 | 原目标 | 修正后的目标 |
+| --- | --- | --- |
+| 第 6 行 | `guides/missing.md` | `guides/maintenance.md` |
+| 第 8 行 | `guides/maintenance.md#不存在的小节` | `guides/maintenance.md#恢复流程` |
+
+在同一终端复查。未发现失效的本地链接时，命令会显示“链接检查完成，未发现失效链接。”并返回 `0`。
 
 ```sh
-python scripts/smoke_markdown_link_check.py
+doc-forge check-links "$demo_dir/documents"
 ```
 
-也可以直接检查自己的文档目录：
+参数或执行错误时返回 `2`。已有脚本仍可使用 `link-audit`。[链接审计报告](#链接检查)支持更多输出格式。
+
+在仓库根目录运行以下完整验证。脚本从源码目录外调用安装后的 `doc-forge`，依次验证有效链接、缺失文件、缺失章节与修复复验，并输出命令、完整结果及退出码；还会对照实际站点的中文和重复标题锚点，并确认检查未修改源文档。
 
 ```sh
-# 检查单篇文件；传入目录时会递归检查其中的 Markdown 文件。
-uv run doc-forge link-audit docs/guide.md
-
-# 默认只在终端显示失效项，不访问网络。
-uv run doc-forge link-audit docs
-
-# 使用 Python 模块入口检查目录，并导出 Markdown 报告。
-uv run python -m doc_forge link-audit docs \
-  --format markdown --output build/link-audit.md
-
-# 生成只包含失效项的 JSON 报告。
-uv run doc-forge link-audit docs \
-  --format json --only-failed --output build/link-audit.json
+python -m pip install . && python scripts/smoke_local_link_check.py
 ```
-
-全部链接有效时命令返回 `0`；发现失效链接时返回 `1`，但仍会生成报告；参数或执行错误返回 `2`。因此可以直接把 `link-audit` 放进 CI，在链接失效时让构建失败。
 
 ### 离线 HTML 导出
 
@@ -545,7 +547,7 @@ category: 文档入门
 | 导出 EPUB 电子书 | `doc-forge 电子书 文档目录 --output 文档.epub` |
 | 批量生成个性化文档 | `doc-forge merge 模板.md 名单.csv --name-field 姓名 --out 输出目录` |
 | 导出 Markdown 表格 | `doc-forge table-export 文档目录 --out csv目录` |
-| 离线检查文档链接 | `doc-forge link-audit 文档目录` |
+| 离线检查文档链接 | `doc-forge check-links 文档目录` |
 | 检查链接并导出 Markdown 报告 | `doc-forge link-audit 文档目录 --format markdown --output 报告.md` |
 | 检查 HTTP(S) 网页链接（需要联网） | `doc-forge link-audit 文档目录 --check-web` |
 | 检查重复标题与基础 slug 冲突 | `doc-forge heading-audit <文档目录> [--out 报告.md]` |
@@ -616,27 +618,24 @@ doc-forge convert-batch examples/handbook --format html --out dist/handbook-html
 
 ### 链接检查
 
-用 `doc-forge link-audit 文档目录` 递归检查整个目录，或用 `doc-forge link-audit 文档.md` 检查单个 Markdown 文件。命令**默认离线**，检查相对文件链接、图片引用、文内锚点（如 `#安装`）和跨文档锚点（如 `guide.md#安装`）。只有加上 `--check-web` 才会访问 HTTP(S) 网页；旧参数 `--skip-web` 仍可使用，效果与默认行为相同。
+已有的 `link-audit` 命令及其选项继续可用。用 `doc-forge link-audit 文档目录` 检查整个目录，或用 `doc-forge link-audit 文档.md` 检查单篇 Markdown。命令默认离线，添加 `--check-web` 可检查 HTTP(S) 网页链接。旧参数 `--skip-web` 与默认行为相同。
 
-在仓库根目录运行以下命令，演示如何定位和修复失效链接。脚本会自动将[示例文档](examples/link_audit/README.md)复制到临时目录，检查有效和失效的相对链接与锚点，修复副本后复查，不改动原文件。
+- `terminal`（默认）和 `markdown` 只列出失效项。Markdown 表格包含源文件、行号、链接文本、目标、状态和原因。`--format html` 和 `--format json` 列出所有已检查的链接，加 `--only-failed` 可只保留失效项。
+- 默认输出到终端。`--output 文件路径` 将报告写入单独的文件。旧用法 `--report 报告.md` 可同时显示终端结果并导出 Markdown，与 `--output` 不能同时使用。
+- 没有失效链接时返回 `0`，有失效链接时返回 `1` 并照常生成报告，参数或执行错误时返回 `2`。
+
+在仓库根目录运行演示脚本，可自动检查示例文档、修复临时副本并复查。脚本验证两次检查均符合预期后返回 `0`。 [链接审计示例](examples/link_audit/README.md)
 
 ```sh
 uv run python examples/link_audit/smoke.py
 ```
 
-预期输出如下。`index.md:6` 表示失效链接位于 `index.md` 第 6 行：
+也可在已激活的虚拟环境中运行以下冒烟脚本，验证文件和目录检查、离线行为与退出码。
 
-```text
-有效链接：index.md:5（文件）、index.md:7（标题锚点）
-链接检查完成，发现 2 个失效链接。
-index.md:6  缺失指南 → guides/missing.md  目标文件不存在
-index.md:8  不存在的标题 → guides/maintenance.md#不存在的小节  标题锚点不存在
-修复后：链接检查完成，未发现失效链接。
+```sh
+python scripts/smoke_markdown_link_audit.py
+python scripts/smoke_markdown_link_check.py
 ```
-
-- **报告格式**：`terminal`（默认）和 `markdown` 只列出失效项；Markdown 表格包含源文件、行号、链接文本、目标、状态和原因。`--format html` 和 `--format json` 列出所有已检查的链接，加 `--only-failed` 可只保留失效项。
-- **输出位置**：默认输出到终端，`--output 文件路径` 将报告写入文件。旧用法 `--report 报告.md` 可同时显示终端结果并导出 Markdown，与 `--output` 不能同时使用。
-- **退出码**：`link-audit` 全部通过返回 `0`，发现失效链接返回 `1`（仍会生成报告），参数或执行错误返回 `2`。演示脚本验证修复前后的结果均符合预期后返回 `0`。
 
 ### 重复标题检查
 
