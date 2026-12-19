@@ -26,7 +26,9 @@ uv run doc-forge site build examples/reading_site --out dist/reading-site
 uv run --extra test --locked python scripts/smoke_docforge_current_ci_recovery.py
 ```
 
-复验只使用已安装的 Chromium，不会下载浏览器；wheel、隔离环境、完整命令输出、报告和截图保存在 `$TMPDIR/doc-forge-current-ci-recovery-*`。未设置 `TMPDIR` 时使用系统临时目录。依赖与浏览器准备见[离线站点打包](#离线站点打包)，完整临时环境设置和其他安装方式见下文。
+复验只使用已安装的 Chromium，不会下载浏览器；wheel、隔离环境、完整命令输出、报告和截图保存在 `$TMPDIR/doc-forge-current-ci-recovery-*`。未设置 `TMPDIR` 时使用系统临时目录。CI 也会运行上述统一复验，并上传“离线包搜索验证记录”和“发行包安装验证记录”供下载检查。依赖与浏览器准备见[离线站点打包](#离线站点打包)，完整临时环境设置和其他安装方式见下文。
+
+本次 CI 故障诊断、安装后完整验证输出和断网浏览截图见[复验记录](docs/evidence/current-ci-recovery/README.md)。
 
 ## 功能亮点
 
