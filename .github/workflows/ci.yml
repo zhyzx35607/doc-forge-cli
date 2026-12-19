@@ -98,6 +98,8 @@ jobs:
         run: uv run python scripts/smoke_local_link_check.py 2>&1 | tee "$TMPDIR/local-link-check.log"
       - name: 检查重复标题与锚点冲突
         run: uv run python scripts/smoke_duplicate_headings.py
+      - name: 检查 heading-audit 冒烟场景
+        run: uv run python scripts/smoke_heading_audit.py
       - name: 批量导出 Markdown 表格并回读 CSV
         run: |
           rm -rf "$TMPDIR/table-export"
