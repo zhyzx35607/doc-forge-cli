@@ -278,6 +278,19 @@ def _offline_site(args: argparse.Namespace) -> int:
     return 0
 
 
+def _bundle_offline_site(args: argparse.Namespace) -> int:
+    from doc_forge.offline_site import bundle_offline_site
+
+    output = bundle_offline_site(args.source, args.out)
+    if output.suffix.lower() == ".zip":
+        print(f"已生成离线阅读站 ZIP：{output}")
+        print("请解压后打开 index.html；搜索、页面和本地资源均可离线使用。")
+    else:
+        print(f"已复制并校验离线阅读站：{output}")
+        print("直接打开 index.html 即可阅读；分享时请保留整个目录结构。")
+    return 0
+
+
 def _site_export(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     if not source.exists():
@@ -1373,6 +1386,28 @@ def make_parser() -> argparse.ArgumentParser:
     site_build.add_argument("--title", metavar="标题", help="站点标题，默认使用文档目录名")
     site_build.set_defaults(handler=_offline_site)
 
+    site_bundle = site_commands.add_parser(
+        "bundle",
+        help="将已生成的离线阅读站复制为目录或 ZIP",
+        description=(
+            "校验已有阅读站的搜索索引、中文页面链接、图片、样式和脚本，"
+            "再复制为独立目录或 ZIP。不会重新构建站点。"
+        ),
+        epilog=(
+            "示例：doc-forge site bundle dist/reading-site --out dist/reading-site.zip\n"
+            "解压 ZIP 后打开 index.html；输出路径必须位于输入站点之外，且不能已存在。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    site_bundle.add_argument(
+        "source", type=Path, metavar="已生成站点目录", help="site build 命令生成的完整站点目录"
+    )
+    site_bundle.add_argument(
+        "-o", "--out", "--output", dest="out", required=True, type=Path,
+        metavar="输出目录或ZIP", help="输出目录，或以 .zip 结尾的 ZIP 文件路径",
+    )
+    site_bundle.set_defaults(handler=_bundle_offline_site, error_parser=site_bundle)
+
     site_export = commands.add_parser(
         "site-export",
         help="将多篇 Markdown 文档目录导出为离线文档站",
@@ -1845,7 +1880,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     values = list(sys.argv[1:] if argv is None else argv)
     legacy_site = (
         len(values) >= 2 and values[0] == "site"
-        and values[1] not in {"build", "-h", "--help"}
+        and values[1] not in {"build", "bundle", "-h", "--help"}
     )
     if legacy_site:
         # 兼容旧版 ``site 文档目录`` 的入口及输出布局。
@@ -1858,7 +1893,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, TypeError, ValueError, tomllib.TOMLDecodeError) as error:
         if args.command == "site-export":
             parser.error(f"文档站导出失败：{error}")
-        parser.error(str(error))
+        getattr(args, "error_parser", parser).error(str(error))
     return 2
 
 
