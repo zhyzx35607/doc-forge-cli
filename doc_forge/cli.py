@@ -24,8 +24,8 @@ from doc_forge.code_snippets import plan_sync, render_diff, write_sync
 from doc_forge.diff import compare_builds, render_markdown, render_terminal
 from doc_forge.document_move import apply_move, plan_move, render_preview as render_move_preview
 from doc_forge.duplicate_headings import (
-    render_duplicate_heading_report,
-    scan_duplicate_headings,
+    render_heading_audit_report,
+    scan_heading_issues,
 )
 from doc_forge.document_diff import (
     compare_documents,
@@ -811,19 +811,26 @@ def _orphan_pages(args: argparse.Namespace) -> int:
 
 def _heading_audit(args: argparse.Namespace) -> int:
     source = args.source.resolve()
-    if not source.is_dir():
-        raise ValueError(f"Markdown 文档目录不存在：{source}")
+    if source.is_file():
+        if source.suffix.lower() not in MARKDOWN_SUFFIXES:
+            raise ValueError(f"请指定 Markdown 文件或文档目录：{source}")
+    elif not source.is_dir():
+        raise ValueError(f"请指定现有的 Markdown 文件或文档目录：{source}")
 
-    duplicates = scan_duplicate_headings(source)
-    report = render_duplicate_heading_report(duplicates)
+    issues = scan_heading_issues(source)
+    report = render_heading_audit_report(issues)
     if args.out is not None:
         output = args.out.resolve()
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(report, encoding="utf-8")
+        print(f"已保存标题检查报告：{output}")
         print(f"已保存重复标题报告：{output}")
     else:
         print(report, end="" if report.endswith("\n") else "\n")
-    return 1 if duplicates else 0
+        if not issues:
+            # Preserve the no-findings wording emitted by earlier releases.
+            print("未发现重复标题或潜在锚点冲突。")
+    return 1 if issues else 0
 
 
 def _sync_snippets(args: argparse.Namespace) -> int:
@@ -1868,22 +1875,23 @@ def make_parser() -> argparse.ArgumentParser:
 
     heading_audit = commands.add_parser(
         "heading-audit",
-        help="检查 Markdown 文档中的重复标题和锚点冲突",
+        help="检查 Markdown 文档中的标题跳级、重复标题和锚点冲突",
         description=(
-            "递归扫描 Markdown 文档目录，检查重复标题和可能产生相同锚点的标题，并生成 Markdown 报告。"
+            "扫描一个 Markdown 文件或文档目录，检查标题跳级、重复标题和可能产生相同锚点的标题，"
+            "并生成 Markdown 报告。"
         ),
         epilog=(
-            "示例：doc-forge heading-audit 文档目录\n"
-            "      doc-forge heading-audit 文档目录 --out 重复标题报告.md\n"
-            "发现重复标题或潜在锚点冲突时返回状态码 1；没有发现时返回 0。"
+            "示例：doc-forge heading-audit README.md\n"
+            "      doc-forge heading-audit 文档目录 --out 标题检查报告.md\n"
+            "发现标题跳级、重复标题或潜在锚点冲突时返回状态码 1；没有发现时返回 0。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     heading_audit.add_argument(
-        "source", type=Path, metavar="文档目录", help="包含 UTF-8 Markdown 文档的文件夹"
+        "source", type=Path, metavar="Markdown文件或目录", help="要检查的 Markdown 文件或文档目录"
     )
     heading_audit.add_argument(
-        "--out", type=Path, metavar="报告.md", help="将重复标题 Markdown 报告写入文件"
+        "--out", type=Path, metavar="报告.md", help="将标题检查 Markdown 报告写入文件"
     )
     heading_audit.set_defaults(handler=_heading_audit)
 

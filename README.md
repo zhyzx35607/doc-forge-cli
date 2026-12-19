@@ -2,7 +2,7 @@
 
 Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中英文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供图片替代文本检查、链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
-**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [图片替代文本检查](#图片替代文本检查) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [图片替代文本检查](#图片替代文本检查) · [标题检查](#标题检查) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 快速开始
 
@@ -46,7 +46,7 @@ uv run --extra test --locked python scripts/smoke_docforge_current_ci_recovery.p
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
 - **图片替代文本检查：** 扫描 Markdown 图片，列出缺少替代文本的图片及其源文件位置，便于完善无障碍说明。
 - **本地链接检查：** 离线检查 Markdown 中的相对文件链接、图片引用和标题锚点，列出失效链接的文本、源文件、行号、目标和原因。
-- **标题审计：** 递归检查文档目录中的重复标题和标题基础 slug 冲突，报告列出文件路径与标题所在行号。
+- **标题检查：** 检查单篇 Markdown 或文档目录中的标题层级跳级、重复标题和潜在锚点冲突，报告列出文件路径与标题所在行号。
 - **孤立页面检查：** 扫描 Markdown 文档目录，找出没有被目录内其他文档链接引用的页面；结果可显示在终端或保存为 Markdown 报告。
 - **文档工作流：** 重命名 Markdown 标题并更新项目内链接；预览并应用 Markdown 文件迁移；从 OpenAPI 生成接口文档；用 CSV 和模板批量生成个性化文档；提取 Markdown 表格为 CSV。
 - **章节提取：** 列出长文中的标题与唯一选择 ID，按需将单个或多个章节导出为一份独立 Markdown，包含子章节并复制所需的本地图片。
@@ -573,7 +573,7 @@ category: 文档入门
 | 离线检查文档链接 | `doc-forge check-links 文档目录` |
 | 检查链接并导出 Markdown 报告 | `doc-forge link-audit 文档目录 --format markdown --output 报告.md` |
 | 检查 HTTP(S) 网页链接（需要联网） | `doc-forge link-audit 文档目录 --check-web` |
-| 检查重复标题与基础 slug 冲突 | `doc-forge heading-audit <文档目录> [--out 报告.md]` |
+| 检查标题层级、重复标题与潜在锚点冲突 | `doc-forge heading-audit <Markdown文件或文档目录> [--out 报告.md]` |
 
 ### 本地文档逐段比较
 
@@ -660,41 +660,39 @@ python scripts/smoke_markdown_link_audit.py
 python scripts/smoke_markdown_link_check.py
 ```
 
-### 重复标题检查
+### 标题检查
 
-命令形式为 `doc-forge heading-audit <文档目录> [--out 报告.md]`。它递归扫描目录中的 Markdown 文件，并在每个文件内检查重复标题及标题基础 slug 冲突。基础 slug 遵循 Doc Forge 阅读站的标题锚点规则，先做 Unicode 兼容规范化并进行大小写折叠，可分解为 ASCII 的拉丁字母会转写为对应字符，其他字母和数字保留，剩余字符折叠为连字符并去掉首尾连字符。完全相同的标题重复出现时会报告为重复标题。不同标题若生成相同基础 slug，则会报告为潜在锚点冲突。审计比较的是添加 `-1`、`-2` 等重复序号前的基础 slug，因此后缀不会掩盖冲突。不同文件中的标题各自拥有页面锚点，不会相互冲突。每项结果都包含文件路径和从 1 开始的行号。
+命令形式为 `doc-forge heading-audit <Markdown文件或文档目录> [--out 报告.md]`。传入单个 Markdown 文件时只检查该文件，传入目录时递归检查其中的 `.md`、`.markdown` 和 `.mdown` 文件。检查不会修改源文档，每项结果都包含相对文件路径和从 1 开始的行号。
 
-默认结果显示在终端。指定 `--out` 会将检查结果写入 Markdown 报告。没有重复标题或基础 slug 冲突时返回 `0`，发现冲突时返回 `1`（仍会生成报告），参数或执行错误返回 `2`。
+检查项目包括以下三类标题问题：
 
-下面的示例在临时目录创建两篇文档，包含重复标题和不同标题映射到同一基础 slug 的情况：
+- 标题层级跳级：当前标题比紧接着的前一个标题深两级或更多级。例如从 `#` 直接进入 `###` 会报告跳级。
+- 重复标题：同一篇文档中相同标题出现多次时报告全部出现行号。
+- 潜在锚点冲突：不同标题生成相同的基础锚点时报告冲突。基础锚点沿用 Doc Forge 阅读站的标题锚点规则，比较的是添加 `-1`、`-2` 等重复序号前的结果。
+
+默认结果显示在终端。指定 `--out` 会将同样的结果写入 Markdown 报告。没有发现问题时返回 `0`，发现问题时返回 `1`（仍会生成报告），参数或执行错误返回 `2`。
+
+仓库中的[标题检查示例](examples/heading_audit/README.md)提供一份层级正常的文档和两份故意包含跳级、重复标题的文档。可以先检查整个示例目录，再单独检查正常文件：
 
 ```sh
-demo_root="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-heading-audit.XXXXXX")"
-docs="$demo_root/文档"
-mkdir -p "$docs/指南"
-cat > "$docs/README.md" <<'EOF'
-# 项目文档
-
-## 安装 指南
-
-## 安装-指南
-EOF
-cat > "$docs/指南/开始.md" <<'EOF'
-# 开始阅读
-
-## 安装 指南
-EOF
-
-if doc-forge heading-audit "$docs" --out "$demo_root/标题审计报告.md"; then
+if uv run doc-forge heading-audit examples/heading_audit; then
   status=0
 else
   status=$?
 fi
-cat "$demo_root/标题审计报告.md"
-printf '退出码：%s（此示例有冲突，预期为 1）\n' "$status"
+printf '目录检查退出码：%s（样例包含问题，预期为 1）\n' "$status"
+
+uv run doc-forge heading-audit examples/heading_audit/正常.md
 ```
 
-在仓库根目录运行 `python scripts/smoke_duplicate_headings.py`，可通过临时夹具验证 Python 模块 CLI 入口、报告内容和退出码。
+也可以将单个问题文件的报告写入临时路径：
+
+```sh
+uv run doc-forge heading-audit examples/heading_audit/重复.md \
+  --out "${TMPDIR:-/tmp}/标题检查报告.md"
+```
+
+在仓库根目录运行 `uv run python scripts/smoke_heading_audit.py`，可通过临时夹具验证文件和目录检查、报告内容与退出码。现有的 `scripts/smoke_duplicate_headings.py` 继续覆盖旧的重复标题与锚点冲突入口。
 
 ### 孤立页面检查
 
