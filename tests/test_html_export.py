@@ -4,6 +4,7 @@ import base64
 import subprocess
 import sys
 from dataclasses import dataclass
+from html import escape as html_escape
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, unquote, unquote_to_bytes, urlsplit
@@ -123,6 +124,150 @@ def test_html_export_preserves_chinese_markdown_and_unique_heading_anchors(
         for element in page.elements
         if element.tag in {"h1", "h2", "h3"}
     } <= local_fragments, "标题后缀冲突或标题不含文字时也应生成有效锚点"
+
+
+def test_html_manual_escapes_title_and_keeps_duplicate_chinese_links_and_fallbacks(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "开篇.md"
+    second = tmp_path / "无主标题.md"
+    first.write_text(
+        "# 相同章节\n\n[跳到本篇详情](#详情) [跳到下一篇](无主标题.md#详情) "
+        "[跳到下一篇篇章](无主标题.md#无主标题)\n\n"
+        "[外部参考](https://example.org/guide?q=1&lang=zh#part)\n\n## 详情\n",
+        encoding="utf-8",
+    )
+    second.write_text("## 详情\n\n没有一级标题的篇章。\n", encoding="utf-8")
+    output = tmp_path / "手册.html"
+    title = '客户 <培训> & "手册"'
+
+    export_html([first, second], output, toc=True, title=title, manual=True)
+
+    markup = output.read_text(encoding="utf-8")
+    page = _read_document(output)
+    visible_header = next(
+        element for element in page.tagged("header")
+        if "manual-header" in (element.attrs.get("class") or "").split()
+    )
+    assert title in visible_header.text
+    assert f"<title>{html_escape(title)}</title>" in markup
+    chapter_headings = [heading.text.removesuffix("#") for heading in page.tagged("h1")]
+    assert chapter_headings == [title, "相同章节", "无主标题"]
+    headings = [element for element in page.tagged("h2") if element.text == "详情#"]
+    assert len(headings) == 2
+    heading_ids = [element.attrs["id"] for element in headings]
+    assert len(set(heading_ids)) == 2
+    local_links = [
+        unquote(urlsplit(element.attrs.get("href") or "").fragment)
+        for element in page.tagged("a")
+        if element.text in {"跳到本篇详情", "跳到下一篇", "跳到下一篇篇章"}
+    ]
+    fallback_id = next(heading.attrs["id"] for heading in page.tagged("h1") if heading.text == "无主标题#")
+    assert local_links == [heading_ids[0], heading_ids[1], fallback_id]
+    assert {heading_ids[0], heading_ids[1]} <= {
+        unquote(urlsplit(element.attrs.get("href") or "").fragment)
+        for element in page.tagged("a")
+        if element.text == "详情"
+    }
+    identifiers = [element.attrs["id"] for element in page.elements if element.attrs.get("id")]
+    assert len(identifiers) == len(set(identifiers))
+    external_links = [element for element in page.tagged("a") if element.text.startswith("外部参考")]
+    assert len(external_links) == 1
+    assert external_links[0].attrs["href"] == "https://example.org/guide?q=1&lang=zh#part"
+    assert external_links[0].text == "外部参考（外部链接）"
+    assert set((external_links[0].attrs["rel"] or "").split()) == {"noopener", "noreferrer"}
+
+
+def test_html_manual_print_styles_and_plain_untitled_compatibility(tmp_path: Path) -> None:
+    source = tmp_path / "无标题文档.md"
+    source.write_text(
+        "没有一级标题。\n\n```text\n" + "无空格" * 400 + "\n```\n\n"
+        "| 列 | 内容 |\n| --- | --- |\n| 长内容 | " + "无空格" * 100 + " |\n",
+        encoding="utf-8",
+    )
+    plain_output = tmp_path / "普通.html"
+
+    export_html(source, plain_output)
+
+    plain_page = _read_document(plain_output)
+    assert not plain_page.tagged("header")
+    assert not plain_page.tagged("h1")
+    assert plain_page.tagged("title")[0].text == "无标题文档"
+
+    manual_output = tmp_path / "打印.html"
+    export_html(source, manual_output, toc=True, title="打印手册", manual=True)
+
+    manual_page = _read_document(manual_output)
+    assert any(element.text == "打印手册" for element in manual_page.tagged("title"))
+    assert any(element.text == "无标题文档#" for element in manual_page.tagged("h1"))
+    assert manual_page.tagged("nav")
+    styles = "".join(element.text for element in manual_page.tagged("style"))
+    print_styles = styles.split("@media print {", 1)[1]
+    for expected in (
+        ".heading-anchor, .manual-actions", "display: none !important", "overflow-wrap: anywhere",
+        "word-break: break-word", "thead { display: table-header-group; }",
+        "tr { break-inside: avoid; }", "break-inside: auto", "img { max-width: 100%",
+        "white-space: pre-wrap", "pre code, pre code span", "overflow: visible",
+        "table-layout: fixed", "object-fit: contain",
+    ):
+        assert expected in print_styles
+    assert "pre { break-inside: avoid" not in print_styles
+
+
+def test_html_manual_fallback_heading_does_not_change_existing_local_link_targets(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "步骤.md"
+    source.write_text(
+        "## 步骤\n\n[篇内跳转](#步骤) [文件跳转](步骤.md#步骤)\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "手册.html"
+
+    export_html(source, output, toc=True, manual=True)
+
+    page = _read_document(output)
+    detail = next(heading for heading in page.tagged("h2") if heading.text == "步骤#")
+    fallback = next(heading for heading in page.tagged("h1") if heading.attrs.get("id"))
+    assert fallback.attrs["id"] != detail.attrs["id"]
+    assert [
+        unquote(urlsplit(element.attrs.get("href") or "").fragment)
+        for element in page.tagged("a")
+        if element.text in {"篇内跳转", "文件跳转"}
+    ] == [detail.attrs["id"], detail.attrs["id"]]
+
+
+def test_html_manual_fallback_filename_is_literal_text(tmp_path: Path) -> None:
+    label = "篇章 <示例> & [索引]"
+    source = tmp_path / f"{label}.md"
+    source.write_text("没有 Markdown 标题。\n", encoding="utf-8")
+    output = tmp_path / "手册.html"
+
+    export_html(source, output, toc=True, manual=True)
+
+    page = _read_document(output)
+    assert [heading.text.removesuffix("#") for heading in page.tagged("h1")] == [label, label]
+    assert any(element.text == label for element in page.tagged("a"))
+    assert not page.tagged("示例")
+
+
+@pytest.mark.parametrize("title", ["", " \t\n", 123], ids=["空标题", "空白标题", "非文本标题"])
+def test_html_export_rejects_invalid_title_without_replacing_output(
+    tmp_path: Path, title: str | int,
+) -> None:
+    source = tmp_path / "原稿.md"
+    original = "# 保留原稿\n"
+    source.write_text(original, encoding="utf-8")
+    output = tmp_path / "手册.html"
+    existing = "<p>已有成品</p>\n"
+    output.write_text(existing, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="标题"):
+        export_html(source, output, title=title, manual=True)
+
+    assert source.read_text(encoding="utf-8") == original
+    assert output.read_text(encoding="utf-8") == existing
+    assert set(tmp_path.iterdir()) == {source, output}
 
 
 def test_html_export_embeds_url_encoded_chinese_image_without_sidecar_files(

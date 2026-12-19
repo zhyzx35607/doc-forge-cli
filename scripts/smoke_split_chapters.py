@@ -70,46 +70,31 @@ def run_cli(
 
 def make_cold_start_cli(work: Path, env: dict[str, str]) -> Path:
     virtualenv = work / "venv"
-    cache = work / "cache"
     temporary = work / "tmp"
-    cache.mkdir()
     temporary.mkdir()
     install_env = env.copy()
     install_env.update(
         {
             "TMPDIR": str(temporary),
-            "PIP_CACHE_DIR": str(cache / "pip"),
-            "PIP_DISABLE_PIP_VERSION_CHECK": "1",
-            "PIP_NO_INPUT": "1",
-            "UV_CACHE_DIR": str(cache / "uv"),
+            "UV_PROJECT_ENVIRONMENT": str(virtualenv),
+            "UV_NO_EDITABLE": "1",
         }
     )
     install_env.pop("PYTHONPATH", None)
     install_env.pop("PYTHONHOME", None)
     install_env.pop("VIRTUAL_ENV", None)
 
-    create = subprocess.run(
-        [sys.executable, "-m", "venv", str(virtualenv)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        env=install_env,
-    )
-    if create.returncode:
-        raise RuntimeError(f"创建隔离虚拟环境失败：\n{create.stdout}{create.stderr}")
-
-    python = virtualenv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    uv = shutil.which("uv")
+    if uv is None:
+        raise RuntimeError("冷启动安装需要 uv；请先安装 uv 并确保其位于 PATH 中。")
+    print("$ uv sync --locked --no-dev --no-editable")
     install = subprocess.run(
-        [str(python), "-m", "pip", "install", str(ROOT)],
+        [uv, "sync", "--locked", "--no-dev", "--no-editable"],
         cwd=ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
         env=install_env,
     )
     if install.returncode:
-        raise RuntimeError(f"在隔离虚拟环境中安装项目失败：\n{install.stdout}{install.stderr}")
+        raise RuntimeError(f"在隔离虚拟环境中安装项目失败，退出码：{install.returncode}。")
 
     executable = virtualenv / ("Scripts/doc-forge.exe" if os.name == "nt" else "bin/doc-forge")
     if not executable.is_file():

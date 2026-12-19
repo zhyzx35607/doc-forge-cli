@@ -38,11 +38,28 @@ table { display: block; max-width: 100%; overflow-x: auto; border-collapse: coll
 th, td { padding: .5rem .8rem; border: 1px solid #cbd4e1; text-align: left; }
 th { background: #f0f3f7; }
 hr { border: 0; border-top: 1px solid #dce2eb; margin: 2rem 0; }
+.manual-header { margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 2px solid #bdc9db; }
+.manual-header h1 { margin-bottom: .5rem; border: 0; }
+.manual-actions { color: #596579; font-size: .9rem; }
 @media print {
   body { max-width: none; padding: 0; color: #000; }
-  .heading-anchor { display: none; }
-  pre { white-space: pre-wrap; }
-  table { display: table; }
+  .heading-anchor, .manual-actions { display: none !important; }
+  h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+  p, li { orphans: 2; widows: 2; }
+  pre {
+    max-width: 100%; overflow: visible; white-space: pre-wrap;
+    overflow-wrap: anywhere; word-break: break-word; break-inside: auto;
+    orphans: 2; widows: 2;
+  }
+  pre code, pre code span {
+    white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+  }
+  table { display: table; width: 100%; table-layout: fixed; overflow: visible; }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  tr { break-inside: avoid; }
+  th, td { overflow-wrap: anywhere; word-break: break-word; }
+  img { max-width: 100%; max-height: 230mm; object-fit: contain; break-inside: avoid; }
 }
 """
 
@@ -62,6 +79,19 @@ def _set_headings(tokens: list[Token]) -> str:
         if token.tag == "h1" and not title:
             title = label
     return title
+
+
+def _chapter_heading(label: str) -> list[Token]:
+    opening = Token("heading_open", "h1", 1)
+    opening.block = True
+    inline = Token("inline", "", 0)
+    inline.content = label
+    text = Token("text", "", 0)
+    text.content = label
+    inline.children = [text]
+    closing = Token("heading_close", "h1", -1)
+    closing.block = True
+    return [opening, inline, closing]
 
 
 def _prepare_resources(tokens: list[Token], source: Path) -> None:
@@ -164,8 +194,15 @@ def _rewrite_document_links(
             token.attrSet("href", f"#{quote(anchor)}")
 
 
-def _document(title: str, body: str, navigation: str = "") -> str:
+def _document(title: str, body: str, navigation: str = "", manual: bool = False) -> str:
     styles = _STYLES + HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
+    header = ""
+    if manual:
+        header = (
+            f'<header class="manual-header"><h1>{html.escape(title)}</h1>'
+            '<p class="manual-actions">可离线阅读；按 Ctrl+P（macOS：Command+P）'
+            '打开浏览器打印预览，可打印或另存为 PDF。</p></header>\n'
+        )
     policy = (
         "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
         "script-src 'none'; connect-src 'none'; font-src 'none'; "
@@ -179,12 +216,19 @@ def _document(title: str, body: str, navigation: str = "") -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="referrer" content="no-referrer">\n'
         f'<title>{html.escape(title)}</title>\n<style>{styles}</style>\n'
-        f'</head>\n<body>\n<main>{navigation}<article>\n{body}</article></main>\n</body>\n</html>\n'
+        f'</head>\n<body>\n<main>{header}{navigation}<article>\n{body}</article></main>\n</body>\n</html>\n'
     )
 
 
-def export_html(source: Path | Sequence[Path], output: Path, toc: bool = False) -> Path:
-    """按输入顺序导出 Markdown，成功后返回独立 HTML 文件的绝对路径。"""
+def export_html(
+    source: Path | Sequence[Path], output: Path, toc: bool = False,
+    title: str | None = None, manual: bool = False,
+) -> Path:
+    """按输入顺序导出 Markdown；manual 添加手册页首及缺少的篇章标题。"""
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("HTML 标题必须是非空字符串")
+        title = title.strip()
     sources = [source] if isinstance(source, (str, PathLike)) else list(source)
     if not sources:
         raise ValueError("HTML 输入至少需要一个 Markdown 文件")
@@ -219,25 +263,31 @@ def export_html(source: Path | Sequence[Path], output: Path, toc: bool = False) 
         if not markdown.strip():
             raise ValueError(f"Markdown 源文件内容不能为空：{path}")
         tokens = renderer.parse(markdown)
-        if len(sources) > 1:
-            _set_headings(tokens)
+        chapter_title = _set_headings(tokens)
+        if len(sources) > 1 or manual:
             for token in tokens:
                 if token.type == "heading_open":
                     token.meta["local_slug"] = token.meta["slug"]
+        if manual and not chapter_title:
+            label = path.stem.replace("_", " ").replace("-", " ").strip() or "未命名篇章"
+            tokens[:0] = _chapter_heading(label)
+            _set_headings(tokens)
         documents.append((path, tokens))
 
     tokens = [token for _, document_tokens in documents for token in document_tokens]
-    title = _set_headings(tokens) or sources[0].stem.replace("_", " ").replace("-", " ")
+    default_title = _set_headings(tokens) or sources[0].stem.replace("_", " ").replace("-", " ")
+    title = title if title is not None else default_title
     navigation = _table_of_contents(tokens) if toc else ""
     document_targets: list[tuple[str, dict[str, str]]] = []
     targets: dict[Path, tuple[str, dict[str, str]]] = {}
-    if len(documents) > 1:
+    if len(documents) > 1 or manual:
         used_anchors = {token.meta["slug"] for token in tokens if token.type == "heading_open"}
         for index, (path, document_tokens) in enumerate(documents, start=1):
             anchor = _unique_slug(f"document-{index}", used_anchors)
             headings = {
                 token.meta["local_slug"]: token.meta["slug"]
-                for token in document_tokens if token.type == "heading_open"
+                for token in document_tokens
+                if token.type == "heading_open" and "local_slug" in token.meta
             }
             document_targets.append((anchor, headings))
             targets.setdefault(path, (anchor, headings))
@@ -254,7 +304,7 @@ def export_html(source: Path | Sequence[Path], output: Path, toc: bool = False) 
             anchor = document_targets[index][0]
             body = f'<section id="{html.escape(anchor, quote=True)}">\n{body}</section>\n'
         bodies.append(body)
-    markup = _document(title, "".join(bodies), navigation)
+    markup = _document(title, "".join(bodies), navigation, manual)
     temporary: Path | None = None
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
