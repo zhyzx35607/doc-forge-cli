@@ -80,6 +80,39 @@ def test_build_offline_site_rejects_output_symlink_without_removing_target(tmp_p
     assert sentinel.read_text(encoding="utf-8") == "不得删除"
 
 
+def test_site_build_cli_rejects_output_symlink_without_modifying_files(tmp_path: Path) -> None:
+    source = tmp_path / "文档源"
+    source.mkdir()
+    (source / "index.md").write_text("# 离线手册\n\n保留原始文档。\n", encoding="utf-8")
+    original_source = _site_files(source)
+    target = tmp_path / "已有目录"
+    target.mkdir()
+    sentinel = target / "保留文件.txt"
+    sentinel.write_text("不得删除", encoding="utf-8")
+    original_target = _site_files(target)
+    output = tmp_path / "输出链接"
+    output.symlink_to(target, target_is_directory=True)
+
+    result = subprocess.run(
+        [
+            sys.executable, "-m", "doc_forge", "site", "build",
+            str(source), "--out", str(output),
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+        timeout=30,
+    )
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "输出目录不能是符号链接" in result.stderr
+    assert "Traceback" not in result.stdout + result.stderr
+    assert output.is_symlink()
+    assert _site_files(target) == original_target
+    assert _site_files(source) == original_source
+
+
 def test_build_offline_site_rejects_asset_collision_before_replacing_output(tmp_path: Path) -> None:
     source = tmp_path / "文档源"
     source.mkdir()

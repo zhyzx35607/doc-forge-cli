@@ -118,12 +118,17 @@
             if (pageText.indexOf(term) >= 0) score += 1;
           });
           var excerpt = text || sectionTitle;
-          var firstTerm = foldedTerms[0];
-          var at = fold(excerpt).indexOf(firstTerm);
+          var foldedExcerpt = fold(excerpt);
+          var at = -1;
+          foldedTerms.forEach(function (term) {
+            var termAt = foldedExcerpt.indexOf(term);
+            if (termAt >= 0 && (at < 0 || termAt < at)) at = termAt;
+          });
           if (at > 80) excerpt = "…" + excerpt.slice(Math.max(0, at - 70));
           if (excerpt.length > 220) excerpt = excerpt.slice(0, 220) + "…";
           entries.push({
             title: sectionTitle || title,
+            pageTitle: title,
             path: path,
             displayPath: displayPath,
             id: clean(section.id || ""),
@@ -152,13 +157,13 @@
       activeResult = -1;
       if (!clean(query)) {
         status.textContent = "输入关键词，搜索全部文档。";
-        empty.textContent = "支持中文关键词，结果可直接跳到对应段落。";
+        empty.textContent = "支持中英文关键词，结果可直接跳到对应段落。";
         empty.hidden = false;
         return;
       }
       if (!entries.length) {
         status.textContent = "没有找到匹配内容";
-        empty.textContent = "换个中文关键词试试，或检查文档目录。";
+        empty.textContent = "换个中文或英文关键词试试，或检查文档目录。";
         empty.hidden = false;
         return;
       }
@@ -167,9 +172,10 @@
       entries.forEach(function (entry) {
         var item = document.createElement("li");
         var anchor = document.createElement("a");
+        var resultTitle = entry.pageTitle === entry.title ? entry.title : entry.pageTitle + " · " + entry.title;
         anchor.className = "search-result";
         anchor.href = pageUrl(entry.path, entry.id);
-        anchor.innerHTML = "<div class=\"search-result-title\">" + mark(entry.title, entry.terms) + "</div>" +
+        anchor.innerHTML = "<div class=\"search-result-title\">" + mark(resultTitle, entry.terms) + "</div>" +
           "<div class=\"search-result-path\">" + escapeHtml(entry.displayPath || readablePath(entry.path)) + "</div>" +
           "<p class=\"search-result-excerpt\">" + mark(entry.excerpt, entry.terms) + "</p>";
         anchor.addEventListener("click", function () {

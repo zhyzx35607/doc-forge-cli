@@ -22,15 +22,24 @@ EVENT_EXAMPLE = '<img src="https://example.com/unsafe.png" onerror="window.__off
 
 def _find_chromium(playwright) -> Path | None:
     expected = Path(playwright.chromium.executable_path)
+    browser_root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "~/.cache/ms-playwright")).expanduser()
+
+    expected_revision = next(
+        (part.name.removeprefix("chromium-") for part in expected.parents if part.name.startswith("chromium-")),
+        "",
+    )
+    headless_shell = browser_root / f"chromium_headless_shell-{expected_revision}" / "chrome-headless-shell-linux64/chrome-headless-shell"
+    if headless_shell.is_file():
+        return headless_shell
+
     if expected.is_file():
         return None
 
-    browser_root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "~/.cache/ms-playwright")).expanduser()
     candidates = sorted(
-        (
-            *browser_root.glob("chromium-*/chrome-linux/chrome"),
-            *browser_root.glob("chromium-*/chrome-linux64/chrome"),
-        )
+        candidate for pattern in (
+            "chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell",
+            "chromium-*/chrome-linux/chrome", "chromium-*/chrome-linux64/chrome",
+        ) for candidate in browser_root.glob(pattern) if candidate.is_file()
     )
     if not candidates:
         raise RuntimeError(

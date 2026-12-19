@@ -1,6 +1,6 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
+Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中英文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
 **快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
@@ -18,20 +18,20 @@ uv sync --locked
 uv run doc-forge site build examples/reading_site --out dist/reading-site
 ```
 
-用浏览器打开 `dist/reading-site/index.html` 即可阅读和搜索。发布或分享时请复制整个 `dist/reading-site/` 目录。
+双击 `dist/reading-site/index.html`，通过浏览器的 `file://` 地址即可离线阅读和搜索，无需启动服务器。发布或分享时请复制整个 `dist/reading-site/` 目录，或按下文的[离线站点打包](#离线站点打包)生成 ZIP。
 
-在已有 Chromium 浏览器缓存的环境中，可用以下单条命令重新构建示例站并验证离线导航、中文搜索、图片和文档链接：
+在已有 Chromium 浏览器的环境中，可用以下单条命令验证正式 CLI 构建、打包、解压后的中英文搜索与结果跳转：
 
 ```sh
-uv run --extra test --locked python scripts/smoke-reading-site.py
+uv run --extra test --locked python scripts/smoke_offline_search.py
 ```
 
-复验使用已有 Playwright Chromium，不会下载浏览器。完整临时环境设置、其他安装方式和更多功能示例见下文。
+复验只使用已安装的浏览器，不会下载浏览器；运行记录和截图保存在 `$TMPDIR/doc-forge-offline-search-*`。未设置 `TMPDIR` 时使用系统临时目录。依赖与浏览器准备见[离线站点打包](#离线站点打包)，完整临时环境设置和其他安装方式见下文。
 
 ## 功能亮点
 
 - **离线 HTML 导出** 将一篇或多篇 Markdown 导出为一个 HTML 文件，内嵌样式与本地图片，并生成可点击的标题目录。接收者可双击文件离线阅读。
-- **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；搜索索引与页面资源保存在输出目录中，可直接打开 `index.html` 使用，无需部署或联网。
+- **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中英文全文搜索的网站；搜索索引与页面资源保存在输出目录中，可直接打开 `index.html` 使用，无需部署或联网。
 - **离线站点打包：** 校验已生成站点的页面、搜索索引、相对链接和静态资源，再复制为目录或 ZIP，解压后可直接打开 `index.html`。
 - **离线交付 ZIP：** 将明确选择的 Markdown 原文及其实际引用的本地图片按根目录相对路径打包；先列清单和外部链接报告，不扫描整个目录或下载网络资源。
 - **Markdown 导航页：** 递归整理 Markdown 文档目录，按文件夹层级生成带相对文件链接和标题锚点的 Markdown 导航页；文档标题取首个一级标题，没有一级标题时使用文件名。
@@ -319,7 +319,7 @@ python scripts/smoke_markdown_site.py
 
 ### 多篇离线阅读站
 
-将 Markdown 文档目录生成带文件导航、页内标题目录和中文全文搜索的静态阅读站。先按[安装](#安装)安装并激活环境，然后在仓库根目录运行：
+将 Markdown 文档目录生成带文件导航、页内标题目录和中英文全文搜索的静态阅读站。先按[安装](#安装)安装并激活环境，然后在仓库根目录运行：
 
 ```sh
 doc-forge site build examples/reading_site --out dist/reading-site
@@ -327,7 +327,7 @@ doc-forge site build examples/reading_site --out dist/reading-site
 
 `examples/reading_site` 是示例 Markdown 源目录；可将其替换为自己的文档目录。构建时会重新生成 `dist/reading-site`，请使用与源目录分开的输出目录，并确认其中没有需要保留的文件。
 
-**预览阅读站：** 构建完成后，用浏览器直接打开 `dist/reading-site/index.html`。也可以启动仅监听本机的临时 HTTP 服务预览：
+**预览阅读站：** 构建完成后，双击 `dist/reading-site/index.html`，即可通过 `file://` 离线阅读和搜索，无需服务器或联网。下面的本机 HTTP 预览仅为可选方式：
 
 ```sh
 python -m http.server 8000 --bind 127.0.0.1 --directory dist/reading-site
@@ -335,7 +335,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist/reading-site
 
 然后访问 `http://127.0.0.1:8000/`；按 `Ctrl+C` 停止服务。直接打开 HTML 或使用本机预览都不需要部署到服务器。
 
-**使用本地搜索：** 在页面顶部搜索框输入中文关键词或短语，例如“步骤是否连贯”，再点击搜索结果即可跳转到对应文档和段落。搜索在本地浏览器中完成，不会访问网络。修改源 Markdown 后，重新运行构建命令即可更新站点；交付或分享时复制整个 `dist/reading-site/` 目录，不要只复制首页。
+**使用本地搜索：** 在页面顶部搜索框输入中文或英文的标题、正文关键词或短语；示例文档可搜索“步骤是否连贯”。每条结果展示可辨认的所属页面标题和命中摘要，点击即可跳转到对应文档的命中段落，而不只是筛选文件名。搜索在本地浏览器中完成，不会访问网络，也不依赖云搜索或后端服务。修改源 Markdown 后，重新运行构建命令即可更新站点；交付或分享时复制整个 `dist/reading-site/` 目录，不要只复制首页。
 
 `build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含 HTML，请使用上方的 `html` 命令。
 
@@ -349,13 +349,21 @@ doc-forge site bundle dist/reading-site --out dist/reading-site.zip
 python -m zipfile -e dist/reading-site.zip dist/解压阅读站
 ```
 
-将 ZIP 发给接收者后，完整解压到任意目录，再用浏览器打开解压目录中的 `index.html`（上述示例为 `dist/解压阅读站/index.html`）。页面、中文路径、样式、本地图片和搜索索引都保留为相对文件，不需要安装 Doc Forge、启动服务或联网。外部链接保持原样，打包不会下载网络资源；离线交付时请将必需的远程图片等资源改为本地引用并重新构建。
+将 ZIP 发给接收者后，完整解压到任意目录，再双击解压目录中的 `index.html`（上述示例为 `dist/解压阅读站/index.html`），通过 `file://` 即可搜索中英文标题和正文、查看命中摘要并跳转到对应段落。页面、中文路径、样式、本地图片和搜索索引都保留为相对文件，不需要安装 Doc Forge、启动服务器或联网。外部链接保持原样，打包不会下载网络资源；离线交付时请将必需的远程图片等资源改为本地引用并重新构建。
 
 也可以生成可直接浏览的目录副本，分享时保留整个目录结构：
 
 ```sh
 doc-forge site bundle dist/reading-site --out dist/reading-site-copy
 ```
+
+**离线搜索实跑验证：** 安装并激活环境后，先用 `uv sync --extra test --locked` 安装测试依赖；使用 pip 的环境也可用 `python -m pip install playwright` 安装 Playwright Python 包。复验会复用已安装的 Chromium；可通过 `PLAYWRIGHT_BROWSERS_PATH` 指向已有浏览器缓存。如果尚未准备浏览器，一般用户可在允许联网的准备阶段运行 `python -m playwright install chromium`，但验证脚本本身不会安装或下载浏览器。在仓库根目录运行：
+
+```sh
+python scripts/smoke_offline_search.py
+```
+
+脚本通过正式 `site build`、`site bundle` 命令构建、打包并解压站点，在禁止联网的浏览器中通过 `file://` 验证中英文标题与正文搜索、页面标题、命中摘要及段落跳转。运行记录和截图保存在 `$TMPDIR/doc-forge-offline-search-*`，未设置 `TMPDIR` 时使用系统临时目录；终端会打印实际位置。站点接收者无需安装这些开发验证依赖。
 
 输出目标必须位于输入站点之外，且不能已存在。打包命令会在写出前检查首页、搜索索引所列页面、HTML/CSS 中引用的本地资源和页面锚点，并在生成后重新核验文件清单与内容。若提示缺少页面或资源，请先确认构建完整、源 Markdown 引用的图片和附件存在，再运行 `site build` 重新生成站点；若提示 `file:` 或非相对链接，请改为站内相对路径；输出目标已存在时请换一个新路径，避免误覆盖。打包失败不会生成不完整的目标 ZIP 或目录。
 
