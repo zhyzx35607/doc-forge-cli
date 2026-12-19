@@ -2,7 +2,7 @@
 
 Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
-**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [Word 导出](#导出为-word-文档) · [链接审计](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 快速开始
 
@@ -32,6 +32,7 @@ uv run --extra test --locked python scripts/smoke-reading-site.py
 
 - **离线 HTML 导出** 将一篇或多篇 Markdown 导出为一个 HTML 文件，内嵌样式与本地图片，并生成可点击的标题目录。接收者可双击文件离线阅读。
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中文全文搜索的网站；搜索索引与页面资源保存在输出目录中，可直接打开 `index.html` 使用，无需部署或联网。
+- **离线站点打包：** 校验已生成站点的页面、搜索索引、相对链接和静态资源，再复制为目录或 ZIP，解压后可直接打开 `index.html`。
 - **离线交付 ZIP：** 将明确选择的 Markdown 原文及其实际引用的本地图片按根目录相对路径打包；先列清单和外部链接报告，不扫描整个目录或下载网络资源。
 - **Markdown 导航页：** 递归整理 Markdown 文档目录，按文件夹层级生成带相对文件链接和标题锚点的 Markdown 导航页；文档标题取首个一级标题，没有一级标题时使用文件名。
 - **Front Matter 目录：** 从 Markdown 文档的 YAML Front Matter 汇总标题、标签、日期和分类，生成可离线搜索、按标签筛选的 HTML 目录。
@@ -336,7 +337,29 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist/reading-site
 
 **使用本地搜索：** 在页面顶部搜索框输入中文关键词或短语，例如“步骤是否连贯”，再点击搜索结果即可跳转到对应文档和段落。搜索在本地浏览器中完成，不会访问网络。修改源 Markdown 后，重新运行构建命令即可更新站点；交付或分享时复制整个 `dist/reading-site/` 目录，不要只复制首页。
 
-`build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含文件，请使用上方的 `html` 命令。
+`build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含 HTML，请使用上方的 `html` 命令。
+
+### 离线站点打包
+
+如果希望交付单个文件，可在生成站点后使用 `site bundle`。打包会复用已有站点，不会重新读取或构建 Markdown；默认按 `.zip` 后缀生成 ZIP，其他输出路径生成目录副本。
+
+```sh
+doc-forge site build examples/reading_site --out dist/reading-site
+doc-forge site bundle dist/reading-site --out dist/reading-site.zip
+python -m zipfile -e dist/reading-site.zip dist/解压阅读站
+```
+
+将 ZIP 发给接收者后，完整解压到任意目录，再用浏览器打开解压目录中的 `index.html`（上述示例为 `dist/解压阅读站/index.html`）。页面、中文路径、样式、本地图片和搜索索引都保留为相对文件，不需要安装 Doc Forge、启动服务或联网。外部链接保持原样，打包不会下载网络资源；离线交付时请将必需的远程图片等资源改为本地引用并重新构建。
+
+也可以生成可直接浏览的目录副本，分享时保留整个目录结构：
+
+```sh
+doc-forge site bundle dist/reading-site --out dist/reading-site-copy
+```
+
+输出目标必须位于输入站点之外，且不能已存在。打包命令会在写出前检查首页、搜索索引所列页面、HTML/CSS 中引用的本地资源和页面锚点，并在生成后重新核验文件清单与内容。若提示缺少页面或资源，请先确认构建完整、源 Markdown 引用的图片和附件存在，再运行 `site build` 重新生成站点；若提示 `file:` 或非相对链接，请改为站内相对路径；输出目标已存在时请换一个新路径，避免误覆盖。打包失败不会生成不完整的目标 ZIP 或目录。
+
+### Front Matter 目录
 
 也可以一键生成 Front Matter 目录：
 
@@ -451,6 +474,7 @@ category: 文档入门
 | 将长文导出为带可点击标题目录的离线 HTML | `doc-forge html 长文.md --toc --out 长文.html` |
 | 将 Markdown 集合导出为带目录导航的静态站点 | `doc-forge site-export 文档目录 --out 站点目录` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
+| 将已生成的离线阅读站打包为目录或 ZIP | `doc-forge site bundle 站点目录 --out 输出目录或.zip` |
 | 打包所选 Markdown 原文及实际引用的本地图片 | `doc-forge offline-bundle 文档.md --root 文档目录 --out 交付.zip` |
 | 从 Markdown 文档目录生成层级导航页 | `doc-forge toc --input-dir 文档目录 --output 导航.md` |
 | 检查没有被其他文档引用的 Markdown 页面 | `doc-forge orphan-pages <文档目录> [--out 报告.md]` |
@@ -825,6 +849,7 @@ export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-pla
 uv sync --extra test --locked
 uv run pytest
 bash scripts/smoke_cli.sh
+uv run python scripts/smoke_doc_offline_bundle.py
 uv build --out-dir "$TMPDIR/dist"
 ```
 

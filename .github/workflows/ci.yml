@@ -54,6 +54,8 @@ jobs:
         run: uv run python scripts/smoke_markdown_site.py
       - name: 检查生成站点本地全文搜索
         run: uv run python scripts/smoke_generated_site_search.py
+      - name: 检查离线站点打包与解压浏览
+        run: uv run python scripts/smoke_doc_offline_bundle.py
       - name: 检查单文件 Markdown 到 DOCX 导出
         run: uv run python scripts/smoke_markdown_docx_export.py
       - name: 检查批量 Markdown 到 DOCX 导出
