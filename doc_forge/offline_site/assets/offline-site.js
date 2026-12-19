@@ -10,7 +10,47 @@
     }
   }
 
+  function initializeCodeCopyButtons() {
+    document.querySelectorAll(".markdown-body pre.codehilite").forEach(function (pre) {
+      var code = pre.querySelector("code");
+      if (!code || pre.querySelector(".copy-code")) return;
+
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "copy-code";
+      button.textContent = "复制";
+      var status = document.createElement("span");
+      status.className = "copy-code-status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      button.addEventListener("click", async function () {
+        var text = code.textContent;
+        try {
+          var clipboard = navigator.clipboard;
+          if (!clipboard || typeof clipboard.writeText !== "function") {
+            throw new Error("剪贴板不可用");
+          }
+          await clipboard.writeText(text);
+          status.textContent = "已复制";
+        } catch (_error) {
+          var selection = window.getSelection();
+          if (selection) {
+            var range = document.createRange();
+            range.selectNodeContents(code);
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+          status.textContent = "代码已选中，请手动复制";
+        }
+      });
+      pre.appendChild(status);
+      pre.appendChild(button);
+    });
+  }
+
   ready(function () {
+    initializeCodeCopyButtons();
+
     var input = document.getElementById("site-search");
     var panel = document.getElementById("search-panel");
     var backdrop = document.getElementById("search-backdrop");
