@@ -24,6 +24,7 @@ def test_module_entrypoint_shows_help() -> None:
     assert "用法：doc-forge" in result.stdout
     assert "link-audit" in result.stdout
     assert "check-links" in result.stdout
+    assert "image-alt-check" in result.stdout
 
 
 def test_module_entrypoint_shows_check_links_help_in_chinese() -> None:
@@ -32,6 +33,14 @@ def test_module_entrypoint_shows_check_links_help_in_chinese() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     assert "用法：doc-forge check-links" in result.stdout
     assert "外部 URL 未检查" in result.stdout
+
+
+def test_module_entrypoint_shows_image_alt_check_help_in_chinese() -> None:
+    result = run_module("image-alt-check", "--help")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "用法：doc-forge image-alt-check" in result.stdout
+    assert "递归检查文档目录" in result.stdout
 
 
 def test_module_entrypoint_check_links_reports_failures_and_passes_after_repairs(
@@ -79,6 +88,38 @@ def test_module_entrypoint_check_links_rejects_web_option(tmp_path: Path) -> Non
 
     assert result.returncode == 2, result.stdout + result.stderr
     assert "无法识别的参数：--check-web" in result.stderr
+
+
+def test_module_entrypoint_image_alt_check_scans_files_and_directories(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    nested = docs / "nested"
+    nested.mkdir(parents=True)
+    index = docs / "index.md"
+    index.write_text(
+        "# 首页\n\n![ ](images/one.png)\n![装饰图](images/two.png)\n",
+        encoding="utf-8",
+    )
+    chapter = nested / "chapter.md"
+    chapter.write_text("# 章节\n\n![](../images/three.png)\n", encoding="utf-8")
+
+    failed = run_module("image-alt-check", str(docs))
+
+    assert failed.returncode == 1, failed.stdout + failed.stderr
+    assert "发现 2 个缺少替代文本的图片" in failed.stdout
+    assert "index.md:3  images/one.png" in failed.stdout
+    assert "nested/chapter.md:3  ../images/three.png" in failed.stdout
+
+    index.write_text(
+        index.read_text(encoding="utf-8").replace("![ ]", "![图片]"), encoding="utf-8"
+    )
+    chapter.write_text(
+        chapter.read_text(encoding="utf-8").replace("![]", "![章节插图]"), encoding="utf-8"
+    )
+
+    passed = run_module("image-alt-check", str(index))
+
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    assert "未发现缺少替代文本的图片" in passed.stdout
 
 
 def test_module_entrypoint_exports_markdown_link_audit_report(tmp_path: Path) -> None:

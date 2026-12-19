@@ -1,8 +1,8 @@
 # Doc Forge 文档工坊
 
-Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中英文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
+Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中英文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供图片替代文本检查、链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
-**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [图片替代文本检查](#图片替代文本检查) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 快速开始
 
@@ -44,6 +44,7 @@ uv run --extra test --locked python scripts/smoke_docforge_current_ci_recovery.p
 - **本地文档逐段比较：** 比较 Markdown、TXT 和 DOCX 文档，在终端列出新增、删除和修改的段落及其来源，并可导出 Markdown 差异报告；相同内容和无法读取的文件都会给出明确提示。
 - **演示与执行：** 从 Markdown 生成离线幻灯片或带进度保存功能的可勾选操作手册。
 - **代码片段同步：** 将 Markdown 中标记的代码围栏与源文件同步，支持先检查差异，再明确写入更新。
+- **图片替代文本检查：** 扫描 Markdown 图片，列出缺少替代文本的图片及其源文件位置，便于完善无障碍说明。
 - **本地链接检查：** 离线检查 Markdown 中的相对文件链接、图片引用和标题锚点，列出失效链接的文本、源文件、行号、目标和原因。
 - **标题审计：** 递归检查文档目录中的重复标题和标题基础 slug 冲突，报告列出文件路径与标题所在行号。
 - **孤立页面检查：** 扫描 Markdown 文档目录，找出没有被目录内其他文档链接引用的页面；结果可显示在终端或保存为 Markdown 报告。
@@ -191,6 +192,25 @@ doc-forge check-links "$demo_dir/documents"
 ```sh
 python -m pip install . && python scripts/smoke_local_link_check.py
 ```
+
+### 图片替代文本检查
+
+用 `doc-forge image-alt-check 文档.md` 检查单篇 Markdown，或将文档目录作为参数递归检查其中的 `.md`、`.markdown` 和 `.mdown` 文件。图片替代文本为空或只包含空白字符时会列为问题。每条结果显示相对源文件路径、从 1 开始的行号和图片 URL；检查不会修改源文档。
+
+```sh
+doc-forge image-alt-check README.md
+doc-forge image-alt-check 文档目录
+```
+
+例如，目录中的 `index.md` 第 4 行和 `nested/chapter.markdown` 第 1 行缺少替代文本时，输出如下：
+
+```text
+发现 2 个缺少替代文本的图片：
+index.md:4  assets/empty.svg
+nested/chapter.markdown:1  ../assets/blank.svg
+```
+
+没有发现问题时，命令显示“未发现缺少替代文本的图片。”并返回 `0`；发现问题时返回 `1`；输入无效或执行失败时返回 `2`。
 
 ### 离线 HTML 导出
 
@@ -522,6 +542,7 @@ category: 文档入门
 | 将单篇 Markdown 导出为自包含的离线 HTML 文件 | `doc-forge html 文档.md --out 文档.html` |
 | 将多篇 Markdown 按输入顺序合并为一个离线 HTML 文件 | `doc-forge html 序言.md 第一章.md --out 手册.html` |
 | 将文档目录导出为可离线阅读、通过浏览器打印的单页手册 | `doc-forge html 文档目录 --out 手册.html --title "客户培训手册"` |
+| 检查 Markdown 图片是否缺少替代文本 | `doc-forge image-alt-check 文档目录` |
 | 将长文导出为带可点击标题目录的离线 HTML | `doc-forge html 长文.md --toc --out 长文.html` |
 | 将 Markdown 集合导出为带目录导航的静态站点 | `doc-forge site-export 文档目录 --out 站点目录` |
 | 构建可搜索的离线阅读站 | `doc-forge site build 文档目录 --out 输出目录` |
