@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -238,7 +239,7 @@ def test_link_audit_reports_broken_relative_link_and_exports_chinese_report(
     assert "example.invalid" not in markdown_report
 
 
-def test_link_audit_skips_web_by_default_and_checks_only_when_requested(tmp_path: Path) -> None:
+def test_link_commands_check_web_only_with_link_audit_check_web(tmp_path: Path) -> None:
     requests: list[str] = []
 
     class MissingPageHandler(BaseHTTPRequestHandler):
@@ -270,6 +271,17 @@ def test_link_audit_skips_web_by_default_and_checks_only_when_requested(tmp_path
 
         assert default_result.returncode == 0, default_result.stdout + default_result.stderr
         assert json.loads(default_result.stdout) == []
+        assert requests == []
+
+        local_result = subprocess.run(
+            [sys.executable, "-m", "doc_forge", "check-links", str(source)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+        assert local_result.returncode == 0, local_result.stdout + local_result.stderr
+        assert "外部 URL 未检查" in local_result.stdout
         assert requests == []
 
         web_result = subprocess.run(

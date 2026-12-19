@@ -630,6 +630,8 @@ def _link_audit(args: argparse.Namespace) -> int:
             print(f"已写入 {args.format} 链接检查报告：{output_path}", file=sys.stderr)
         else:
             print(output, end="" if output.endswith("\n") else "\n")
+    if args.command == "check-links":
+        print("外部 URL 未检查。")
     return 1 if any(result.reason for result in results) else 0
 
 
@@ -1590,6 +1592,28 @@ def make_parser() -> argparse.ArgumentParser:
     document_diff.add_argument("new", type=Path, metavar="新文件", help="较新版本的本地文档")
     document_diff.add_argument("--out", type=Path, metavar="报告.md", help="导出 Markdown 差异报告")
     document_diff.set_defaults(handler=_document_diff)
+
+    check_links = commands.add_parser(
+        "check-links",
+        help="离线检查 Markdown 文档中的本地链接和标题锚点",
+        description=(
+            "检查单篇 Markdown 文件或递归检查文档目录中的本地链接和标题锚点。"
+            "外部 URL 未检查。"
+        ),
+        epilog=(
+            "示例：\n"
+            "  doc-forge check-links README.md\n"
+            "  doc-forge check-links 文档目录\n"
+            "全部有效时返回状态码 0，发现失效链接时返回状态码 1。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    check_links.add_argument(
+        "source", type=Path, metavar="文件或目录", help="UTF-8 Markdown 文件或文档目录"
+    )
+    check_links.set_defaults(
+        handler=_link_audit, check_web=False, format="terminal", only_failed=False, output=None, report=None
+    )
 
     link_audit = commands.add_parser(
         "link-audit",
