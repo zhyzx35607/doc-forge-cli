@@ -24,6 +24,42 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def verify_offline_search_report(evidence: Path, environment_path: Path, cli: Path) -> tuple[Path, dict[str, object]]:
+    reports = sorted(evidence.glob("doc-forge-offline-search-*/验收报告.json"))
+    require(len(reports) == 1, f"预期恰好生成一个离线搜索报告，实际找到 {len(reports)} 个")
+    report_path = reports[0]
+    try:
+        search_report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise AssertionError(f"无法读取离线搜索报告：{report_path}") from error
+    require(isinstance(search_report, dict), f"离线搜索报告格式无效：{report_path}")
+    require(search_report.get("passed") is True, f"离线搜索报告未通过：{report_path}")
+
+    expected_cli = cli.resolve()
+    environment = environment_path.resolve()
+    executable = search_report.get("executable")
+    require(isinstance(executable, str) and executable, "离线搜索报告没有记录正式 CLI")
+    actual_cli = Path(executable).resolve()
+    require(
+        actual_cli == expected_cli and actual_cli.is_relative_to(environment),
+        f"离线搜索没有使用隔离环境中的 CLI：{actual_cli}",
+    )
+
+    commands = search_report.get("commands")
+    require(isinstance(commands, list) and commands, "离线搜索报告没有记录 CLI 命令")
+    for record in commands:
+        command = record.get("command") if isinstance(record, dict) else None
+        require(
+            isinstance(command, list) and command and isinstance(command[0], str),
+            "离线搜索报告包含无效的 CLI 命令记录",
+        )
+        require(
+            Path(command[0]).resolve() == expected_cli,
+            f"离线搜索命令没有使用隔离环境中的 CLI：{command[0]}",
+        )
+    return report_path, search_report
+
+
 def main() -> int:
     temporary_root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).resolve()
     temporary_root.mkdir(parents=True, exist_ok=True)
@@ -130,6 +166,9 @@ def main() -> int:
             evidence,
             smoke_environment,
         )
+        search_report_path, search_report = verify_offline_search_report(evidence, environment_path, cli)
+        report["offline_search_report"] = str(search_report_path)
+        report["offline_search_executable"] = search_report["executable"]
         report["screenshots"] = [str(path) for path in sorted(evidence.rglob("*.png"))]
         require(report["screenshots"], "断网浏览器验证没有生成截图")
         report["passed"] = True

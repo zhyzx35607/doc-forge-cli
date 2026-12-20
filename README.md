@@ -922,9 +922,11 @@ Markdown 文档中的相对链接和图片会随所选导出方式处理；需�
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
 uv sync --extra test --locked
 uv run pytest
+uv run pytest tests/test_current_ci_recovery.py
+uv run python scripts/smoke_docforge_current_ci_recovery.py
 bash scripts/smoke_cli.sh
 uv run python scripts/smoke_doc_offline_bundle.py
 uv build --out-dir "$TMPDIR/dist"
 ```
 
-已有浏览器缓存位于其他目录时，设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录，再运行[断网冒烟验证](#冒烟验证)或测试。没有可用 Chromium 时，部分浏览器测试会跳过，而断网冒烟验证会失败；仅测试套件通过不代表已完成截图验证。完整 CI 还会运行 `scripts/` 和示例目录中的功能冒烟检查，以及构建 Python 包。PDF 导出需要安装上方列出的系统渲染依赖。
+已有浏览器缓存位于其他目录时，设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录，再运行[断网冒烟验证](#冒烟验证)或测试。没有可用 Chromium 时，部分浏览器测试会跳过，而断网冒烟验证会失败；仅测试套件通过不代表已完成截图验证。`test_current_ci_recovery.py` 会检查统一复验报告确实来自安装环境中的 CLI，并拒绝报告或子命令指向源码树的情况。`smoke_docforge_current_ci_recovery.py` 会构建 wheel、安装到临时隔离环境、调用正式 `doc-forge` CLI 生成临时 Markdown 项目的离线站点与 ZIP，再断网验收搜索、跳转和内容；报告与截图保留在临时目录。完整 CI 还会运行 `scripts/` 和示例目录中的功能冒烟检查，以及构建 Python 包。PDF 导出需要安装上方列出的系统渲染依赖。
