@@ -314,6 +314,55 @@ def test_html_export_embeds_url_encoded_chinese_image_without_sidecar_files(
     ), "页面样式不能依赖旁置文件或网络"
 
 
+@pytest.mark.parametrize("bundle", [False, True], ids=["单文件", "文档包"])
+@pytest.mark.parametrize(
+    ("inner_target", "inner_alt"),
+    [
+        ("missing.svg", "描述内嵌图"),
+        ("https://example.org/inner.svg", "网络描述"),
+        ("inner.svg", "描述内嵌图"),
+    ],
+    ids=["缺失本地图", "远程图", "现有本地图"],
+)
+def test_html_export_treats_nested_alt_images_as_description_only(
+    tmp_path: Path, bundle: bool, inner_target: str, inner_alt: str,
+) -> None:
+    image_bytes = b'<svg xmlns="http://www.w3.org/2000/svg"><title>outer</title></svg>'
+    (tmp_path / "real.svg").write_bytes(image_bytes)
+    if inner_target == "inner.svg":
+        (tmp_path / inner_target).write_bytes(
+            b'<svg xmlns="http://www.w3.org/2000/svg"><title>inner</title></svg>'
+        )
+    source = tmp_path / "图片描述.md"
+    source.write_text(
+        f"![正文 ![{inner_alt}]({inner_target})](real.svg)\n", encoding="utf-8",
+    )
+
+    output = (
+        export_html_bundle(source, tmp_path / "文档包")
+        if bundle else export_html(source, tmp_path / "图片描述.html")
+    )
+
+    images = _read_document(output).tagged("img")
+    assert len(images) == 1
+    assert images[0].attrs.get("alt") == f"正文 {inner_alt}"
+    image_source = images[0].attrs.get("src") or ""
+    if bundle:
+        bundled_images = list((output.parent / "_images").iterdir())
+        assert len(bundled_images) == 1
+        assert output.parent / unquote(image_source) == bundled_images[0]
+        assert bundled_images[0].read_bytes() == image_bytes
+    else:
+        metadata, separator, payload = image_source.partition(",")
+        assert separator and metadata.startswith("data:image/svg+xml")
+        embedded = (
+            base64.b64decode(payload, validate=True)
+            if ";base64" in metadata
+            else unquote_to_bytes(payload)
+        )
+        assert embedded == image_bytes
+
+
 def test_html_export_marks_external_links_in_chinese(tmp_path: Path) -> None:
     source = tmp_path / "参考资料.md"
     target = "https://example.org/guide"

@@ -106,7 +106,7 @@ def _prepare_resources(
         token_line = token.map[0] + 1 if token.map else line
         if token_line is not None:
             token_line += token.meta.get("source_line_offset", 0)
-        if token.children:
+        if token.children and token.type != "image":
             _prepare_resources(token.children, source, bundle_images, token_line)
         if token.type == "link_open":
             parsed = urlsplit(token.attrGet("href") or "")

@@ -14,7 +14,7 @@ import shlex
 import shutil
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from threading import Thread
 from typing import Iterator
 from urllib.parse import urljoin, urlsplit
@@ -47,8 +47,8 @@ def _workspace(output_dir: Path | None) -> Iterator[Path]:
                 root = output_dir.expanduser().resolve()
                 require(not root.is_relative_to(workspace), "证据输出目录不能位于临时工作目录内。")
                 root.mkdir(parents=True, exist_ok=True)
-                destination = root / workspace.name
-                shutil.copytree(workspace, destination)
+                destination = Path(mkdtemp(prefix=f"{workspace.name}-", dir=root))
+                shutil.copytree(workspace, destination, dirs_exist_ok=True)
                 print(f"验证记录与全部产物已复制到：{destination}", flush=True)
 
 
