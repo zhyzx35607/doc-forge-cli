@@ -4,29 +4,92 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from html import unescape
-import os
 import re
 import unicodedata
-from urllib.parse import quote
 
-from markdown_it import MarkdownIt
+from doc_forge.render import _inline_text, _make_markdown, _set_heading_ids
 
 _TOC_START = "<!-- doc-forge:toc:start -->"
 _TOC_END = "<!-- doc-forge:toc:end -->"
-_TOC_BLOCK = re.compile(
-    rf"(?m)^{re.escape(_TOC_START)}[ \t]*\r?\n.*?^{re.escape(_TOC_END)}[ \t]*(?:\r?\n|$)",
-    re.DOTALL,
-)
+TOC_START = _TOC_START
+TOC_END = _TOC_END
+
+_FENCE_OPEN = re.compile(r"^[ \t]{0,3}(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
+_FENCE_CLOSE = re.compile(r"^[ \t]{0,3}(?P<fence>`{3,}|~{3,})[ \t]*$")
+
+
+def _line_parts(markdown: str) -> Iterable[tuple[int, int, str, str]]:
+    offset = 0
+    for raw_line in markdown.splitlines(keepends=True):
+        if raw_line.endswith("\r\n"):
+            line, newline = raw_line[:-2], "\r\n"
+        elif raw_line.endswith(("\n", "\r")):
+            line, newline = raw_line[:-1], raw_line[-1]
+        else:
+            line, newline = raw_line, ""
+        end = offset + len(raw_line)
+        yield offset, end, line, newline
+        offset = end
+
+
+def _managed_marker_span(markdown: str) -> tuple[int, int, str] | None:
+    markers: list[tuple[str, int, int, str]] = []
+    fence_character: str | None = None
+    fence_length = 0
+
+    for start, end, line, newline in _line_parts(markdown):
+        if fence_character is not None:
+            closing = _FENCE_CLOSE.match(line)
+            if (
+                closing is not None
+                and closing.group("fence")[0] == fence_character
+                and len(closing.group("fence")) >= fence_length
+            ):
+                fence_character = None
+                fence_length = 0
+            continue
+
+        opening = _FENCE_OPEN.match(line)
+        if opening is not None:
+            fence = opening.group("fence")
+            if fence[0] != "`" or "`" not in opening.group("info"):
+                fence_character = fence[0]
+                fence_length = len(fence)
+            continue
+
+        marker = line.rstrip(" \t")
+        if marker == _TOC_START or marker == _TOC_END:
+            markers.append((marker, start, end, newline))
+
+    if not markers:
+        return None
+    if len(markers) != 2 or markers[0][0] != _TOC_START or markers[1][0] != _TOC_END:
+        raise ValueError("原文中的 Doc Forge 目录标记不完整或顺序错误")
+    return markers[0][1], markers[1][2], markers[1][3]
+
+
+def _newline_style(markdown: str) -> str:
+    for _, _, _, newline in _line_parts(markdown):
+        if newline:
+            return newline
+    return "\n"
+
+
+def _normalise_newlines(text: str, newline: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", newline)
+
+
+def _toc_block(toc: str, newline: str) -> str:
+    body = _normalise_newlines(toc.rstrip("\r\n"), newline)
+    return newline.join((_TOC_START, "", body, "", _TOC_END))
 
 
 def _without_managed_toc(markdown: str) -> str:
-    start = markdown.find(_TOC_START)
-    end = markdown.find(_TOC_END)
-    if start == -1 and end == -1:
+    span = _managed_marker_span(markdown)
+    if span is None:
         return markdown
-    if start == -1 or end == -1 or end < start:
-        raise ValueError("原文中的 Doc Forge 目录标记不完整或顺序错误")
-    return _TOC_BLOCK.sub("", markdown, count=1)
+    start, end, _ = span
+    return markdown[:start] + markdown[end:]
 
 
 def _heading_text(children: Iterable[object]) -> str:
@@ -84,20 +147,16 @@ def render_toc(
     if not title.strip():
         raise ValueError("目录标题不能为空")
 
-    tokens = MarkdownIt("commonmark").parse(_without_managed_toc(markdown))
+    tokens = _make_markdown().parse(_without_managed_toc(markdown))
+    _set_heading_ids(tokens)
     headings: list[tuple[int, str, str]] = []
-    used_slugs: set[str] = set()
     index = 0
     while index < len(tokens):
         token = tokens[index]
         if token.type == "heading_open" and index + 1 < len(tokens):
             inline = tokens[index + 1]
-            text = _heading_text(inline.children or [])
-            if text:
-                base_slug = _slug(text)
-                if base_slug:
-                    slug = _unique_slug(base_slug, used_slugs)
-                    headings.append((int(token.tag[1]), text, slug))
+            text = _inline_text(inline) if inline.type == "inline" else ""
+            headings.append((int(token.tag[1]), text, token.meta["slug"]))
             index += 2
         else:
             index += 1
@@ -116,42 +175,13 @@ def render_toc(
 
 def insert_toc(markdown: str, toc: str) -> str:
     """Insert or replace the generated TOC block in a Markdown document."""
-    start = markdown.find(_TOC_START)
-    end = markdown.find(_TOC_END)
-    block = f"{_TOC_START}\n\n{toc.rstrip()}\n\n{_TOC_END}"
-
-    if start != -1 or end != -1:
-        if start == -1 or end == -1 or end < start:
-            raise ValueError("原文中的 Doc Forge 目录标记不完整或顺序错误")
-        match = _TOC_BLOCK.search(markdown)
-        if match is None:
-            raise ValueError("原文中的 Doc Forge 目录标记格式无效")
-        return markdown[:match.start()] + block + markdown[match.end():]
-
-    lines = markdown.splitlines(keepends=True)
-    frontmatter_end = 0
-    if lines and lines[0].strip() == "---":
-        for line_number in range(1, len(lines)):
-            if lines[line_number].strip() in {"---", "..."}:
-                frontmatter_end = line_number + 1
-                break
-        else:
-            raise ValueError("Markdown Front Matter 缺少结束标记")
-
-    heading_line = frontmatter_end
-    while heading_line < len(lines) and not lines[heading_line].strip():
-        heading_line += 1
-    if heading_line < len(lines) and re.match(r"^ {0,3}#(?!#)(?:\s|$)", lines[heading_line]):
-        insertion_line = heading_line + 1
-    else:
-        insertion_line = frontmatter_end
-    while insertion_line < len(lines) and not lines[insertion_line].strip():
-        insertion_line += 1
-
-    offset = sum(len(line) for line in lines[:insertion_line])
-    before = markdown[:offset]
-    after = markdown[offset:]
-    if before and not before.endswith("\n\n"):
-        before = before.rstrip("\r\n") + "\n\n"
-    separator = "\n\n" if after else "\n"
-    return before + block + separator + after
+    span = _managed_marker_span(markdown)
+    if span is None:
+        raise ValueError(
+            "原文中未找到成对的 Doc Forge 目录标记"
+            "（<!-- doc-forge:toc:start --> 和 <!-- doc-forge:toc:end -->）；"
+            "请先添加标记后再使用 --in-place"
+        )
+    start, end, end_newline = span
+    block = _toc_block(toc, _newline_style(markdown))
+    return markdown[:start] + block + end_newline + markdown[end:]

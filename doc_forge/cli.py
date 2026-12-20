@@ -444,7 +444,8 @@ def _toc(args: argparse.Namespace) -> int:
     source = args.source.resolve()
     if not source.is_file():
         raise ValueError(f"Markdown 输入文件不存在：{source}")
-    markdown = source.read_text(encoding="utf-8")
+    with source.open("r", encoding="utf-8", newline="") as source_file:
+        markdown = source_file.read()
     output = args.out.resolve() if args.out is not None else None
     link_prefix = ""
     if output is not None:
@@ -460,7 +461,8 @@ def _toc(args: argparse.Namespace) -> int:
 
     if args.in_place:
         updated = insert_toc(markdown, toc)
-        source.write_text(updated, encoding="utf-8")
+        with source.open("w", encoding="utf-8", newline="") as source_file:
+            source_file.write(updated)
         print(f"已更新原文目录：{source}")
     elif output is not None:
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -1247,7 +1249,8 @@ def make_parser() -> argparse.ArgumentParser:
             "      doc-forge toc 长文.md --out 目录.md\n"
             "      doc-forge toc 长文.md --in-place\n"
             "      doc-forge toc --input-dir 文档目录 --output 导航.md\n"
-            "重复运行 --in-place 会更新 Doc Forge 标记范围内的目录，不会重复插入。"
+            "--in-place 要求输入文件已有成对的 <!-- doc-forge:toc:start --> / "
+            "<!-- doc-forge:toc:end --> 标记；重复运行会更新标记范围内的目录，不会重复插入。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1262,7 +1265,10 @@ def make_parser() -> argparse.ArgumentParser:
     )
     toc_target.add_argument(
         "--in-place", action="store_true",
-        help="在输入文件中插入或更新目录（首次插在文档标题后）",
+        help=(
+            "更新输入文件中已有标记范围内的目录；必须先存在成对的 "
+            "<!-- doc-forge:toc:start --> 和 <!-- doc-forge:toc:end --> 标记"
+        ),
     )
     toc.add_argument(
         "--max-depth", type=int, choices=range(1, 7), default=3, metavar="级数",
