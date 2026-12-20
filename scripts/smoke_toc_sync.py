@@ -214,7 +214,10 @@ def main() -> int:
         _require(updated.count(TOC_END) == 1, "写回后的文档包含多个目录结束标记")
         _require(updated.count(PREFIX_TEXT) == 1, "目录外的开头正文没有保持原样")
         _require(updated.count(SUFFIX_TEXT) == 1, "目录外的结尾正文没有保持原样")
-        _require(FENCED_HEADINGS in updated, "代码块中的伪标题正文被改写或删除")
+        _require(
+            FENCED_HEADINGS in updated.replace("\r\n", "\n"),
+            "代码块中的伪标题正文被改写或删除",
+        )
 
         _run_cli(executable, "link-audit", str(markdown_path), cwd=ROOT)
 
