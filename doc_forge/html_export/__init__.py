@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import mimetypes
+import shutil
 import tempfile
 from collections.abc import Sequence
 from os import PathLike
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
+from markdown_it.rules_inline import image as _parse_image
 from markdown_it.token import Token
 from pygments.formatters import HtmlFormatter
 
@@ -94,11 +97,17 @@ def _chapter_heading(label: str) -> list[Token]:
     return [opening, inline, closing]
 
 
-def _prepare_resources(tokens: list[Token], source: Path) -> None:
+def _prepare_resources(
+    tokens: list[Token], source: Path, bundle_images: dict[str, bytes] | None = None,
+    line: int | None = None,
+) -> None:
     links: list[bool] = []
     for token in tokens:
-        if token.children:
-            _prepare_resources(token.children, source)
+        token_line = token.map[0] + 1 if token.map else line
+        if token_line is not None:
+            token_line += token.meta.get("source_line_offset", 0)
+        if token.children and token.type != "image":
+            _prepare_resources(token.children, source, bundle_images, token_line)
         if token.type == "link_open":
             parsed = urlsplit(token.attrGet("href") or "")
             external = bool(parsed.scheme or parsed.netloc)
@@ -129,14 +138,40 @@ def _prepare_resources(tokens: list[Token], source: Path) -> None:
                 )
                 continue
             if not parsed.path:
+                if bundle_images is not None:
+                    raise ValueError(
+                        f"{source}:{token_line or '?'}: 无法解析 Markdown 图片引用 {href!r}：缺少本地路径"
+                    )
                 raise ValueError(f"Markdown 图片缺少本地路径：{href}")
-            image_path = resolve_local_image(source.parent, href)
             try:
-                encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+                image_path = resolve_local_image(source.parent, href)
+            except ValueError as error:
+                if bundle_images is not None:
+                    raise ValueError(
+                        f"{source}:{token_line or '?'}: 无法解析 Markdown 图片引用 {href!r}：{error}"
+                    ) from error
+                raise
+            try:
+                image_bytes = image_path.read_bytes()
             except OSError as error:
+                if bundle_images is not None:
+                    raise ValueError(
+                        f"{source}:{token_line or '?'}: 无法读取 Markdown 图片引用 {href!r}：{image_path}"
+                    ) from error
                 raise ValueError(f"无法读取本地图片：{image_path}") from error
-            media_type = mimetypes.guess_type(image_path.name)[0] or "application/octet-stream"
-            token.attrSet("src", f"data:{media_type};base64,{encoded}")
+            if bundle_images is not None:
+                suffix = image_path.suffix.lower()
+                if not suffix:
+                    media_type = mimetypes.guess_type(image_path.name)[0]
+                    suffix = mimetypes.guess_extension(media_type or "") or ".bin"
+                identity = image_path.as_posix().encode("utf-8") + b"\0" + image_bytes
+                image_name = f"{hashlib.sha256(identity).hexdigest()}{suffix}"
+                bundle_images[image_name] = image_bytes
+                token.attrSet("src", f"_images/{quote(image_name, safe='._-')}")
+            else:
+                media_type = mimetypes.guess_type(image_path.name)[0] or "application/octet-stream"
+                encoded = base64.b64encode(image_bytes).decode("ascii")
+                token.attrSet("src", f"data:{media_type};base64,{encoded}")
 
 
 def _table_of_contents(tokens: list[Token]) -> str:
@@ -194,7 +229,10 @@ def _rewrite_document_links(
             token.attrSet("href", f"#{quote(anchor)}")
 
 
-def _document(title: str, body: str, navigation: str = "", manual: bool = False) -> str:
+def _document(
+    title: str, body: str, navigation: str = "", manual: bool = False,
+    bundle_images: bool = False,
+) -> str:
     styles = _STYLES + HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
     header = ""
     if manual:
@@ -203,8 +241,9 @@ def _document(title: str, body: str, navigation: str = "", manual: bool = False)
             '<p class="manual-actions">可离线阅读；按 Ctrl+P（macOS：Command+P）'
             '打开浏览器打印预览，可打印或另存为 PDF。</p></header>\n'
         )
+    image_policy = "data: 'self'" if bundle_images else "data:"
     policy = (
-        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+        f"default-src 'none'; img-src {image_policy}; style-src 'unsafe-inline'; "
         "script-src 'none'; connect-src 'none'; font-src 'none'; "
         "object-src 'none'; frame-src 'none'; media-src 'none'; "
         "base-uri 'none'; form-action 'none'"
@@ -220,34 +259,22 @@ def _document(title: str, body: str, navigation: str = "", manual: bool = False)
     )
 
 
-def export_html(
-    source: Path | Sequence[Path], output: Path, toc: bool = False,
-    title: str | None = None, manual: bool = False,
-) -> Path:
-    """按输入顺序导出 Markdown；manual 添加手册页首及缺少的篇章标题。"""
-    if title is not None:
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError("HTML 标题必须是非空字符串")
-        title = title.strip()
-    sources = [source] if isinstance(source, (str, PathLike)) else list(source)
-    if not sources:
-        raise ValueError("HTML 输入至少需要一个 Markdown 文件")
-    sources = [Path(path).expanduser().resolve() for path in sources]
-    output = Path(output).expanduser().resolve()
-    for path in sources:
-        if path.is_dir():
-            raise ValueError(f"HTML 输入必须是 Markdown 文件：{path}")
-        if not path.is_file():
-            raise ValueError(f"Markdown 源文件不存在：{path}")
-        if path == output or (output.exists() and path.samefile(output)):
-            raise ValueError("HTML 输出文件不能覆盖 Markdown 源文件")
-        if path.suffix.lower() not in MARKDOWN_SUFFIXES:
-            raise ValueError("HTML 源文件必须是 Markdown 文件")
-    if output.suffix.lower() not in {".html", ".htm"}:
-        raise ValueError("HTML 输出文件名必须以 .html 或 .htm 结尾")
-
+def _render_html_markup(
+    sources: list[Path], toc: bool, title: str | None, manual: bool,
+    bundle_images: dict[str, bytes] | None = None,
+) -> str:
     renderer = _make_markdown(locale="zh")
     renderer.options["html"] = False
+
+    def image_with_line(state, silent):
+        position = state.pos
+        parsed = _parse_image(state, silent)
+        if parsed and not silent:
+            state.tokens[-1].meta["source_line_offset"] = state.src.count("\n", 0, position)
+        return parsed
+
+    if bundle_images is not None:
+        renderer.inline.ruler.at("image", image_with_line)
 
     def link_close(tokens, index, _options, _env):
         note = '<span class="external-note">（外部链接）</span>' if tokens[index].meta.get("external") else ""
@@ -298,13 +325,42 @@ def export_html(
             local_targets = dict(targets)
             local_targets[path] = document_targets[index]
             _rewrite_document_links(document_tokens, path, local_targets)
-        _prepare_resources(document_tokens, path)
+        _prepare_resources(document_tokens, path, bundle_images)
         body = renderer.renderer.render(document_tokens, renderer.options, {})
         if document_targets:
             anchor = document_targets[index][0]
             body = f'<section id="{html.escape(anchor, quote=True)}">\n{body}</section>\n'
         bodies.append(body)
-    markup = _document(title, "".join(bodies), navigation, manual)
+    return _document(title, "".join(bodies), navigation, manual, bundle_images is not None)
+
+
+def export_html(
+    source: Path | Sequence[Path], output: Path, toc: bool = False,
+    title: str | None = None, manual: bool = False,
+) -> Path:
+    """按输入顺序导出 Markdown；manual 添加手册页首及缺少的篇章标题。"""
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("HTML 标题必须是非空字符串")
+        title = title.strip()
+    sources = [source] if isinstance(source, (str, PathLike)) else list(source)
+    if not sources:
+        raise ValueError("HTML 输入至少需要一个 Markdown 文件")
+    sources = [Path(path).expanduser().resolve() for path in sources]
+    output = Path(output).expanduser().resolve()
+    for path in sources:
+        if path.is_dir():
+            raise ValueError(f"HTML 输入必须是 Markdown 文件：{path}")
+        if not path.is_file():
+            raise ValueError(f"Markdown 源文件不存在：{path}")
+        if path == output or (output.exists() and path.samefile(output)):
+            raise ValueError("HTML 输出文件不能覆盖 Markdown 源文件")
+        if path.suffix.lower() not in MARKDOWN_SUFFIXES:
+            raise ValueError("HTML 源文件必须是 Markdown 文件")
+    if output.suffix.lower() not in {".html", ".htm"}:
+        raise ValueError("HTML 输出文件名必须以 .html 或 .htm 结尾")
+
+    markup = _render_html_markup(sources, toc, title, manual)
     temporary: Path | None = None
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -321,3 +377,49 @@ def export_html(
         if temporary is not None:
             temporary.unlink(missing_ok=True)
     return output
+
+
+def export_html_bundle(
+    source: Path, output_dir: Path, toc: bool = True,
+    title: str | None = None,
+) -> Path:
+    """将单篇 Markdown 导出至新建或空目录，包含 index.html 与本地图片。"""
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("HTML 标题必须是非空字符串")
+        title = title.strip()
+    source = Path(source).expanduser().resolve()
+    output_dir = Path(output_dir).expanduser().resolve()
+    if output_dir.exists() and not output_dir.is_dir():
+        raise ValueError(f"HTML 文档包输出路径必须是目录：{output_dir}")
+    if source.is_dir():
+        raise ValueError(f"HTML 输入必须是 Markdown 文件：{source}")
+    if not source.is_file():
+        raise ValueError(f"Markdown 源文件不存在：{source}")
+    if source.suffix.lower() not in MARKDOWN_SUFFIXES:
+        raise ValueError("HTML 源文件必须是 Markdown 文件")
+    if source.is_relative_to(output_dir):
+        raise ValueError("HTML 文档包输出目录不能覆盖 Markdown 源文件或其上级目录")
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise ValueError(f"HTML 文档包输出目录必须为空：{output_dir}")
+
+    images: dict[str, bytes] = {}
+    markup = _render_html_markup([source], toc, title, False, images)
+    stage: Path | None = None
+    try:
+        output_dir.parent.mkdir(parents=True, exist_ok=True)
+        stage = Path(tempfile.mkdtemp(prefix="doc-forge-html-bundle-", dir=output_dir.parent))
+        (stage / "index.html").write_text(markup, encoding="utf-8")
+        image_dir = stage / "_images"
+        image_dir.mkdir()
+        for image_name, image_bytes in images.items():
+            (image_dir / image_name).write_bytes(image_bytes)
+
+        stage.replace(output_dir)
+        stage = None
+    except OSError as error:
+        raise ValueError(f"无法写入 HTML 文档包：{output_dir}") from error
+    finally:
+        if stage is not None:
+            shutil.rmtree(stage, ignore_errors=True)
+    return output_dir / "index.html"

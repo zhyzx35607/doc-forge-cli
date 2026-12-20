@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""安装刚构建的 wheel，并验证正式 CLI 生成的离线站点。"""
+"""安装刚构建的 wheel，并验证正式 CLI 生成的离线站点和 HTML 文档包。"""
 
 from __future__ import annotations
 
@@ -127,6 +127,16 @@ def main() -> int:
         smoke_environment["PATH"] = str(cli.parent) + os.pathsep + smoke_environment.get("PATH", "")
         run(
             [sys.executable, str(ROOT / "scripts" / "smoke_offline_search.py")],
+            evidence,
+            smoke_environment,
+        )
+        run(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "smoke_offline_html_bundle.py"),
+                "--output-dir",
+                str(evidence / "offline-html-bundle"),
+            ],
             evidence,
             smoke_environment,
         )

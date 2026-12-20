@@ -6,6 +6,7 @@ __pycache__/
 *.py[cod]
 build/
 /dist
+/.artifacts/
 *.egg-info/
 
 # Temporary output from real browser smoke checks.
