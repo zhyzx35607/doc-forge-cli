@@ -641,7 +641,14 @@ doc-forge convert-batch examples/handbook --format html --out dist/handbook-html
 
 ### 链接检查
 
-已有的 `link-audit` 命令及其选项继续可用。用 `doc-forge link-audit 文档目录` 检查整个目录，或用 `doc-forge link-audit 文档.md` 检查单篇 Markdown。命令默认离线，添加 `--check-web` 可检查 HTTP(S) 网页链接。旧参数 `--skip-web` 与默认行为相同。
+发布前可使用 `link-audit` 检查单篇 Markdown，或递归扫描整个目录中的 `.md`、`.markdown` 和 `.mdown` 文件。命令检查相对文件路径、当前页标题锚点和跨文档标题锚点，并用 `源文件:行号` 定位失效目标及原因，不会修改源文档。
+
+```sh
+doc-forge link-audit docs/guide.md
+doc-forge link-audit docs/
+```
+
+命令默认离线，跳过外部 URL，不会发送网络请求。只有显式添加 `--check-web` 才会检查 HTTP(S) 网页链接。旧参数 `--skip-web` 与默认行为相同。
 
 - `terminal`（默认）和 `markdown` 只列出失效项。Markdown 表格包含源文件、行号、链接文本、目标、状态和原因。`--format html` 和 `--format json` 列出所有已检查的链接，加 `--only-failed` 可只保留失效项。
 - 默认输出到终端。`--output 文件路径` 将报告写入单独的文件。旧用法 `--report 报告.md` 可同时显示终端结果并导出 Markdown，与 `--output` 不能同时使用。
@@ -653,10 +660,10 @@ doc-forge convert-batch examples/handbook --format html --out dist/handbook-html
 uv run python examples/link_audit/smoke.py
 ```
 
-也可在已激活的虚拟环境中运行以下冒烟脚本，验证文件和目录检查、离线行为与退出码。
+也可在已激活的虚拟环境中运行以下冒烟脚本，用临时真实文档验证文件和目录检查、失效行号、离线行为与修复前后的退出码，结束后自动清理临时文档。
 
 ```sh
-python scripts/smoke_markdown_link_audit.py
+python scripts/smoke_link_audit.py
 python scripts/smoke_markdown_link_check.py
 ```
 

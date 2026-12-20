@@ -83,7 +83,7 @@ def _require_unchanged(documents: Path, before: dict[Path, bytes]) -> None:
 
 def main() -> int:
     cli = _find_cli()
-    with tempfile.TemporaryDirectory(prefix="doc-forge-markdown-link-audit-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="doc-forge-link-audit-") as temporary:
         documents = Path(temporary) / "docs"
         documents.mkdir()
         guide = documents / "guide.md"
@@ -94,7 +94,9 @@ def main() -> int:
             "[有效文件](guide.md)\n"
             "[有效锚点](guide.md#install)\n"
             "[失效文件](missing.md)\n"
-            "[失效锚点](guide.md#missing-section)\n",
+            "[失效锚点](guide.md#missing-section)\n"
+            "[当前页锚点](#link-audit)\n"
+            "[外部链接](https://example.invalid/guide)\n",
             encoding="utf-8",
         )
 
@@ -125,7 +127,9 @@ def main() -> int:
             "[有效文件](guide.md)\n"
             "[有效锚点](guide.md#install)\n"
             "[修复文件](missing.md)\n"
-            "[修复锚点](guide.md#install)\n",
+            "[修复锚点](guide.md#install)\n"
+            "[当前页锚点](#link-audit)\n"
+            "[外部链接](https://example.invalid/guide)\n",
             encoding="utf-8",
         )
         before = _snapshot(documents)

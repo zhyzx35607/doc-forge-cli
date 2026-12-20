@@ -341,17 +341,26 @@ def test_link_audit_cli_checks_one_file_or_recurses_into_subdirectories(tmp_path
     ]
 
     directory = subprocess.run(
-        ["doc-forge", "link-audit", str(tmp_path)],
+        ["doc-forge", "link-audit", str(tmp_path), "--format", "json"],
         text=True,
         capture_output=True,
         check=False,
     )
     assert directory.returncode == 1, directory.stdout + directory.stderr
-    assert "发现 6 个失效链接" in directory.stdout
-    assert "guides/index.markdown:6" in directory.stdout
-    assert "target.mdown#不存在" in directory.stdout
-    assert "guides/target.mdown:2" in directory.stdout
-    assert "sibling.md" in directory.stdout
+    directory_results = _json_issues(directory.stdout)
+    assert [
+        (row["path"], row["line"], unquote(str(row["url"])), row["reason"])
+        for row in directory_results
+    ] == [
+        ("guides/index.markdown", 2, "#概览", None),
+        ("guides/index.markdown", 2, "target.mdown#安装", None),
+        ("guides/index.markdown", 4, "#缺少小节", "标题锚点不存在"),
+        ("guides/index.markdown", 5, "缺图.png", "目标文件不存在"),
+        ("guides/index.markdown", 6, "target.mdown#不存在", "标题锚点不存在"),
+        ("guides/index.markdown", 14, "缺少.md", "目标文件不存在"),
+        ("guides/index.markdown", 17, "说明.md", "目标文件不存在"),
+        ("guides/target.mdown", 2, "sibling.md", "目标文件不存在"),
+    ]
 
 
 def test_link_audit_checks_relative_files_and_heading_anchors(tmp_path: Path) -> None:
