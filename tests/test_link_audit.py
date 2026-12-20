@@ -390,6 +390,24 @@ def test_link_audit_checks_relative_files_and_heading_anchors(tmp_path: Path) ->
     assert [issue.reason for issue in issues] == ["目标文件不存在", "标题锚点不存在"]
 
 
+def test_link_audit_accepts_generated_chinese_toc_anchors(tmp_path: Path) -> None:
+    from doc_forge.heading_index import insert_toc, render_toc
+
+    source = tmp_path / "指南.md"
+    markdown = (
+        "# 交付指南\n\n"
+        "<!-- doc-forge:toc:start -->\n\n旧目录\n\n"
+        "<!-- doc-forge:toc:end -->\n\n"
+        "## 安装：准备环境\n\n## 安装步骤\n\n## 安装步骤\n"
+    )
+    toc = render_toc(markdown)
+    source.write_text(insert_toc(markdown, toc), encoding="utf-8")
+
+    assert "[安装：准备环境](#安装准备环境)" in toc
+    assert "[安装步骤](#安装步骤-1)" in toc
+    assert scan_links(source) == []
+
+
 def test_link_audit_reports_unparseable_targets_and_ignores_code_blocks_and_external_links(
     tmp_path: Path,
 ) -> None:

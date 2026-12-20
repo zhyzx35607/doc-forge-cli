@@ -89,15 +89,25 @@ def _slug(text: str) -> str:
     # including mixed-script headings such as ``第 1 章``. Decomposable Latin
     # letters keep the existing ASCII slugs (for example, ``Résumé`` -> ``resume``).
     value: list[str] = []
+    pending_space = False
     for character in unicodedata.normalize("NFKC", text).casefold():
         decomposed = unicodedata.normalize("NFKD", character)
         ascii_character = decomposed.encode("ascii", "ignore").decode()
         if ascii_character and ascii_character.isalnum():
+            if pending_space and value:
+                value.append("-")
             value.append(ascii_character)
+            pending_space = False
         elif unicodedata.category(character)[0] in {"L", "N"}:
+            if pending_space and value:
+                value.append("-")
             value.append(character)
-        else:
-            value.append("-")
+            pending_space = False
+        elif character == "-":
+            value.append(character)
+            pending_space = False
+        elif character.isspace():
+            pending_space = bool(value)
     return re.sub(r"-+", "-", "".join(value)).strip("-") or "section"
 
 

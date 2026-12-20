@@ -59,6 +59,8 @@ jobs:
         env:
           PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 180000
       - run: uv run pytest
+      - name: 检查 Markdown 目录写回与锚点同步
+        run: uv run python scripts/smoke_toc_sync.py
       - name: 检查 Markdown 单页 HTML 导出
         run: uv run python scripts/smoke_markdown_html_export.py
       - name: 检查多篇 Markdown 离线阅读站

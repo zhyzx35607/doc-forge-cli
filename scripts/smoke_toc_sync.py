@@ -20,10 +20,22 @@ SUFFIX_TEXT = "这是目录外的结尾正文。"
 FENCED_HEADINGS = """```markdown
 # 代码块中的伪标题
 ## 安装步骤
+[代码块中的伪链接](#不存在的代码标题)
 ```"""
+OLD_TOC = """## 旧目录伪标题
+
+[旧目录中的伪链接](#不存在的旧目录标题)"""
 FIXTURE = f"""# 产品交付指南
 
 {PREFIX_TEXT}
+
+{TOC_START}
+
+{OLD_TOC}
+
+{TOC_END}
+
+## 安装：准备环境
 
 ## 安装步骤
 
@@ -121,6 +133,12 @@ def _managed_toc(markdown: str) -> str:
     return markdown[start : end + len(TOC_END)]
 
 
+def _outside_managed_toc(markdown: str) -> tuple[str, str]:
+    start = markdown.index(TOC_START)
+    end = markdown.index(TOC_END, start) + len(TOC_END)
+    return markdown[:start], markdown[end:]
+
+
 def main() -> int:
     executable = _find_cli()
 
@@ -128,7 +146,8 @@ def main() -> int:
         work = Path(temporary)
         markdown_path = work / "嵌套" / "交付文档" / "产品交付指南.md"
         markdown_path.parent.mkdir(parents=True)
-        markdown_path.write_bytes(FIXTURE.encode("utf-8"))
+        original = FIXTURE.replace("\n", "\r\n")
+        markdown_path.write_bytes(original.encode("utf-8"))
 
         toc_command = ("toc", str(markdown_path), "--in-place")
         before_first = markdown_path.read_bytes()
@@ -147,9 +166,21 @@ def main() -> int:
         )
 
         updated = after_first.decode("utf-8")
+        original_outside = _outside_managed_toc(original)
+        updated_outside = _outside_managed_toc(updated)
+        _require(
+            updated_outside == original_outside,
+            "目录标记区域外的正文或换行内容被改写。",
+        )
+        _require(
+            after_first.count(b"\n") == after_first.count(b"\r\n"),
+            "写回后文档不再保持 CRLF 换行风格。",
+        )
+
         toc = _managed_toc(updated)
         expected_toc_lines = (
             "- [产品交付指南](#产品交付指南)",
+            "  - [安装：准备环境](#安装准备环境)",
             "  - [安装步骤](#安装步骤)",
             "    - [准备环境](#准备环境)",
             "  - [安装步骤](#安装步骤-1)",
@@ -159,9 +190,24 @@ def main() -> int:
         )
         for line in expected_toc_lines:
             _require(line in toc, f"托管目录缺少预期行：{line}")
-        _require("代码块中的伪标题" not in toc, "代码块中的伪标题错误地进入了托管目录")
+        for excluded_text in (
+            "代码块中的伪标题",
+            "旧目录伪标题",
+            "旧目录中的伪链接",
+            "不存在的代码标题",
+            "不存在的旧目录标题",
+        ):
+            _require(excluded_text not in toc, f"排除内容错误地进入托管目录：{excluded_text}")
 
-        for title in ("产品交付指南", "安装步骤", "准备环境", "验收清单", "发布说明", "交付包"):
+        for title in (
+            "产品交付指南",
+            "安装：准备环境",
+            "安装步骤",
+            "准备环境",
+            "验收清单",
+            "发布说明",
+            "交付包",
+        ):
             _require(title in updated, f"写回后的文档缺少中文标题：{title}")
 
         _require(updated.count(TOC_START) == 1, "写回后的文档包含多个目录开始标记")
@@ -171,6 +217,27 @@ def main() -> int:
         _require(FENCED_HEADINGS in updated, "代码块中的伪标题正文被改写或删除")
 
         _run_cli(executable, "link-audit", str(markdown_path), cwd=ROOT)
+
+        unmarked_path = work / "没有目录标记.md"
+        unmarked = "# 未标记文档\r\n\r\n## 中文标题\r\n\r\n正文保持原样。\r\n"
+        unmarked_bytes = unmarked.encode("utf-8")
+        unmarked_path.write_bytes(unmarked_bytes)
+        missing_marker_result = _run_cli(
+            executable,
+            "toc",
+            str(unmarked_path),
+            "--in-place",
+            cwd=ROOT,
+            expected=2,
+        )
+        _require(
+            "未找到成对的 Doc Forge 目录标记" in missing_marker_result.stderr,
+            "无标记写回失败时没有给出中文标记提示。",
+        )
+        _require(
+            unmarked_path.read_bytes() == unmarked_bytes,
+            "没有目录标记时，--in-place 改动了原文件。",
+        )
 
     print("TOC 同步冒烟验证通过，目录写回幂等且链接审计成功。")
     return 0

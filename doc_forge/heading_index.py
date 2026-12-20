@@ -162,6 +162,11 @@ def render_toc(
             index += 1
 
     visible = [heading for heading in headings if heading[0] <= max_depth]
+    visible = [
+        heading
+        for heading in visible
+        if any(character.isalnum() for character in heading[1])
+    ]
     if not visible:
         raise ValueError(f"文档中没有可显示的 1 至 {max_depth} 级标题")
 
