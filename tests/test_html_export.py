@@ -11,7 +11,7 @@ from urllib.parse import quote, unquote, unquote_to_bytes, urlsplit
 
 import pytest
 
-from doc_forge.html_export import export_html
+from doc_forge.html_export import export_html, export_html_bundle
 
 
 @dataclass
@@ -711,3 +711,211 @@ def test_html_cli_reports_failures_without_damaging_source(tmp_path: Path, failu
     if failure == "缺少图片":
         assert "图片" in result.stderr
         assert not output.exists()
+
+
+def test_html_bundle_copies_encoded_images_without_basename_collisions(tmp_path: Path) -> None:
+    source_dir = tmp_path / "原始资料"
+    images = [source_dir / name / "路线 图.svg" for name in ("图片 一", "图片 二")]
+    for index, image in enumerate(images, start=1):
+        image.parent.mkdir(parents=True)
+        image.write_text(
+            f'<svg xmlns="http://www.w3.org/2000/svg"><title>插图 {index}</title></svg>',
+            encoding="utf-8",
+        )
+    source = source_dir / "图文手册.md"
+    image_urls = [quote(image.relative_to(source_dir).as_posix()) for image in images]
+    source.write_text(
+        f"# 中文图册\n\n![第一张]({image_urls[0]})\n\n"
+        f"![第二张]({image_urls[1]})\n\n![重复第一张]({image_urls[0]})\n",
+        encoding="utf-8",
+    )
+    source_bytes = source.read_bytes()
+    image_bytes = [image.read_bytes() for image in images]
+    output_dir = tmp_path / "交付目录"
+
+    result = export_html_bundle(source, output_dir, title="中文 <图册>")
+
+    assert result == output_dir / "index.html"
+    assert source.read_bytes() == source_bytes
+    assert [image.read_bytes() for image in images] == image_bytes
+    assert {path.name for path in output_dir.iterdir()} == {"index.html", "_images"}
+    assert len(list((output_dir / "_images").iterdir())) == 2
+    relocated = tmp_path / "迁移后的图册"
+    output_dir.rename(relocated)
+    source.unlink()
+    for image in images:
+        image.unlink()
+    page = _read_document(relocated / "index.html")
+    assert page.tagged("nav")
+    assert [element.text for element in page.tagged("title")] == ["中文 <图册>"]
+    sources = [element.attrs.get("src") or "" for element in page.tagged("img")]
+    assert len(sources) == 3 and sources[0] == sources[2] and sources[0] != sources[1]
+    assert all(href.startswith("_images/") and not urlsplit(href).scheme for href in sources)
+    assert [(relocated / unquote(href)).read_bytes() for href in sources] == [
+        image_bytes[0], image_bytes[1], image_bytes[0],
+    ]
+    policy = next(
+        element.attrs.get("content") or "" for element in page.tagged("meta")
+        if element.attrs.get("http-equiv") == "Content-Security-Policy"
+    )
+    assert "img-src data: 'self'" in policy
+    assert "script-src 'none'" in policy and "connect-src 'none'" in policy
+
+
+def test_html_bundle_keeps_data_images_and_labels_remote_images(tmp_path: Path) -> None:
+    source = tmp_path / "外部图片.md"
+    image_url = "data:image/png;base64,iVBORw0KGgo="
+    source.write_text(
+        f"# 图片\n\n![内嵌]({image_url})\n\n![网络](https://example.org/image.png)\n",
+        encoding="utf-8",
+    )
+
+    output = export_html_bundle(source, tmp_path / "图册", toc=False)
+
+    page = _read_document(output)
+    assert not page.tagged("nav")
+    assert [image.attrs.get("src") for image in page.tagged("img")] == [image_url]
+    assert not list((output.parent / "_images").iterdir())
+    assert "外部图片，需联网查看" in page.tagged("body")[0].text
+    assert not any(
+        urlsplit(element.attrs.get("src") or "").scheme in {"http", "https"}
+        for element in page.elements
+    )
+
+
+@pytest.mark.parametrize(
+    ("markdown", "line"),
+    [
+        ("正文\n![缺图](missing.svg)\n", 2),
+        ("第一行\n第二行\n![缺图](missing.svg)\n", 3),
+        ("正文  \n![缺图](missing.svg)\n", 2),
+        ("正文\\\n![缺图](missing.svg)\n", 2),
+        ("正文\n![缺图][asset]\n\n[asset]: missing.svg\n", 2),
+        ("正文\\\n![缺图][asset]\n\n[asset]: missing.svg\n", 2),
+        ("`跨\n行代码` ![缺图](missing.svg)\n", 2),
+        ("![跨\n行说明](existing.svg)\n![缺图](missing.svg)\n", 3),
+        ("正文\n[![缺图](missing.svg)](https://example.org)\n", 2),
+    ],
+    ids=["软换行", "第三行", "空格硬换行", "反斜线硬换行", "引用式", "硬换行引用式", "多行代码", "多行说明", "链接内图片"],
+)
+def test_html_bundle_reports_actual_missing_image_reference_line(
+    tmp_path: Path, markdown: str, line: int,
+) -> None:
+    source = tmp_path / "缺图说明.md"
+    source.write_text(markdown, encoding="utf-8")
+    image = tmp_path / "existing.svg"
+    image.write_bytes(b"<svg/>")
+    output_dir = tmp_path / "尚未生成" / "图册"
+
+    with pytest.raises(ValueError) as diagnostic:
+        export_html_bundle(source, output_dir)
+
+    assert f"{source}:{line}:" in str(diagnostic.value)
+    assert "missing.svg" in str(diagnostic.value)
+    assert source.read_text(encoding="utf-8") == markdown
+    assert image.read_bytes() == b"<svg/>"
+    assert not output_dir.parent.exists()
+    assert set(tmp_path.iterdir()) == {source, image}
+
+
+@pytest.mark.parametrize(
+    "destination", ["源文件", "源文件目录", "共同祖先目录", "图片文件", "图片目录"],
+)
+def test_html_bundle_rejects_source_or_image_overwrite_without_changes(
+    tmp_path: Path, destination: str,
+) -> None:
+    source = tmp_path / "原稿" / "说明.md"
+    source.parent.mkdir()
+    image = tmp_path / "素材" / "示例.svg"
+    image.parent.mkdir()
+    image.write_bytes(b"<svg/>")
+    source.write_text("# 保留原稿\n\n![示例](../素材/示例.svg)\n", encoding="utf-8")
+    destinations = {
+        "源文件": source,
+        "源文件目录": source.parent,
+        "共同祖先目录": tmp_path,
+        "图片文件": image,
+        "图片目录": image.parent,
+    }
+    original_files = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    original_paths = set(tmp_path.rglob("*"))
+
+    with pytest.raises(ValueError):
+        export_html_bundle(source, destinations[destination])
+
+    assert {path: path.read_bytes() for path in original_files} == original_files
+    assert set(tmp_path.rglob("*")) == original_paths
+
+
+def test_html_bundle_refuses_nonempty_output_without_removing_user_files(tmp_path: Path) -> None:
+    source = tmp_path / "原稿.md"
+    source.write_text("# 保留现有交付\n", encoding="utf-8")
+    output_dir = tmp_path / "已有图册"
+    image_dir = output_dir / "_images"
+    image_dir.mkdir(parents=True)
+    existing = {
+        output_dir / "index.html": b"original HTML",
+        image_dir / "unused-user-image.svg": b"<svg/>",
+        output_dir / "用户笔记.txt": "不能删除的个人笔记".encode(),
+    }
+    for path, contents in existing.items():
+        path.write_bytes(contents)
+
+    with pytest.raises(ValueError, match="输出目录必须为空"):
+        export_html_bundle(source, output_dir)
+
+    assert {path: path.read_bytes() for path in output_dir.rglob("*") if path.is_file()} == existing
+    assert set(tmp_path.iterdir()) == {source, output_dir}
+
+
+def test_html_bundle_accepts_empty_output_directory(tmp_path: Path) -> None:
+    source = tmp_path / "原稿.md"
+    source.write_text("# 可用空目录\n", encoding="utf-8")
+    output_dir = tmp_path / "空目录"
+    output_dir.mkdir()
+
+    output = export_html_bundle(source, output_dir)
+
+    assert output.is_file()
+    assert {path.name for path in output_dir.iterdir()} == {"index.html", "_images"}
+
+
+@pytest.mark.parametrize("existing_empty_output", [False, True], ids=["新目录", "空目录"])
+@pytest.mark.parametrize("failure", ["图片写入", "发布"])
+def test_html_bundle_cleans_staging_after_write_or_publication_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing_empty_output: bool, failure: str,
+) -> None:
+    source = tmp_path / "原稿.md"
+    source.write_text("# 图片\n\n![图](image.svg)\n", encoding="utf-8")
+    image = tmp_path / "image.svg"
+    image.write_bytes(b"<svg/>")
+    output_dir = tmp_path / "图册"
+    if existing_empty_output:
+        output_dir.mkdir()
+    original_write_bytes = Path.write_bytes
+    original_replace = Path.replace
+
+    def fail_image_write(path: Path, contents: bytes) -> int:
+        if path.parent.name == "_images":
+            raise OSError("模拟图片写入失败")
+        return original_write_bytes(path, contents)
+
+    def fail_publication(path: Path, target: Path) -> Path:
+        if path.name.startswith("doc-forge-html-bundle-"):
+            raise OSError("模拟发布失败")
+        return original_replace(path, target)
+
+    if failure == "图片写入":
+        monkeypatch.setattr(Path, "write_bytes", fail_image_write)
+    else:
+        monkeypatch.setattr(Path, "replace", fail_publication)
+
+    with pytest.raises(ValueError, match="无法写入 HTML 文档包"):
+        export_html_bundle(source, output_dir)
+
+    assert source.read_text(encoding="utf-8") == "# 图片\n\n![图](image.svg)\n"
+    assert image.read_bytes() == b"<svg/>"
+    assert output_dir.exists() is existing_empty_output
+    if output_dir.exists():
+        assert not list(output_dir.iterdir())
+    assert set(tmp_path.iterdir()) == {source, image} | ({output_dir} if existing_empty_output else set())

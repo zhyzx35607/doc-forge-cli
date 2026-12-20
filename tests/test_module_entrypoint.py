@@ -43,6 +43,15 @@ def test_module_entrypoint_shows_image_alt_check_help_in_chinese() -> None:
     assert "递归检查文档目录" in result.stdout
 
 
+def test_module_entrypoint_shows_html_bundle_help_in_chinese() -> None:
+    result = run_module("html", "--help")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "用法：doc-forge html" in result.stdout
+    assert "--bundle" in result.stdout
+    assert "文档包/index.html" in result.stdout
+
+
 def test_module_entrypoint_check_links_reports_failures_and_passes_after_repairs(
     tmp_path: Path,
 ) -> None:

@@ -219,18 +219,37 @@ nested/chapter.markdown:1  ../assets/blank.svg
 ```sh
 demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-html.XXXXXX")"
 doc-forge html examples/offline_html/离线交付指南.md --out "$demo_dir/离线交付指南.html"
-printf '生成文件：%s\n' "$demo_dir/离线交付指南.html"
+delivery_dir="$demo_dir/交付"
+mkdir -p "$delivery_dir"
+cp "$demo_dir/离线交付指南.html" "$delivery_dir/"
+printf '交付文件：%s\n' "$delivery_dir/离线交付指南.html"
 ```
 
 输入支持 `.md`、`.markdown` 和 `.mdown` 文件，或包含这些文件的单个文档目录；文件内容须为非空的 UTF-8 Markdown。用 `--out`、`--output` 或 `-o` 指定 `.html` 或 `.htm` 输出。只有单个 Markdown 文件时可以省略输出路径，命令会在源文件旁生成同名 `.html` 文件。输入多篇或整个目录时须指定输出路径。
 
-有标题时，命令默认在正文前生成可点击的目录。可显式传入 `--toc`，或用 `--no-toc` 关闭目录。双击生成的 HTML 即可离线阅读中文正文、代码块和表格，并查看已内嵌的本地图片。分享时只需复制这一份 HTML 文件。
+有标题时，命令默认在正文前生成可点击的目录。可显式传入 `--toc`，或用 `--no-toc` 关闭目录。双击生成的 HTML 即可离线阅读中文正文、代码块和表格，并查看已内嵌的本地图片。示例将单个 HTML 复制到交付目录；分享时只需交付这一份文件，无需附带 Markdown 或图片目录。
 
 源文件缺失、内容为空或全是空白、文件格式无效、本地图片缺失、输出指向任一源文件或无法写入时，命令向标准错误打印中文原因并返回 `2`。命令只读取 Markdown，并在完整生成 HTML 后才写入目标路径。成功时返回 `0`。
 
 Markdown 中的原始 HTML 按文本展示，页面使用内嵌样式。HTTP(S) 外链保留原地址并附中文提示，点击才会访问。
 
 HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。 [单篇离线 HTML 示例](examples/offline_html/README.md)
+
+#### 单篇 Markdown 导出为离线 HTML 文档包
+
+若希望将 HTML 页面和本地图片作为一个可复制的目录交付，可使用 `--bundle`。该模式只接受单篇 Markdown 文件，并且必须用 `--out` 指定新建或空的输出目录，不会覆盖已有目录中的交付文件或个人笔记：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-html-bundle.XXXXXX")"
+bundle_dir="$demo_dir/离线交付包"
+doc-forge html examples/offline_html/离线交付指南.md --bundle --out "$bundle_dir"
+delivery_dir="$demo_dir/交付"
+mkdir -p "$delivery_dir"
+cp -R "$bundle_dir" "$delivery_dir/"
+printf '用浏览器打开：%s\n' "$delivery_dir/离线交付包/index.html"
+```
+
+输出目录包含入口页面 `index.html` 和保存本地图片的 `_images/` 子目录。图片引用按源 Markdown 文件所在目录解析，沿用单文件 HTML 导出的本地文件访问范围，支持中文文件名、带空格路径和不同目录下的同名图片。页面中的图片使用相对路径，源 Markdown 与图片不会被修改；交付时应复制整个文档包目录，保留 `index.html` 与 `_images/` 的相对位置。接收者双击 `index.html` 即可离线阅读，无需安装 Doc Forge 或启动服务器。HTTP(S) 远程图片不会下载到包内，离线时无法查看；缺失的本地图片会报告源文件、行号和图片引用，并停止导出，不会留下不完整文档包。
 
 #### 多篇 Markdown 合并为一个 HTML
 
@@ -912,7 +931,7 @@ doc-forge link-audit "$demo_root"
 - [Markdown 文件迁移示例与说明](examples/document_move/README.md)
 - [Markdown 代码片段同步示例与说明](examples/code-snippets/README.md)
 
-Markdown 文档中的相对链接和图片会随所选导出方式处理；需要离线交付的素材请保存在源文档目录中。站点构建完成后请整体复制输出目录，以保留页面依赖的样式、脚本、图片和搜索数据。`doc-forge html` 会内嵌本地图片，只需复制生成的 HTML 文件。
+Markdown 文档中的相对链接和图片会随所选导出方式处理；需要离线交付的素材请保存在源文档目录中。站点构建完成后请整体复制输出目录，以保留页面依赖的样式、脚本、图片和搜索数据。`doc-forge html` 默认内嵌本地图片，只需复制生成的 HTML 文件；使用 `--bundle` 时则须整体复制文档包目录。
 
 ## 开发与测试
 
