@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>运维手册 · 输入 中文示例</title>
+  <link rel="stylesheet" href="./_offline_site/offline-site.css">
+  <script src="./_offline_site/search-index.js" defer></script>
+  <script src="./_offline_site/offline-site.js" defer></script>
+</head>
+<body data-site-root="./">
+  <a class="skip-link" href="#reading-content">跳到正文</a>
+  <header class="topbar">
+    <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">▤</span><span>输入 中文示例</span></a>
+    <div class="search-box" role="search">
+      <span class="search-icon" aria-hidden="true"></span>
+      <label class="visually-hidden" for="site-search">搜索全部文档</label>
+      <input id="site-search" type="search" placeholder="搜索中英文文档、段落…" autocomplete="off" spellcheck="false" aria-controls="search-panel" aria-expanded="false" aria-keyshortcuts="/">
+      <kbd aria-hidden="true">/</kbd>
+    </div>
+    <span class="offline-label"><span aria-hidden="true"></span>离线阅读</span>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <details class="document-tree" open>
+        <summary>文档目录<span class="tree-toggle" aria-hidden="true">⌄</span></summary>
+        <nav class="tree" aria-label="文档目录"><ul><li><a href="index.html">项目阅读手册</a></li><li><a href="%E5%85%A5%E9%97%A8%20%E6%8C%87%E5%8D%97.html">入门指南</a></li><li><a href="%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.html" aria-current="page">运维手册</a></li></ul></nav>
+      </details>
+      <p class="sidebar-note">资料在本地，随时都能阅读。</p>
+    </aside>
+    <main id="reading-content" class="content" tabindex="-1">
+      <div class="page-context"><a href="./index.html">文档</a><span aria-hidden="true">/</span><span>运维手册</span></div>
+      <article class="markdown-body"><h1 id="运维手册">运维手册<a class="heading-anchor" href="#%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C" aria-label="跳转到此标题">#</a></h1><p>本手册用于确认资料在复制、解压和交接后仍然完整。先区分源 Markdown 与生成站点：前者用于修改内容，后者用于直接阅读，二者应保存在不同目录中。</p>
+<h2 id="故障排查">故障排查<a class="heading-anchor" href="#%E6%95%85%E9%9A%9C%E6%8E%92%E6%9F%A5" aria-label="跳转到此标题">#</a></h2><p>离线检索使用站点目录内的页面和索引，移动目录后仍可搜索。若复制后没有结果，请先从新目录打开首页，确认页面、脚本和索引都来自同一次构建，而不是继续使用旧目录中已经打开的标签页。</p>
+<p>按以下顺序检查，可以避免把目录不完整误认为网络问题：</p>
+<ol>
+<li>确认压缩包已经完整解压，且首页旁仍有其它页面和资源目录。</li>
+<li>关闭旧标签页，从新目录中的 <code>index.html</code> 重新开始阅读。</li>
+<li>通过首页正文链接打开“入门指南”，核对文件名中的空格没有被改动。</li>
+<li>查看阅读流程图，确认中文路径的图片可以显示。</li>
+<li>搜索本节第一段中的完整正文短语，核对命中摘要并点击结果。</li>
+</ol>
+<p>如果正文链接失效，请检查是否手动重命名了生成的页面。文档间链接和搜索索引都在构建时确定；只修改输出文件名会使两者不同步。应回到源目录修改 Markdown，再重新生成完整站点。</p>
+<p>如果搜索结果与刚修改的原文不一致，请确认维护者已经重新构建，并把新生成的全部文件一起交付。单独替换一个页面不会同步更新正文索引，也可能留下旧的章节链接。</p>
+<p>如果图片不显示，请检查复制时是否漏掉 <code>assets</code> 目录，或把图片移到了其它位置。本示例使用本地图片，不需要额外下载；不要通过联网刷新来掩盖缺失文件，应恢复完整目录后再检查。</p>
+<p>排查时请记录打开的首页位置、页面标题、输入的词组和实际看到的结果。把这些信息交给维护者，比只描述“搜索不好用”更容易复现问题。确认恢复后，再从复制目录重复一次正文搜索与结果跳转。</p>
+<p>需要重新执行交付检查时，打开<a href="%E5%85%A5%E9%97%A8%20%E6%8C%87%E5%8D%97.html#%E4%BA%A4%E4%BB%98%E5%90%8C%E4%BA%8B">交付同事</a>；也可以<a href="index.html#%E6%96%87%E6%A1%A3%E7%9B%AE%E5%BD%95">返回文档目录</a>。</p>
+</article>
+      <footer class="page-footer"><span>离线文档 · 本地生成</span><a href="#reading-content">返回顶部 <span aria-hidden="true">↑</span></a></footer>
+    </main>
+    <aside class="page-outline">
+      <div class="outline-heading">本页内容</div>
+      <nav class="toc" aria-label="页内导航"><ul><li data-level="1"><a href="#%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C">运维手册</a></li><li data-level="2"><a href="#%E6%95%85%E9%9A%9C%E6%8E%92%E6%9F%A5">故障排查</a></li></ul></nav>
+    </aside>
+  </div>
+  <section id="search-panel" class="search-panel" aria-label="搜索结果" hidden>
+    <div class="search-panel-head"><p id="search-status" role="status" aria-live="polite">输入关键词，搜索全部文档。</p><button id="search-close" type="button" aria-label="关闭搜索结果">关闭 <kbd>Esc</kbd></button></div>
+    <ol id="search-results" class="search-results"></ol>
+    <p id="search-empty" class="search-empty">支持中英文关键词，结果可直接跳到对应段落。</p>
+  </section>
+  <div id="search-backdrop" class="search-backdrop" hidden></div>
+  <noscript><p class="noscript-note">启用 JavaScript 后可以搜索；文档目录和正文链接仍可直接使用。</p></noscript>
+</body>
+</html>

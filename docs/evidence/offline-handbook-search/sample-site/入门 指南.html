@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>入门指南 · 输入 中文示例</title>
+  <link rel="stylesheet" href="./_offline_site/offline-site.css">
+  <script src="./_offline_site/search-index.js" defer></script>
+  <script src="./_offline_site/offline-site.js" defer></script>
+</head>
+<body data-site-root="./">
+  <a class="skip-link" href="#reading-content">跳到正文</a>
+  <header class="topbar">
+    <a class="brand" href="./index.html"><span class="brand-mark" aria-hidden="true">▤</span><span>输入 中文示例</span></a>
+    <div class="search-box" role="search">
+      <span class="search-icon" aria-hidden="true"></span>
+      <label class="visually-hidden" for="site-search">搜索全部文档</label>
+      <input id="site-search" type="search" placeholder="搜索中英文文档、段落…" autocomplete="off" spellcheck="false" aria-controls="search-panel" aria-expanded="false" aria-keyshortcuts="/">
+      <kbd aria-hidden="true">/</kbd>
+    </div>
+    <span class="offline-label"><span aria-hidden="true"></span>离线阅读</span>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <details class="document-tree" open>
+        <summary>文档目录<span class="tree-toggle" aria-hidden="true">⌄</span></summary>
+        <nav class="tree" aria-label="文档目录"><ul><li><a href="index.html">项目阅读手册</a></li><li><a href="%E5%85%A5%E9%97%A8%20%E6%8C%87%E5%8D%97.html" aria-current="page">入门指南</a></li><li><a href="%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.html">运维手册</a></li></ul></nav>
+      </details>
+      <p class="sidebar-note">资料在本地，随时都能阅读。</p>
+    </aside>
+    <main id="reading-content" class="content" tabindex="-1">
+      <div class="page-context"><a href="./index.html">文档</a><span aria-hidden="true">/</span><span>入门指南</span></div>
+      <article class="markdown-body"><h1 id="入门指南">入门指南<a class="heading-anchor" href="#%E5%85%A5%E9%97%A8%E6%8C%87%E5%8D%97" aria-label="跳转到此标题">#</a></h1><p>这份指南面向第一次接收项目资料的同事。生成后的阅读站只是一组本地文件，可以保存在电脑、移动硬盘或团队交付介质中。阅读前先确认目录完整，再根据任务选择章节。</p>
+<h2 id="本地阅读">本地阅读<a class="heading-anchor" href="#%E6%9C%AC%E5%9C%B0%E9%98%85%E8%AF%BB" aria-label="跳转到此标题">#</a></h2><p>离线检索直接读取随站点保存的正文索引，中文词组无需联网。打开首页后，在顶部搜索框输入文档中的词组，就能看到所属页面、章节名称和命中摘要；点击结果后会进入对应正文，而不是只筛选文件名。</p>
+<p>先从文件管理器打开生成目录中的 <code>index.html</code>。请保留旁边的页面、资源目录和图片，不要把首页单独拖到桌面。浏览器地址以 <code>file://</code> 开头时，仍可使用文件树、页内目录和本地搜索，无需启动服务。</p>
+<p>阅读一份新资料时，建议先浏览文档目录，了解每页负责的问题，再打开与当前任务相关的正文。左侧文件树负责切换文档，右侧标题目录负责定位本页章节，两者都使用本地相对链接。</p>
+<p>搜索时可以直接复制正文中的短语，不必先整理标签。结果中的摘要用于区分同一词语在不同章节中的含义；请先看所属页面和章节，再点击最接近当前问题的一条结果。关闭搜索面板后，可以继续阅读附近的解释。</p>
+<p>如果只记得两个关键词，也可以用空格分隔后一起输入。所有关键词都需要出现在同一命中章节中，但不必在原文中连续排列。没有结果时，先缩短词组，再检查是否输入了不必要的标点或空格。</p>
+<p><img src="assets/%E9%98%85%E8%AF%BB%E6%B5%81%E7%A8%8B.svg" alt="整理文档、生成阅读站、检查页面并完整交付"></p>
+<p>按照下列顺序完成第一次阅读检查：</p>
+<ol>
+<li>从首页打开本页，确认标题为“入门指南”，正文没有乱码。</li>
+<li>点击页内目录中的“本地阅读”，确认浏览器定位到当前章节。</li>
+<li>在搜索框输入上方正文中的完整中文词组，核对摘要与正文是否一致。</li>
+<li>点击搜索结果，确认目标章节出现在页面中，而不是停留在文档顶部。</li>
+<li>返回首页，再打开“运维手册”，确认跨文档链接可正常使用。</li>
+<li>查看本页流程图，确认中文文件名的本地图片随目录一同保留。</li>
+</ol>
+<p>阅读过程中的疑问请记录为具体问题，例如“哪一步缺少输入文件”“哪张图片不够清楚”，并附上页面标题和章节名称。这样维护者即使没有收到你的浏览器历史，也能直接找到需要更新的内容。</p>
+<p>源 Markdown 更新后，需要由维护者重新构建阅读站。浏览器中的搜索内容来自生成时保存的索引，不会自动读取源文件，也不会向远程服务请求新版本。接收新目录后，请关闭旧页面，再从新目录首页重新打开。</p>
+<p>完成以上检查后，再阅读下一节的交付步骤。如果页面、图片或结果跳转不符合预期，可先查看<a href="%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.html#%E6%95%85%E9%9A%9C%E6%8E%92%E6%9F%A5">故障排查</a>，确认问题发生在源资料、构建目录还是复制环节。</p>
+<h2 id="交付同事">交付同事<a class="heading-anchor" href="#%E4%BA%A4%E4%BB%98%E5%90%8C%E4%BA%8B" aria-label="跳转到此标题">#</a></h2><p>交付前请用离线检索再次核对常用正文词组，确认接收者能从摘要跳转到需要的章节。验收不应只看首页能否打开，还要包含跨页面链接、中文路径、本地图片和具体章节定位。</p>
+<p>把完整生成目录复制到一个新的位置，再从新位置打开 <code>index.html</code>。不要依赖原目录的浏览器标签页，也不要只复制 HTML 文件；样式、脚本、搜索索引和图片都是交付内容的一部分。</p>
+<p>建议在交付说明中写明资料名称、更新时间、首页位置和负责维护的同事。若使用压缩包传递，请提醒接收者先完整解压，再打开首页；不要直接在压缩软件的临时预览窗口中检查搜索和图片。</p>
+<table>
+<thead>
+<tr>
+<th>检查项目</th>
+<th>交付前的确认方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文档齐全</td>
+<td>从首页逐项打开目录中的文档，核对页面标题。</td>
+</tr>
+<tr>
+<td>正文可查</td>
+<td>搜索一段正文短语，检查摘要和章节跳转。</td>
+</tr>
+<tr>
+<td>图片完整</td>
+<td>查看阅读流程图，确认没有缺失资源提示。</td>
+</tr>
+<tr>
+<td>目录可移动</td>
+<td>从复制后的目录重新打开首页并重复阅读检查。</td>
+</tr>
+</tbody>
+</table>
+<p>接收者完成检查后，保留一份当前交付记录，再决定是否归档旧版本。下一次更新仍应交付完整的新目录，避免把不同构建批次的页面和索引混在一起。</p>
+<p>需要排查异常时，继续阅读<a href="%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.html#%E6%95%85%E9%9A%9C%E6%8E%92%E6%9F%A5">运维手册</a>；需要重新选择文档时，可以<a href="index.html#%E6%96%87%E6%A1%A3%E7%9B%AE%E5%BD%95">返回文档目录</a>。</p>
+</article>
+      <footer class="page-footer"><span>离线文档 · 本地生成</span><a href="#reading-content">返回顶部 <span aria-hidden="true">↑</span></a></footer>
+    </main>
+    <aside class="page-outline">
+      <div class="outline-heading">本页内容</div>
+      <nav class="toc" aria-label="页内导航"><ul><li data-level="1"><a href="#%E5%85%A5%E9%97%A8%E6%8C%87%E5%8D%97">入门指南</a></li><li data-level="2"><a href="#%E6%9C%AC%E5%9C%B0%E9%98%85%E8%AF%BB">本地阅读</a></li><li data-level="2"><a href="#%E4%BA%A4%E4%BB%98%E5%90%8C%E4%BA%8B">交付同事</a></li></ul></nav>
+    </aside>
+  </div>
+  <section id="search-panel" class="search-panel" aria-label="搜索结果" hidden>
+    <div class="search-panel-head"><p id="search-status" role="status" aria-live="polite">输入关键词，搜索全部文档。</p><button id="search-close" type="button" aria-label="关闭搜索结果">关闭 <kbd>Esc</kbd></button></div>
+    <ol id="search-results" class="search-results"></ol>
+    <p id="search-empty" class="search-empty">支持中英文关键词，结果可直接跳到对应段落。</p>
+  </section>
+  <div id="search-backdrop" class="search-backdrop" hidden></div>
+  <noscript><p class="noscript-note">启用 JavaScript 后可以搜索；文档目录和正文链接仍可直接使用。</p></noscript>
+</body>
+</html>

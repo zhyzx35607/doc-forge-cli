@@ -1,0 +1,348 @@
+{
+  "started_at": "2026-12-21T02:37:06.767952+00:00",
+  "passed": true,
+  "query": "离线检索",
+  "commands": [
+    {
+      "command": [
+        "<PYTHON>",
+        "-m",
+        "doc_forge",
+        "site",
+        "build",
+        "./输入 中文示例",
+        "--out",
+        "./原始 构建站点"
+      ],
+      "cwd": "<REPOSITORY>",
+      "exit_code": 0,
+      "stdout": "logs/01-stdout.txt",
+      "stderr": "logs/01-stderr.txt"
+    },
+    {
+      "command": [
+        "<PYTHON>",
+        "-m",
+        "doc_forge",
+        "site",
+        "bundle",
+        "./原始 构建站点",
+        "--out",
+        "./离线手册.zip"
+      ],
+      "cwd": "<REPOSITORY>",
+      "exit_code": 0,
+      "stdout": "logs/02-stdout.txt",
+      "stderr": "logs/02-stderr.txt"
+    }
+  ],
+  "deliveries": [
+    {
+      "label": "搬移目录",
+      "path": "交付 同事/中文 手册",
+      "requests": [
+        "交付 同事/中文 手册/index.html",
+        "交付 同事/中文 手册/_offline_site/offline-site.css",
+        "交付 同事/中文 手册/_offline_site/search-index.js",
+        "交付 同事/中文 手册/_offline_site/offline-site.js",
+        "交付 同事/中文 手册/assets/阅读流程.svg",
+        "交付 同事/中文 手册/入门 指南.html",
+        "交付 同事/中文 手册/_offline_site/offline-site.css",
+        "交付 同事/中文 手册/_offline_site/search-index.js",
+        "交付 同事/中文 手册/_offline_site/offline-site.js",
+        "交付 同事/中文 手册/assets/阅读流程.svg",
+        "交付 同事/中文 手册/运维手册.html",
+        "交付 同事/中文 手册/_offline_site/offline-site.css",
+        "交付 同事/中文 手册/_offline_site/search-index.js",
+        "交付 同事/中文 手册/_offline_site/offline-site.js",
+        "交付 同事/中文 手册/index.html",
+        "交付 同事/中文 手册/_offline_site/offline-site.css",
+        "交付 同事/中文 手册/_offline_site/search-index.js",
+        "交付 同事/中文 手册/_offline_site/offline-site.js",
+        "交付 同事/中文 手册/assets/阅读流程.svg",
+        "交付 同事/中文 手册/入门 指南.html",
+        "交付 同事/中文 手册/_offline_site/offline-site.css",
+        "交付 同事/中文 手册/_offline_site/search-index.js",
+        "交付 同事/中文 手册/_offline_site/offline-site.js",
+        "交付 同事/中文 手册/assets/阅读流程.svg",
+        "交付 同事/中文 手册/运维手册.html",
+        "交付 同事/中文 手册/_offline_site/offline-site.css",
+        "交付 同事/中文 手册/_offline_site/search-index.js",
+        "交付 同事/中文 手册/_offline_site/offline-site.js",
+        "交付 同事/中文 手册/入门 指南.html",
+        "交付 同事/中文 手册/_offline_site/offline-site.css",
+        "交付 同事/中文 手册/_offline_site/search-index.js",
+        "交付 同事/中文 手册/_offline_site/offline-site.js",
+        "交付 同事/中文 手册/assets/阅读流程.svg"
+      ],
+      "network_attempts": [],
+      "request_failures": [],
+      "console_errors": [],
+      "page_errors": [],
+      "screenshots": [
+        "screenshots/搬移目录-01-中文跨文档及同页章节结果.png",
+        "screenshots/搬移目录-02-定位本地阅读.png",
+        "screenshots/搬移目录-03-定位交付同事.png",
+        "screenshots/搬移目录-04-定位故障排查.png",
+        "screenshots/搬移目录-05-清空查询.png",
+        "screenshots/搬移目录-06-无匹配结果.png",
+        "screenshots/搬移目录-07-正文互链和本地图片.png"
+      ],
+      "results": [
+        {
+          "title": "入门指南 · 本地阅读",
+          "path": "入门 指南.html",
+          "excerpt": "本地阅读 离线检索直接读取随站点保存的正文索引，中文词组无需联网。打开首页后，在顶部搜索框输入文档中的词组，就能看到所属页面、章节名称和命中摘要；点击结果后会进入对应正文，而不是只筛选文件名。 先从文件管理器打开生成目录中的 index.html。请保留旁边的页面、资源目录和图片，不要把首页单独拖到桌面。浏览器地址以 file:// 开头时，仍可使用文件树、页内目录和本地搜索，无需启动服务。 阅读一份新资料时，建议先浏览文档目录，了解每…",
+          "href": "./%E5%85%A5%E9%97%A8%20%E6%8C%87%E5%8D%97.html#%E6%9C%AC%E5%9C%B0%E9%98%85%E8%AF%BB"
+        },
+        {
+          "title": "运维手册 · 故障排查",
+          "path": "运维手册.html",
+          "excerpt": "故障排查 离线检索使用站点目录内的页面和索引，移动目录后仍可搜索。若复制后没有结果，请先从新目录打开首页，确认页面、脚本和索引都来自同一次构建，而不是继续使用旧目录中已经打开的标签页。 按以下顺序检查，可以避免把目录不完整误认为网络问题： 确认压缩包已经完整解压，且首页旁仍有其它页面和资源目录。 关闭旧标签页，从新目录中的 index.html 重新开始阅读。 通过首页正文链接打开“入门指南”，核对文件名中的空格没有被改动。 查看阅读流…",
+          "href": "./%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.html#%E6%95%85%E9%9A%9C%E6%8E%92%E6%9F%A5"
+        },
+        {
+          "title": "入门指南 · 交付同事",
+          "path": "入门 指南.html",
+          "excerpt": "交付同事 交付前请用离线检索再次核对常用正文词组，确认接收者能从摘要跳转到需要的章节。验收不应只看首页能否打开，还要包含跨页面链接、中文路径、本地图片和具体章节定位。 把完整生成目录复制到一个新的位置，再从新位置打开 index.html。不要依赖原目录的浏览器标签页，也不要只复制 HTML 文件；样式、脚本、搜索索引和图片都是交付内容的一部分。 建议在交付说明中写明资料名称、更新时间、首页位置和负责维护的同事。若使用压缩包传递，请提醒…",
+          "href": "./%E5%85%A5%E9%97%A8%20%E6%8C%87%E5%8D%97.html#%E4%BA%A4%E4%BB%98%E5%90%8C%E4%BA%8B"
+        }
+      ],
+      "navigations": [
+        {
+          "from": "交付 同事/中文 手册/index.html",
+          "to": "交付 同事/中文 手册/入门 指南.html#本地阅读",
+          "section": "本地阅读",
+          "target": true,
+          "bounds": {
+            "x": 315.359375,
+            "y": 99.640625,
+            "width": 820,
+            "height": 45.1875
+          }
+        },
+        {
+          "from": "交付 同事/中文 手册/入门 指南.html#本地阅读",
+          "to": "交付 同事/中文 手册/入门 指南.html#交付同事",
+          "section": "交付同事",
+          "target": true,
+          "bounds": {
+            "x": 315.359375,
+            "y": 236.140625,
+            "width": 820,
+            "height": 45.1875
+          }
+        },
+        {
+          "from": "交付 同事/中文 手册/入门 指南.html#交付同事",
+          "to": "交付 同事/中文 手册/运维手册.html#故障排查",
+          "section": "故障排查",
+          "target": true,
+          "bounds": {
+            "x": 315.359375,
+            "y": 194.640625,
+            "width": 820,
+            "height": 45.1875
+          }
+        }
+      ],
+      "content_links": [
+        {
+          "from": "交付 同事/中文 手册/index.html",
+          "to": "交付 同事/中文 手册/入门 指南.html#本地阅读"
+        },
+        {
+          "from": "交付 同事/中文 手册/入门 指南.html#本地阅读",
+          "to": "交付 同事/中文 手册/运维手册.html#故障排查"
+        },
+        {
+          "from": "交付 同事/中文 手册/运维手册.html#故障排查",
+          "to": "交付 同事/中文 手册/入门 指南.html#交付同事"
+        }
+      ],
+      "images": [
+        "assets/阅读流程.svg"
+      ],
+      "cleared": {
+        "value": "",
+        "result_count": 0,
+        "status": "输入关键词，搜索全部文档。"
+      },
+      "no_match": {
+        "result_count": 0,
+        "status": "没有找到匹配内容"
+      },
+      "recovered_result_count": 3,
+      "passed": true
+    },
+    {
+      "label": "ZIP解压",
+      "path": "ZIP 解压手册",
+      "requests": [
+        "ZIP 解压手册/index.html",
+        "ZIP 解压手册/_offline_site/offline-site.css",
+        "ZIP 解压手册/_offline_site/search-index.js",
+        "ZIP 解压手册/_offline_site/offline-site.js",
+        "ZIP 解压手册/assets/阅读流程.svg",
+        "ZIP 解压手册/入门 指南.html",
+        "ZIP 解压手册/_offline_site/offline-site.css",
+        "ZIP 解压手册/_offline_site/search-index.js",
+        "ZIP 解压手册/_offline_site/offline-site.js",
+        "ZIP 解压手册/assets/阅读流程.svg",
+        "ZIP 解压手册/运维手册.html",
+        "ZIP 解压手册/_offline_site/offline-site.css",
+        "ZIP 解压手册/_offline_site/search-index.js",
+        "ZIP 解压手册/_offline_site/offline-site.js",
+        "ZIP 解压手册/index.html",
+        "ZIP 解压手册/_offline_site/offline-site.css",
+        "ZIP 解压手册/_offline_site/search-index.js",
+        "ZIP 解压手册/_offline_site/offline-site.js",
+        "ZIP 解压手册/assets/阅读流程.svg",
+        "ZIP 解压手册/入门 指南.html",
+        "ZIP 解压手册/_offline_site/offline-site.css",
+        "ZIP 解压手册/_offline_site/search-index.js",
+        "ZIP 解压手册/_offline_site/offline-site.js",
+        "ZIP 解压手册/assets/阅读流程.svg",
+        "ZIP 解压手册/运维手册.html",
+        "ZIP 解压手册/_offline_site/offline-site.css",
+        "ZIP 解压手册/_offline_site/search-index.js",
+        "ZIP 解压手册/_offline_site/offline-site.js",
+        "ZIP 解压手册/入门 指南.html",
+        "ZIP 解压手册/_offline_site/offline-site.css",
+        "ZIP 解压手册/_offline_site/search-index.js",
+        "ZIP 解压手册/_offline_site/offline-site.js",
+        "ZIP 解压手册/assets/阅读流程.svg"
+      ],
+      "network_attempts": [],
+      "request_failures": [],
+      "console_errors": [],
+      "page_errors": [],
+      "screenshots": [
+        "screenshots/ZIP解压-01-中文跨文档及同页章节结果.png",
+        "screenshots/ZIP解压-02-定位本地阅读.png",
+        "screenshots/ZIP解压-03-定位交付同事.png",
+        "screenshots/ZIP解压-04-定位故障排查.png",
+        "screenshots/ZIP解压-05-清空查询.png",
+        "screenshots/ZIP解压-06-无匹配结果.png",
+        "screenshots/ZIP解压-07-正文互链和本地图片.png"
+      ],
+      "results": [
+        {
+          "title": "入门指南 · 本地阅读",
+          "path": "入门 指南.html",
+          "excerpt": "本地阅读 离线检索直接读取随站点保存的正文索引，中文词组无需联网。打开首页后，在顶部搜索框输入文档中的词组，就能看到所属页面、章节名称和命中摘要；点击结果后会进入对应正文，而不是只筛选文件名。 先从文件管理器打开生成目录中的 index.html。请保留旁边的页面、资源目录和图片，不要把首页单独拖到桌面。浏览器地址以 file:// 开头时，仍可使用文件树、页内目录和本地搜索，无需启动服务。 阅读一份新资料时，建议先浏览文档目录，了解每…",
+          "href": "./%E5%85%A5%E9%97%A8%20%E6%8C%87%E5%8D%97.html#%E6%9C%AC%E5%9C%B0%E9%98%85%E8%AF%BB"
+        },
+        {
+          "title": "运维手册 · 故障排查",
+          "path": "运维手册.html",
+          "excerpt": "故障排查 离线检索使用站点目录内的页面和索引，移动目录后仍可搜索。若复制后没有结果，请先从新目录打开首页，确认页面、脚本和索引都来自同一次构建，而不是继续使用旧目录中已经打开的标签页。 按以下顺序检查，可以避免把目录不完整误认为网络问题： 确认压缩包已经完整解压，且首页旁仍有其它页面和资源目录。 关闭旧标签页，从新目录中的 index.html 重新开始阅读。 通过首页正文链接打开“入门指南”，核对文件名中的空格没有被改动。 查看阅读流…",
+          "href": "./%E8%BF%90%E7%BB%B4%E6%89%8B%E5%86%8C.html#%E6%95%85%E9%9A%9C%E6%8E%92%E6%9F%A5"
+        },
+        {
+          "title": "入门指南 · 交付同事",
+          "path": "入门 指南.html",
+          "excerpt": "交付同事 交付前请用离线检索再次核对常用正文词组，确认接收者能从摘要跳转到需要的章节。验收不应只看首页能否打开，还要包含跨页面链接、中文路径、本地图片和具体章节定位。 把完整生成目录复制到一个新的位置，再从新位置打开 index.html。不要依赖原目录的浏览器标签页，也不要只复制 HTML 文件；样式、脚本、搜索索引和图片都是交付内容的一部分。 建议在交付说明中写明资料名称、更新时间、首页位置和负责维护的同事。若使用压缩包传递，请提醒…",
+          "href": "./%E5%85%A5%E9%97%A8%20%E6%8C%87%E5%8D%97.html#%E4%BA%A4%E4%BB%98%E5%90%8C%E4%BA%8B"
+        }
+      ],
+      "navigations": [
+        {
+          "from": "ZIP 解压手册/index.html",
+          "to": "ZIP 解压手册/入门 指南.html#本地阅读",
+          "section": "本地阅读",
+          "target": true,
+          "bounds": {
+            "x": 315.359375,
+            "y": 99.640625,
+            "width": 820,
+            "height": 45.1875
+          }
+        },
+        {
+          "from": "ZIP 解压手册/入门 指南.html#本地阅读",
+          "to": "ZIP 解压手册/入门 指南.html#交付同事",
+          "section": "交付同事",
+          "target": true,
+          "bounds": {
+            "x": 315.359375,
+            "y": 236.140625,
+            "width": 820,
+            "height": 45.1875
+          }
+        },
+        {
+          "from": "ZIP 解压手册/入门 指南.html#交付同事",
+          "to": "ZIP 解压手册/运维手册.html#故障排查",
+          "section": "故障排查",
+          "target": true,
+          "bounds": {
+            "x": 315.359375,
+            "y": 194.640625,
+            "width": 820,
+            "height": 45.1875
+          }
+        }
+      ],
+      "content_links": [
+        {
+          "from": "ZIP 解压手册/index.html",
+          "to": "ZIP 解压手册/入门 指南.html#本地阅读"
+        },
+        {
+          "from": "ZIP 解压手册/入门 指南.html#本地阅读",
+          "to": "ZIP 解压手册/运维手册.html#故障排查"
+        },
+        {
+          "from": "ZIP 解压手册/运维手册.html#故障排查",
+          "to": "ZIP 解压手册/入门 指南.html#交付同事"
+        }
+      ],
+      "images": [
+        "assets/阅读流程.svg"
+      ],
+      "cleared": {
+        "value": "",
+        "result_count": 0,
+        "status": "输入关键词，搜索全部文档。"
+      },
+      "no_match": {
+        "result_count": 0,
+        "status": "没有找到匹配内容"
+      },
+      "recovered_result_count": 3,
+      "passed": true
+    }
+  ],
+  "artifacts": {
+    "site": "交付 同事/中文 手册/index.html",
+    "zip": "离线手册.zip",
+    "extracted": "ZIP 解压手册/index.html",
+    "source": "隔离原件/输入 中文示例",
+    "json_report": "evidence.json",
+    "log": "验证日志.txt"
+  },
+  "source_unchanged": true,
+  "relocation": {
+    "from": "原始 构建站点",
+    "to": "交付 同事/中文 手册",
+    "source_original_missing": true,
+    "build_original_missing": true
+  },
+  "site_manifest": {
+    "_offline_site/offline-site.css": "7a7fbdf98f784da458b88c680cff6af79884b6e74011caf0f5ee75166a556923",
+    "_offline_site/offline-site.js": "c7a615e200a0f2b1f69ffdad4d766fa04f15bfa34c71abc817e2eb751c80c728",
+    "_offline_site/search-index.js": "42bc755e45853dd705f92f88dfed7a6b9347baa2013fcc6d3a9d177f59c37891",
+    "assets/阅读流程.svg": "ab0176ff0a5a205fc9cac97f072d9d1213c36f3780927df1984dde5a16d58e9a",
+    "index.html": "b94d1a8b25b85560be022ed0ca434a13fac1f7d131453fce37c781ed06f21617",
+    "入门 指南.html": "d24e3b21516413506f7c15c62c98b1dd8286e140822c5b809cfb3b94dfd31f98",
+    "运维手册.html": "06c3ee3caf8319a32504131301781228cdf411dcc69b1d523fa398613c63c31b"
+  },
+  "browser": {
+    "name": "chrome-headless-shell",
+    "headless": true,
+    "offline": true,
+    "downloaded": false
+  },
+  "finished_at": "2026-12-21T02:37:31.554559+00:00"
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="240" viewBox="0 0 840 240" role="img" aria-labelledby="标题 说明">
+  <title id="标题">阅读与交付流程</title>
+  <desc id="说明">从整理文档开始，生成本地阅读站，检查页面与搜索，再把完整目录交付同事。</desc>
+  <rect width="840" height="240" rx="18" fill="#f1f7f4"/>
+  <g fill="#ffffff" stroke="#6a9d89" stroke-width="2">
+    <rect x="30" y="66" width="165" height="102" rx="12"/>
+    <rect x="235" y="66" width="165" height="102" rx="12"/>
+    <rect x="440" y="66" width="165" height="102" rx="12"/>
+    <rect x="645" y="66" width="165" height="102" rx="12"/>
+  </g>
+  <g fill="#39765f">
+    <path d="M204 111h15v-8l12 14-12 14v-8h-15z"/>
+    <path d="M409 111h15v-8l12 14-12 14v-8h-15z"/>
+    <path d="M614 111h15v-8l12 14-12 14v-8h-15z"/>
+  </g>
+  <g fill="#244c3c" text-anchor="middle" font-family="'PingFang SC','Microsoft YaHei',sans-serif">
+    <text x="420" y="38" font-size="20" font-weight="700">资料从整理到交付</text>
+    <g font-size="22" font-weight="700">
+      <text x="112" y="111">整理文档</text>
+      <text x="317" y="111">生成站点</text>
+      <text x="522" y="111">检查阅读</text>
+      <text x="727" y="111">完整交付</text>
+    </g>
+    <g font-size="14">
+      <text x="112" y="143">保留目录与图片</text>
+      <text x="317" y="143">保存页面与索引</text>
+      <text x="522" y="143">核对正文和跳转</text>
+      <text x="727" y="143">复制后重新验收</text>
+      <text x="420" y="211">整个目录一起移动，资料与阅读工具一起保留</text>
+    </g>
+  </g>
+</svg>

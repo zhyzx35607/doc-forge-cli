@@ -433,6 +433,20 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist/reading-site
 
 **使用本地搜索：** 在页面顶部搜索框输入中文或英文的标题、正文关键词或短语；示例文档可搜索“步骤是否连贯”。每条结果展示可辨认的所属页面标题和命中摘要，点击即可跳转到对应文档的命中段落，而不只是筛选文件名。搜索在本地浏览器中完成，不会访问网络，也不依赖云搜索或后端服务。修改源 Markdown 后，重新运行构建命令即可更新站点；交付或分享时复制整个 `dist/reading-site/` 目录，不要只复制首页。
 
+**试用中文手册：** [小型中文示例](examples/offline_handbook_search/index.md) 包含带空格的中文文件名、跨文档章节链接和本地流程图，可复制整个 `examples/offline_handbook_search/` 目录后修改。在仓库根目录运行：
+
+```sh
+doc-forge site build examples/offline_handbook_search --out dist/offline-handbook-search --title 中文阅读手册
+```
+
+直接打开 `dist/offline-handbook-search/index.html`，输入 `离线检索`，应看到“入门指南”的“本地阅读”“交付同事”及“运维手册”的“故障排查”三个章节结果。也可搜索正文词组 `中文词组无需联网` 或 `移动目录后仍可搜索`，检查摘要，再点击结果定位到对应章节。复制整个输出目录到其它位置后，从新位置重新打开首页重复检查。
+
+按下方[离线站点打包](#离线站点打包)一节准备 Playwright 与已安装的本地 Chromium 后，可运行专门的中文手册复验；脚本不下载浏览器：
+
+```sh
+python scripts/smoke_offline_handbook_search.py
+```
+
 `build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含 HTML，请使用上方的 `html` 命令。
 
 ### 离线站点打包
