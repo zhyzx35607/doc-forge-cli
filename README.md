@@ -2,14 +2,15 @@
 
 Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中英文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供图片替代文本检查、链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
-**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [图片替代文本检查](#图片替代文本检查) · [标题检查](#标题检查) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [图片替代文本检查](#图片替代文本检查) · [标题检查](#标题检查) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [多页手册整本打印](#多页手册整本打印) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 快速开始
 
 需要 Python 3.11 或更新版本。推荐使用 uv，在仓库根目录安装项目依赖：
 
 ```sh
-uv sync --locked
+export UV_NO_EDITABLE=1
+uv sync --locked --no-editable
 ```
 
 将示例文档目录生成可离线搜索的阅读站：
@@ -34,6 +35,7 @@ uv run --extra test --locked python scripts/smoke_docforge_current_ci_recovery.p
 
 - **离线 HTML 导出** 将单篇、多篇 Markdown 或整个文档目录导出为一个 HTML 文件，内嵌样式与本地图片，并生成可点击的标题目录。接收者可双击文件离线阅读，或通过浏览器打印为纸质手册或 PDF。
 - **离线阅读站：** 将 Markdown 目录生成带文件导航、标题目录和中英文全文搜索的网站；搜索索引与页面资源保存在输出目录中，可直接打开 `index.html` 使用，无需部署或联网。
+- **整本手册打印：** `site build` 和多篇 `html --bundle` 导出同时生成整本打印页；从首页或任一章节导航点击“打印整本手册”，再用浏览器打印或另存为 PDF，移动整个文档包后仍可离线使用。
 - **离线站点打包：** 校验已生成站点的页面、搜索索引、相对链接和静态资源，再复制为目录或 ZIP，解压后可直接打开 `index.html`。
 - **离线交付 ZIP：** 将明确选择的 Markdown 原文及其实际引用的本地图片按根目录相对路径打包；先列清单和外部链接报告，不扫描整个目录或下载网络资源。
 - **Markdown 导航页：** 递归整理 Markdown 文档目录，按文件夹层级生成带相对文件链接和标题锚点的 Markdown 导航页；文档标题取首个一级标题，没有一级标题时使用文件名。
@@ -62,6 +64,7 @@ mkdir -p "${TMPDIR:-/tmp}"
 TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge.XXXXXX")"
 export TMPDIR
 export UV_PROJECT_ENVIRONMENT="$TMPDIR/venv"
+export UV_NO_EDITABLE=1
 export UV_CACHE_DIR="$TMPDIR/uv-cache"
 export PIP_CACHE_DIR="$TMPDIR/pip-cache"
 export XDG_CACHE_HOME="$TMPDIR/cache"
@@ -69,12 +72,12 @@ export PYTHONPYCACHEPREFIX="$TMPDIR/pycache"
 export PYTEST_ADDOPTS="-o 'cache_dir=$TMPDIR/pytest-cache'"
 ```
 
-以上设置把虚拟环境、包缓存、Python 字节码和测试缓存放在 `$TMPDIR` 下，避免在源码目录生成 `.venv` 或测试缓存。浏览器验证单独复用已有的共享 Chromium 缓存，不下载浏览器，路径见[开发与测试](#开发与测试)。
+以上设置把虚拟环境、包缓存、Python 字节码和测试缓存放在 `$TMPDIR` 下，避免在源码目录生成 `.venv` 或测试缓存；`UV_NO_EDITABLE=1` 使后续 `uv run` 继续使用非 editable 安装，与 CI 和安装验收保持一致。浏览器验证单独复用已有的共享 Chromium 缓存，不下载浏览器，路径见[开发与测试](#开发与测试)。
 
 推荐用 uv 按仓库中的 `uv.lock` 安装项目。 [安装 uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```sh
-uv sync --locked
+uv sync --locked --no-editable
 . "$UV_PROJECT_ENVIRONMENT/bin/activate"
 doc-forge --help
 ```
@@ -90,7 +93,7 @@ doc-forge --help
 
 激活环境后可直接运行 `doc-forge`。使用 uv 时，也可以在仓库根目录执行 `uv run doc-forge …` 或 `uv run python …`。
 
-Word 导出所需的 `python-docx` 是项目依赖，运行 `python -m pip install -e .` 或 `uv sync --locked` 时会一并安装，无需单独安装。生成 DOCX 不需要安装 Word 或 LibreOffice；打开和编辑成品时再使用这些办公软件。
+Word 导出所需的 `python-docx` 是项目依赖，运行 `python -m pip install .` 或 `uv sync --locked --no-editable` 时会一并安装，无需单独安装。生成 DOCX 不需要安装 Word 或 LibreOffice；打开和编辑成品时再使用这些办公软件。
 
 `check-links` 随 `doc-forge` 一同安装，无需额外依赖。激活虚拟环境后运行 `doc-forge check-links --help` 查看用法。
 
@@ -129,7 +132,7 @@ doc-forge html "$demo_dir/开始阅读.md"
 
 ```sh
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
-uv sync --extra test --locked
+uv sync --extra test --locked --no-editable
 uv run pytest
 bash scripts/smoke_cli.sh
 python scripts/smoke_split_chapters.py --cold-start --output "$TMPDIR/split-chapters"
@@ -262,7 +265,7 @@ doc-forge html \
 printf '用浏览器打开：%s\n' "$demo_dir/手册/index.html"
 ```
 
-用浏览器打开上面打印的 `手册/index.html` 路径进入离线手册；交付时复制整个 `手册/` 目录，以保留入口、各章页面及其资源和相对链接。未列为输入的本地文档或附件会给出警告，但不会自动沿链接遍历或复制；示例中的 `轮值联络表.txt` 警告属于预期结果。需要交付的其他 Markdown 文档应明确列为输入，普通附件仍需另行整理。
+用浏览器打开上面打印的 `手册/index.html` 路径进入离线手册。多篇文档包还会在根目录生成 `print.html`，首页和每章导航均提供“打印整本手册”入口，操作见[多页手册整本打印](#多页手册整本打印)。交付时复制整个 `手册/` 目录，以保留入口、各章页面、打印页及其资源和相对链接。未列为输入的本地文档或附件会给出警告，但不会自动沿链接遍历或复制；示例中的 `轮值联络表.txt` 警告属于预期结果。需要交付的其他 Markdown 文档应明确列为输入，普通附件仍需另行整理。
 
 按[开发与测试](#开发与测试)准备好测试依赖与本地 Chromium 后，可在仓库根目录运行互链离线手册验收：
 
@@ -421,6 +424,8 @@ doc-forge site build examples/reading_site --out dist/reading-site
 
 `examples/reading_site` 是示例 Markdown 源目录；可将其替换为自己的文档目录。构建时会重新生成 `dist/reading-site`，请使用与源目录分开的输出目录，并确认其中没有需要保留的文件。
 
+构建结果还包含根目录的整本打印页，通常名为 `print.html`，重名时按下文规则自动改名。首页和每章导航中的“打印整本手册”会打开包含全部章节的打印页，不必逐章打印或另行汇编 Markdown，操作见[多页手册整本打印](#多页手册整本打印)。
+
 **预览阅读站：** 构建完成后，双击 `dist/reading-site/index.html`，即可通过 `file://` 离线阅读和搜索，无需服务器或联网。下面的本机 HTTP 预览仅为可选方式：
 
 ```sh
@@ -449,6 +454,24 @@ python scripts/smoke_offline_handbook_search.py
 
 `build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含 HTML，请使用上方的 `html` 命令。
 
+#### 多页手册整本打印
+
+用 `site build` 生成离线阅读站，或用 `html --bundle` 导出多篇 Markdown 时，都会同步在输出根目录生成整本打印页，通常名为 `print.html`。阅读站已有文档、附件或目录占用该名称时，会按确定顺序自动采用首个可用的 `print-N.html`（从 `print-2.html` 开始）；请从阅读页的“打印整本手册”入口进入，不要假定文件名固定。阅读站的打印章节顺序与文件导航一致，多篇文档包则沿用命令行输入顺序；打印页合并全部章节，保留标题目录、正文、本地图片、表格和代码。
+
+先双击输出目录中的 `index.html`，从首页或任一章节导航点击“打印整本手册”。在打开的整本打印页中检查目录和正文，再按 `Ctrl+P`（macOS：`Command+P`），选择打印机或“另存为 PDF”，即可一次打印整本手册。PDF 由浏览器生成，不需要额外的 PDF 服务；接收者也无需安装 Python、Doc Forge 或验收依赖。
+
+交付时保留整个输出目录及其相对位置，不要只复制 `index.html` 或整本打印页。将文档包移动到其它目录后，仍可通过 `file://` 打开首页、阅读各章和打印整本手册，无需启动服务器或联网。原有[目录生成可打印单页手册](#目录生成可打印单页手册)入口保持不变；只想交付一个自包含 HTML 时，仍使用不带 `--bundle` 的 `html` 命令。
+
+按[开发与测试](#开发与测试)准备测试依赖和 Playwright Chromium 后，在仓库根目录运行整本打印验收：
+
+```sh
+python scripts/smoke_whole_handbook_print.py
+```
+
+验收默认将产物保存在 `$TMPDIR/whole-handbook-print`（未设置 `TMPDIR` 时使用系统临时目录），也可附加 `--output-dir "$TMPDIR/whole-handbook-print-2"` 指定其他临时目录。输出目录必须尚不存在；重复验收请改用新目录，以免混用旧证据。
+
+验收复用已有浏览器缓存，不会自行下载浏览器；它验证两类多页导出及移动文档包后的离线整本打印，并保存页面、PDF、截图和 JSON 验证记录。CI 会运行同一脚本，并将完整产物目录及命令输出日志上传为“整本手册打印完整验证记录”，供下载复查。生成的 PDF、截图等验收产物无需提交到仓库。
+
 ### 离线站点打包
 
 如果希望交付单个文件，可在生成站点后使用 `site bundle`。打包会复用已有站点，不会重新读取或构建 Markdown；默认按 `.zip` 后缀生成 ZIP，其他输出路径生成目录副本。
@@ -467,7 +490,7 @@ python -m zipfile -e dist/reading-site.zip dist/解压阅读站
 doc-forge site bundle dist/reading-site --out dist/reading-site-copy
 ```
 
-**离线搜索实跑验证：** 安装并激活环境后，先用 `uv sync --extra test --locked` 安装测试依赖；使用 pip 的环境也可用 `python -m pip install playwright` 安装 Playwright Python 包。复验会复用已安装的 Chromium；可通过 `PLAYWRIGHT_BROWSERS_PATH` 指向已有浏览器缓存。如果尚未准备浏览器，一般用户可在允许联网的准备阶段运行 `python -m playwright install chromium`，但验证脚本本身不会安装或下载浏览器。在仓库根目录运行：
+**离线搜索实跑验证：** 安装并激活环境后，先用 `uv sync --extra test --locked --no-editable` 安装测试依赖；使用 pip 的环境也可用 `python -m pip install playwright` 安装 Playwright Python 包。复验会复用已安装的 Chromium；可通过 `PLAYWRIGHT_BROWSERS_PATH` 指向已有浏览器缓存。如果尚未准备浏览器，一般用户可在允许联网的准备阶段运行 `python -m playwright install chromium`，但验证脚本本身不会安装或下载浏览器。在仓库根目录运行：
 
 ```sh
 python scripts/smoke_offline_search.py
@@ -968,14 +991,27 @@ Markdown 文档中的相对链接和图片会随所选导出方式处理；需�
 
 ## 开发与测试
 
-先按[安装](#安装)一节将虚拟环境和缓存放到 `$TMPDIR`，再同步测试依赖并运行完整测试。浏览器验证只复用已有的 Playwright Chromium；默认查找 `~/.cache/ms-playwright`，不下载浏览器。
+先按[安装](#安装)一节将虚拟环境和缓存放到 `$TMPDIR`。浏览器与整本打印验收需要 `test` 额外依赖中的 Playwright、PDF 解析库和可用的 Chromium；先安装依赖并激活环境：
 
 ```sh
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
-uv sync --extra test --locked
+uv sync --extra test --locked --no-editable
+. "$UV_PROJECT_ENVIRONMENT/bin/activate"
+```
+
+使用 pip 的环境可改用 `python -m pip install '.[test]'` 安装测试依赖。已有可用的 Playwright Chromium 缓存时无需重复下载；默认缓存目录为 `~/.cache/ms-playwright`，也可将 `PLAYWRIGHT_BROWSERS_PATH` 指向其它共享缓存目录。尚未准备浏览器时，可在允许联网的准备阶段运行一次：
+
+```sh
+python -m playwright install chromium
+```
+
+Linux 环境若缺少浏览器系统依赖，可改用 `python -m playwright install --with-deps chromium`。完成准备后，以下测试与冒烟脚本只复用已安装的浏览器，不会安装或下载 Chromium：
+
+```sh
 uv run pytest
 bash scripts/smoke_cli.sh
 uv run python scripts/smoke_doc_offline_bundle.py
+uv run python scripts/smoke_whole_handbook_print.py
 uv build --out-dir "$TMPDIR/dist"
 ```
 

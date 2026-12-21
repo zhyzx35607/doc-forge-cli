@@ -1327,7 +1327,7 @@ def make_parser() -> argparse.ArgumentParser:
         description=(
             "将一份或多份 Markdown 文件按输入顺序合并为单个离线 HTML 文件，默认包含可点击目录。"
             "也可单独指定文档目录，按现有网站导航顺序汇总为可打印手册，沿用 doc-forge.toml 的标题。"
-            "使用 --bundle 可将明确列出的多篇 Markdown 导出为含首页、分篇页面和本地图片的离线 HTML 手册。"
+            "使用 --bundle 可将明确列出的多篇 Markdown 导出为含首页、分篇页面、本地图片和整本打印页的离线 HTML 手册，导航提供“打印整本手册”入口。"
             "直接用浏览器打开即可阅读，无需联网或启动服务，不会修改 Markdown 源文件。"
         ),
         epilog=(
@@ -1342,6 +1342,7 @@ def make_parser() -> argparse.ArgumentParser:
             "多个文件按命令行顺序合并，目录按网站导航顺序合并；两者都必须用 --out 指定输出路径。\n"
             "--bundle 接受命令行中明确列出的一个或多个 Markdown 文件，不会自动遍历目录；必须指定 --out 新建或空的输出目录。\n"
             "多篇文档按输入顺序生成导航和独立页面，文档间相对链接保留为 HTML 链接；例如输出目录为“文档包”时，打开“文档包/index.html”，分享时复制整个目录。\n"
+            "通过导航中的“打印整本手册”入口，可打开按输入顺序汇总全部文档的打印页。\n"
             "目录不能与其他输入混用。打开生成的 HTML 后，按 Ctrl+P / Command+P 即可打印或另存为 PDF。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -1356,7 +1357,7 @@ def make_parser() -> argparse.ArgumentParser:
     )
     html.add_argument(
         "--bundle", action="store_true",
-        help="将明确列出的 Markdown 导出为离线 HTML 手册（必须配合 --out 指定新建或空目录）",
+        help="将明确列出的 Markdown 导出为含整本打印页的离线 HTML 手册（必须配合 --out 指定新建或空目录）",
     )
     html.add_argument(
         "--title", metavar="标题",
@@ -1439,11 +1440,13 @@ def make_parser() -> argparse.ArgumentParser:
             "将项目中的 Markdown 目录生成普通阅读布局的静态文档站，"
             "提供文件树、页内标题目录和中英文关键词全文搜索。"
             "搜索结果可直接跳转到文档段落，保留文档间相对链接、代码块和本地图片。"
+            "同步生成整本打印页，并在导航中提供“打印整本手册”入口。"
             "生成后通过 file:// 直接打开，无需部署服务或安装前端工具。"
         ),
         epilog=(
             "示例：doc-forge site build 文档目录 --out 离线阅读站\n"
             "构建完成后直接打开“离线阅读站/index.html”；搜索和导航均可断网使用。\n"
+            "点击导航中的“打印整本手册”，再按 Ctrl+P / Command+P 即可通过浏览器打印或另存为 PDF。\n"
             "移动或分享时请复制整个输出目录。旧版 site 文档目录 写法仍可使用。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -1455,10 +1458,12 @@ def make_parser() -> argparse.ArgumentParser:
         description=(
             "将 Markdown 目录生成可通过 file:// 打开的静态阅读站，"
             "包含中文导航、标题目录和无需联网的全文搜索。"
+            "同步生成整本打印页，并在导航中提供“打印整本手册”入口。"
         ),
         epilog=(
             "示例：doc-forge site build 文档目录 --out 离线阅读站\n"
-            "构建完成后直接打开“离线阅读站/index.html”；分享时请复制整个输出目录。"
+            "构建完成后直接打开“离线阅读站/index.html”；分享时请复制整个输出目录。\n"
+            "点击导航中的“打印整本手册”，再按 Ctrl+P / Command+P 即可通过浏览器打印或另存为 PDF。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

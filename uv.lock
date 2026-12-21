@@ -247,6 +247,7 @@ dependencies = [
     { name = "pygments" },
     { name = "python-docx" },
     { name = "pyyaml" },
+    { name = "tinycss2" },
     { name = "weasyprint" },
 ]
 
@@ -266,6 +267,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8.0.0" },
     { name = "python-docx", specifier = ">=1.1.2" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "tinycss2", specifier = ">=1.5.0" },
     { name = "weasyprint", specifier = ">=62.0" },
 ]
 provides-extras = ["test"]

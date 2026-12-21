@@ -130,6 +130,80 @@ def test_build_offline_site_rejects_asset_collision_before_replacing_output(tmp_
     assert sentinel.read_text(encoding="utf-8") == "不得清理"
 
 
+@pytest.mark.parametrize(
+    "relative", ["print.md", "PRINT.MD", "PRINT.markdown", "print.html/章节.md", "PRINT.HTML/章节.md"]
+)
+def test_build_preserves_documents_that_share_the_default_print_page_name(
+    tmp_path: Path, relative: str,
+) -> None:
+    source = tmp_path / "文档源"
+    document = source / relative
+    document.parent.mkdir(parents=True)
+    document.write_text("# 保留原有文档\n", encoding="utf-8")
+    original_source = _site_files(source)
+    output = tmp_path / "生成站点"
+
+    build_offline_site(source, output)
+
+    print_page = output / "print-2.html"
+    document_page = output / Path(relative).with_suffix(".html")
+    assert "保留原有文档" in print_page.read_text(encoding="utf-8")
+    for reading_page in (output / "index.html", document_page):
+        markup = reading_page.read_text(encoding="utf-8")
+        action = re.search(r'<a href="([^"]+)">打印整本手册</a>', markup)
+        assert action, markup
+        assert (reading_page.parent / unquote(action[1])).resolve() == print_page
+    assert _site_files(source) == original_source
+
+
+@pytest.mark.parametrize(
+    "relative", ["print.html", "PRINT.HTML", "print.html/附件.txt", "PRINT.HTML/附件.txt"]
+)
+def test_build_preserves_assets_that_share_the_default_print_page_name(
+    tmp_path: Path, relative: str,
+) -> None:
+    source = tmp_path / "文档源"
+    resource = source / relative
+    resource.parent.mkdir(parents=True)
+    resource.write_text("原始附件\n", encoding="utf-8")
+    (source / "index.md").write_text(f"# 手册\n\n[附件]({relative})\n", encoding="utf-8")
+    original_source = _site_files(source)
+    output = tmp_path / "生成站点"
+
+    build_offline_site(source, output)
+
+    assert (output / relative).read_bytes() == resource.read_bytes()
+    assert 'href="./print-2.html">打印整本手册</a>' in (output / "index.html").read_text(encoding="utf-8")
+    print_markup = unquote((output / "print-2.html").read_text(encoding="utf-8"))
+    assert f'href="{relative}"' in print_markup
+    assert print_markup.count('class="manual-chapter"') == 1
+    assert _site_files(source) == original_source
+
+
+def test_build_chooses_a_deterministic_print_page_name_after_multiple_collisions(tmp_path: Path) -> None:
+    source = tmp_path / "文档源"
+    source.mkdir()
+    (source / "index.md").write_text("# 手册\n\n[附件](PRINT-3.HTML)\n", encoding="utf-8")
+    (source / "print.md").write_text("# 原有打印指南\n", encoding="utf-8")
+    (source / "print-2.md").write_text("# 原有打印步骤\n", encoding="utf-8")
+    resource = source / "PRINT-3.HTML"
+    resource.write_text("原始附件\n", encoding="utf-8")
+    original_source = _site_files(source)
+    output = tmp_path / "生成站点"
+
+    build_offline_site(source, output)
+
+    print_page = output / "print-4.html"
+    assert print_page.read_text(encoding="utf-8").count('class="manual-chapter"') == 3
+    for reading_name in ("index.html", "print.html", "print-2.html"):
+        assert 'href="./print-4.html">打印整本手册</a>' in (output / reading_name).read_text(encoding="utf-8")
+    assert (output / "PRINT-3.HTML").read_bytes() == resource.read_bytes()
+    first_build = _site_files(output)
+    build_offline_site(source, output)
+    assert _site_files(output) == first_build
+    assert _site_files(source) == original_source
+
+
 @pytest.mark.parametrize("as_zip", [False, True], ids=["目录", "ZIP"])
 def test_bundle_preserves_chinese_pages_search_and_static_resources(
     offline_site: Path, tmp_path: Path, as_zip: bool
@@ -147,6 +221,7 @@ def test_bundle_preserves_chinese_pages_search_and_static_resources(
         actual = _site_files(output)
 
     assert actual == expected
+    assert "print.html" in actual
     assert "章节/阅读指南.html" in actual
     assert "assets/流程.svg" in actual
     for resource in (
@@ -155,6 +230,11 @@ def test_bundle_preserves_chinese_pages_search_and_static_resources(
         "_offline_site/search-index.js",
     ):
         assert resource in actual
+
+    print_markup = actual["print.html"].decode("utf-8")
+    assert print_markup.count('class="manual-chapter"') == 2
+    assert 'href="#document-2-%E5%85%B3%E9%94%AE%E6%AD%A5%E9%AA%A4"' in print_markup
+    assert 'src="assets/%E6%B5%81%E7%A8%8B.svg"' in print_markup
 
     search_script = actual["_offline_site/search-index.js"].decode("utf-8")
     payload_match = re.search(

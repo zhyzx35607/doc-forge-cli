@@ -12,8 +12,11 @@ import shutil
 import warnings
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
+import tinycss2
+
+from doc_forge.html_export import _document
 from doc_forge.render import (
     MARKDOWN_SUFFIXES,
     Page,
@@ -28,6 +31,11 @@ from doc_forge.reading_site import _display_name, _search_script, _sections, _to
 _ASSET_DIR = Path(__file__).parent / "assets"
 _STATIC_DIR = "_offline_site"
 _CSS_URL = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.I | re.S)
+_URL_ATTRIBUTES = {"href", "xlink:href", "src", "poster"}
+_CSS_ATTRIBUTES = {
+    "style", "fill", "stroke", "clip-path", "mask", "filter", "marker", "marker-start",
+    "marker-mid", "marker-end", "cursor",
+}
 
 
 class _HtmlResources(HTMLParser):
@@ -38,7 +46,7 @@ class _HtmlResources(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
-        for name in ("href", "src", "poster"):
+        for name in _URL_ATTRIBUTES:
             value = attributes.get(name)
             if value:
                 self.references.append(value)
@@ -46,7 +54,8 @@ class _HtmlResources(HTMLParser):
             reference = candidate.strip().split(maxsplit=1)
             if reference:
                 self.references.append(reference[0])
-        self.references.extend(match[1] for match in _CSS_URL.finditer(attributes.get("style") or ""))
+        for name in _CSS_ATTRIBUTES:
+            self.references.extend(match[2] for match in _CSS_URL.finditer(attributes.get(name) or ""))
         if tag == "style":
             self._in_style = True
 
@@ -56,7 +65,163 @@ class _HtmlResources(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         if self._in_style:
-            self.references.extend(match[1] for match in _CSS_URL.finditer(data))
+            self.references.extend(match[2] for match in _CSS_URL.finditer(data))
+
+
+class _PrintBody(HTMLParser):
+    def __init__(self, page: Page, source_root: Path, targets: dict[Path, str]) -> None:
+        super().__init__(convert_charrefs=False)
+        self.page = page
+        self.source_root = source_root
+        self.targets = targets
+        self.anchor = targets[page.source.resolve()]
+        self.parts: list[str] = []
+        self._in_style = False
+
+    def _reference(self, reference: str, source: Path | None = None) -> str:
+        parsed = urlsplit(reference)
+        if parsed.scheme or parsed.netloc:
+            return reference
+        if not parsed.path:
+            if not parsed.fragment:
+                return reference
+            anchor = f"{self.anchor}-{unquote(parsed.fragment)}"
+            return urlunsplit(("", "", "", parsed.query, quote(anchor)))
+        target, _, _ = _local_target(reference, source or self.page.source, self.source_root)
+        if target is None:
+            return reference
+        if target.is_dir():
+            target = next(
+                (target / name for name in ("index.md", "README.md", "readme.md") if (target / name).is_file()),
+                target,
+            ).resolve()
+        chapter = self.targets.get(target)
+        if chapter is not None:
+            anchor = f"{chapter}-{unquote(parsed.fragment)}" if parsed.fragment else chapter
+            return urlunsplit(("", "", "", parsed.query, quote(anchor)))
+        path = quote(target.relative_to(self.source_root).as_posix(), safe="/@:+-._~")
+        return urlunsplit(("", "", path, parsed.query, parsed.fragment))
+
+    def _css(self, value: str, source: Path | None = None) -> str:
+        return _CSS_URL.sub(
+            lambda match: f"url({match[1]}{self._reference(match[2], source)}{match[1]})", value
+        )
+
+    def _selectors(self, tokens: list) -> None:
+        for token in tokens:
+            if token.type == "hash" and token.is_identifier:
+                token.value = f"{self.anchor}-{token.value}"
+            elif token.type == "function":
+                self._selectors(token.arguments)
+
+    def _stylesheet(self, value: str, source: Path | None = None) -> str:
+        rules = tinycss2.parse_stylesheet(value)
+        pending = list(rules)
+        while pending:
+            rule = pending.pop()
+            if rule.type == "qualified-rule":
+                self._selectors(rule.prelude)
+            elif rule.type == "at-rule" and rule.content is not None and rule.lower_at_keyword in {
+                "media", "supports", "layer", "container", "document", "starting-style",
+            }:
+                rule.content = tinycss2.parse_rule_list(rule.content)
+                pending.extend(rule.content)
+        return self._css(tinycss2.serialize(rules), source)
+
+    def _srcset(self, value: str) -> str:
+        candidates: list[str] = []
+        while value := value.lstrip(", \t\n\r\f"):
+            parts = value.split(maxsplit=1)
+            reference = parts[0]
+            value = parts[1] if len(parts) > 1 else ""
+            descriptor = ""
+            if not reference.endswith(","):
+                descriptor, _, value = value.partition(",")
+            candidate = self._reference(reference.rstrip(","))
+            if descriptor.strip():
+                candidate += " " + descriptor.strip()
+            candidates.append(candidate)
+        return ", ".join(candidates)
+
+    def _starttag(self, tag: str, attrs: list[tuple[str, str | None]], closing: str) -> None:
+        original = dict(attrs)
+        if tag == "link" and (original.get("rel") or "").lower().split() == ["stylesheet"]:
+            stylesheet, _, _ = _local_target(
+                original.get("href") or "", self.page.source, self.source_root
+            )
+            if stylesheet is not None and stylesheet.is_file():
+                css = self._stylesheet(stylesheet.read_text(encoding="utf-8-sig"), stylesheet)
+                css = re.sub(r"</style", r"<\\/style", css, flags=re.I)
+                media = html.escape(original.get("media") or "all", quote=True)
+                self.parts.append(f'<style media="{media}">{css}</style>')
+                return
+        attributes: list[str] = []
+        for name, value in attrs:
+            if value is not None:
+                if (name == "id" or (tag == "a" and name == "name")) and value:
+                    value = f"{self.anchor}-{value}"
+                elif name in {"for", "headers", "aria-labelledby", "aria-describedby", "aria-controls"}:
+                    value = " ".join(f"{self.anchor}-{ident}" for ident in value.split())
+                elif name in _URL_ATTRIBUTES:
+                    value = self._reference(value)
+                elif name == "srcset":
+                    value = self._srcset(value)
+                elif name in _CSS_ATTRIBUTES:
+                    value = self._css(value)
+                attributes.append(f' {name}="{html.escape(value, quote=True)}"')
+            else:
+                attributes.append(f" {name}")
+        self.parts.append(f"<{tag}{''.join(attributes)}{closing}")
+        if tag == "style":
+            self._in_style = True
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._starttag(tag, attrs, ">")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._starttag(tag, attrs, " />")
+
+    def handle_endtag(self, tag: str) -> None:
+        self.parts.append(f"</{tag}>")
+        if tag == "style":
+            self._in_style = False
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(self._stylesheet(data) if self._in_style else data)
+
+    def handle_entityref(self, name: str) -> None:
+        self.parts.append(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        self.parts.append(f"&#{name};")
+
+    def handle_comment(self, data: str) -> None:
+        self.parts.append(f"<!--{data}-->")
+
+
+def _print_manual(pages: list[Page], source: Path, output: Path, title: str, markdown) -> str:
+    targets: dict[Path, str] = {}
+    for index, page in enumerate(pages, start=1):
+        anchor = f"document-{index}"
+        targets[page.source.resolve()] = anchor
+        targets[source / page.output.relative_to(output)] = anchor
+    chapters: list[str] = []
+    entries: list[str] = []
+    for page in pages:
+        parser = _PrintBody(page, source, targets)
+        parser.feed(markdown.renderer.render(page.tokens, markdown.options, {}))
+        parser.close()
+        body = "".join(parser.parts)
+        if not any(token.type == "heading_open" and token.tag == "h1" for token in page.tokens):
+            body = f"<h1>{html.escape(page.title)}</h1>\n" + body
+        chapters.append(f'<section class="manual-chapter" id="{parser.anchor}">\n{body}</section>\n')
+        entries.append(f'<li><a href="#{parser.anchor}">{html.escape(page.title)}</a></li>')
+    navigation = (
+        '<p class="manual-actions"><a href="index.html">返回手册</a></p>\n'
+        '<nav class="toc" aria-label="整本手册目录"><h2>目录</h2><ol>'
+        + "".join(entries) + "</ol></nav>\n"
+    )
+    return _document(title, "".join(chapters), navigation, manual=True, bundle_images=True)
 
 
 def _iter_tokens(tokens: list):
@@ -75,6 +240,24 @@ def _referenced_assets(page: Page, source_root: Path) -> set[Path]:
     offline bundle while retaining images and linked attachments.
     """
     assets: set[Path] = set()
+
+    def add_references(references: list[str | None], source: Path) -> None:
+        for href in references:
+            if not href:
+                continue
+            target, _, _ = _local_target(href, source, source_root)
+            if target is None or target.suffix.lower() in MARKDOWN_SUFFIXES or not target.is_file():
+                continue
+            target = target.resolve()
+            if target in assets:
+                continue
+            assets.add(target)
+            if target.suffix.lower() == ".css":
+                add_references(
+                    [match[2] for match in _CSS_URL.finditer(target.read_text(encoding="utf-8-sig"))],
+                    target,
+                )
+
     for token in _iter_tokens(page.tokens):
         if token.type in {"html_block", "html_inline"}:
             parser = _HtmlResources()
@@ -84,16 +267,7 @@ def _referenced_assets(page: Page, source_root: Path) -> set[Path]:
         else:
             attr = "src" if token.type == "image" else "href" if token.type == "link_open" else None
             references = [token.attrGet(attr)] if attr else []
-        for href in references:
-            if not href:
-                continue
-            parsed = urlsplit(href)
-            if parsed.scheme or parsed.netloc or not parsed.path:
-                continue
-            target, _, _ = _local_target(href, page.source, source_root)
-            if target is None or target.suffix.lower() in MARKDOWN_SUFFIXES or not target.is_file():
-                continue
-            assets.add(target.resolve())
+        add_references(references, page.source)
     return assets
 
 
@@ -167,6 +341,16 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
         Path(_STATIC_DIR) / "offline-site.js",
         Path(_STATIC_DIR) / "search-index.js",
     }
+    occupied_names = {
+        relative.parts[0].casefold()
+        for relative in generated_files | {asset.relative_to(source) for asset in assets}
+    }
+    print_relative = Path("print.html")
+    print_number = 1
+    while print_relative.name.casefold() in occupied_names:
+        print_number += 1
+        print_relative = Path(f"print-{print_number}.html")
+    generated_files.add(print_relative)
     collisions = sorted(
         (
             asset.relative_to(source)
@@ -183,10 +367,13 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
         names = "、".join(path.as_posix() for path in collisions)
         raise ValueError(f"静态资源与生成页面或站点文件路径冲突：{names}")
 
+    site_title = title or source.name.replace("-", " ").replace("_", " ").strip() or "离线文档"
+    print_markup = _print_manual(pages, source, output, site_title, markdown)
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
     _copy_referenced_assets(assets, source, output)
+    (output / print_relative).write_text(print_markup, encoding="utf-8")
 
     page_by_source = {page.source.resolve(): page for page in pages}
     link_warnings: list[str] = []
@@ -217,8 +404,6 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
         pages.insert(0, page)
     else:
         index_output = root_index.output
-    site_title = title or source.name.replace("-", " ").replace("_", " ").strip() or "离线文档"
-
     template = (_ASSET_DIR / "template.html").read_text(encoding="utf-8")
     for page in pages:
         page.output.parent.mkdir(parents=True, exist_ok=True)
@@ -231,9 +416,10 @@ def build_offline_site(source: Path, output: Path, title: str | None = None) -> 
             "{{TREE}}": _tree(pages, page.output, output),
             "{{TOC}}": _toc(page),
             "{{ASSET_PREFIX}}": prefix or "./",
+            "{{PRINT_HREF}}": html.escape(f"{prefix or './'}{print_relative.as_posix()}", quote=True),
         }
         rendered = re.sub(
-            r"\{\{(?:TITLE|SITE_TITLE|CONTENT|TREE|TOC|ASSET_PREFIX)\}\}",
+            r"\{\{(?:TITLE|SITE_TITLE|CONTENT|TREE|TOC|ASSET_PREFIX|PRINT_HREF)\}\}",
             lambda match: replacements[match[0]],
             rendered,
         )

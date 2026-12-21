@@ -168,7 +168,12 @@ def smoke(work: Path, evidence: Path, report: dict) -> None:
     report["stdout"] = run_command(command, evidence, environment)
     require(snapshot(source) == original, "CLI 修改了源 Markdown 或图片。")
     require((output / "index.html").is_file(), "没有生成文档包首页。")
-    require(len(list(output.glob("*.html"))) == 3, "同名 Markdown 没有生成两个独立页面和首页。")
+    require(
+        {path.name for path in output.glob("*.html")} == {
+            "index.html", "print.html", "重复 手册.html", "重复 手册-2.html",
+        },
+        "同名 Markdown 没有生成两个独立页面、首页和整本打印页。",
+    )
     require(len(list((output / "_images").iterdir())) == 2, "没有保留两份同名但不同内容的本地图片。")
     report["source_unchanged"] = True
     report["source_manifest"] = original
