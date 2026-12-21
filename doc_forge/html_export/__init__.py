@@ -510,7 +510,7 @@ def export_html(
     if output.suffix.lower() not in {".html", ".htm"}:
         raise ValueError("HTML 输出文件名必须以 .html 或 .htm 结尾")
 
-    markup = _render_html_markup(sources, toc, title, manual)
+    markup = _render_html_markup(sources, toc, title, manual, code_copy=True)
     temporary: Path | None = None
     try:
         output.parent.mkdir(parents=True, exist_ok=True)

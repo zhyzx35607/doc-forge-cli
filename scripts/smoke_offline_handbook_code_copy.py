@@ -229,6 +229,23 @@ def _check_browser(bundle: Path, evidence: Path, report: dict[str, object]) -> N
             offline_screenshot("file-copy-fallback.png")
             print("PASS file:// 断网降级：代码完整选中并显示手动复制提示", flush=True)
 
+            offline_page.keyboard.press("ControlOrMeta+c")
+            offline_page.evaluate(
+                """() => {
+                    const pasteTarget = document.createElement("textarea");
+                    pasteTarget.setAttribute("aria-label", "手动复制验证");
+                    document.querySelector("main").appendChild(pasteTarget);
+                    pasteTarget.focus();
+                }"""
+            )
+            offline_page.keyboard.press("ControlOrMeta+v")
+            pasted = offline_page.get_by_role("textbox", name="手动复制验证").input_value()
+            require(pasted == EXPECTED_CODE, f"手动复制粘贴文本不匹配：{pasted!r}")
+            browser_record["manual_copy_text"] = pasted
+            browser_record["checks"].append("offline file keyboard copy and paste preserve exact code text")
+            offline_screenshot("file-manual-copy-paste.png")
+            print("PASS file:// 真实键盘复制粘贴：缩进、空行和末尾换行逐字匹配", flush=True)
+
             offline_page.goto((bundle / "print.html").as_uri(), wait_until="load")
             require(offline_page.evaluate("navigator.onLine") is False, "打印页没有处于断网状态")
             expect(offline_page.locator(".manual-header h1")).to_have_text("离线代码复制手册")
