@@ -64,3 +64,36 @@ def test_ci_preserves_linked_markdown_handbook_evidence() -> None:
     ]
     assert upload_step["with"]["include-hidden-files"] is True
     assert upload_step["with"]["if-no-files-found"] == "error"
+
+
+def test_ci_preserves_offline_handbook_search_evidence() -> None:
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
+    steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["test"]["steps"]
+    linked_handbook_index = next(
+        index for index, step in enumerate(steps) if step.get("name") == "检查中文互链离线手册"
+    )
+    smoke_index = next(
+        index for index, step in enumerate(steps)
+        if step.get("name") == "检查离线手册全文搜索与跳转"
+    )
+    assert smoke_index == linked_handbook_index + 1
+    smoke_step = steps[smoke_index]
+    assert smoke_step["shell"] == "bash"
+    assert "set -o pipefail" in smoke_step["run"]
+    assert (
+        'uv run python scripts/smoke_offline_handbook_search.py '
+        '--output-dir "$TMPDIR/offline-handbook-search"'
+    ) in smoke_step["run"]
+    assert 'tee "$TMPDIR/offline-handbook-search.log"' in smoke_step["run"]
+
+    upload_step = next(
+        step for step in steps if step.get("name") == "上传离线手册搜索完整验证记录"
+    )
+    assert upload_step["if"] == "${{ always() }}"
+    assert upload_step["uses"] == "actions/upload-artifact@v4"
+    assert upload_step["with"]["path"].splitlines() == [
+        "${{ runner.temp }}/doc-forge-ci/offline-handbook-search.log",
+        "${{ runner.temp }}/doc-forge-ci/offline-handbook-search/",
+    ]
+    assert upload_step["with"]["include-hidden-files"] is True
+    assert upload_step["with"]["if-no-files-found"] == "error"
