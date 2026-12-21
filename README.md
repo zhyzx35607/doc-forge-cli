@@ -175,6 +175,8 @@ index.md:8  不存在的标题 → guides/maintenance.md#不存在的小节  标
 外部 URL 未检查。
 ```
 
+如果失效链接含百分号编码，命令会显示解码后的可读目标，并在其后追加 `（原始链接：...）`，原样保留源 Markdown 中的链接地址，便于搜索和定位原文。
+
 编辑 `$demo_dir/documents/index.md`，按下表修正两个链接目标。
 
 | 位置 | 原目标 | 修正后的目标 |
@@ -193,7 +195,7 @@ doc-forge check-links "$demo_dir/documents"
 在仓库根目录运行以下完整验证。脚本从源码目录外调用安装后的 `doc-forge`，依次验证有效链接、缺失文件、缺失章节与修复复验，并输出命令、完整结果及退出码；还会对照实际站点的中文和重复标题锚点，并确认检查未修改源文档。
 
 ```sh
-python -m pip install . && python scripts/smoke_local_link_check.py
+python -m pip install . && python scripts/smoke_handbook_link_proofreading.py
 ```
 
 ### 图片替代文本检查

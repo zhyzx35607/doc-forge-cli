@@ -117,6 +117,11 @@ jobs:
       - name: 检查离线本地链接与修复复验
         shell: bash
         run: uv run python scripts/smoke_local_link_check.py 2>&1 | tee "$TMPDIR/local-link-check.log"
+      - name: 检查手册链接校对与原始 URL
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_handbook_link_proofreading.py 2>&1 | tee "$TMPDIR/handbook-link-proofreading.log"
       - name: 检查重复标题与锚点冲突
         run: uv run python scripts/smoke_duplicate_headings.py
       - name: 检查 heading-audit 冒烟场景
@@ -280,5 +285,13 @@ jobs:
         with:
           name: 本地链接检查完整验证记录
           path: ${{ runner.temp }}/doc-forge-ci/local-link-check.log
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传手册链接校对完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 手册链接校对完整验证记录
+          path: ${{ runner.temp }}/doc-forge-ci/handbook-link-proofreading.log
           include-hidden-files: true
           if-no-files-found: error

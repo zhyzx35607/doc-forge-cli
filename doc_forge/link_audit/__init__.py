@@ -32,6 +32,7 @@ class LinkResult:
     url: str
     reason: str | None
     text: str = ""
+    raw_url: str | None = None
 
 
 LinkIssue = LinkResult
@@ -608,16 +609,20 @@ def scan_links(
     results: list[LinkResult] = []
     for source in files:
         relative_path = source.relative_to(root).as_posix()
-        links = parse_markdown_links(source.read_text(encoding="utf-8"), include_malformed=True)
+        source_text = source.read_text(encoding="utf-8")
+        links = parse_markdown_links(source_text, include_malformed=True)
         seen_links: set[tuple[str, int, int, int, bool, bool]] = set()
         for link in links:
             identity = (link.url, link.start, link.end, link.line, link.is_image, link.parse_error)
             if identity in seen_links:
                 continue
             seen_links.add(identity)
+            raw_url = source_text[link.start : link.end]
             if link.parse_error:
                 results.append(
-                    LinkResult(relative_path, link.line, link.url, "链接目标无法解析", link.text)
+                    LinkResult(
+                        relative_path, link.line, link.url, "链接目标无法解析", link.text, raw_url
+                    )
                 )
                 continue
             try:
@@ -635,7 +640,9 @@ def scan_links(
                 else:
                     reason = _local_issue(parsed, source, root, check_anchors, anchor_cache)
             if reason or include_valid:
-                results.append(LinkResult(relative_path, link.line, link.url, reason, link.text))
+                results.append(
+                    LinkResult(relative_path, link.line, link.url, reason, link.text, raw_url)
+                )
     return results
 
 
@@ -649,6 +656,13 @@ def render_terminal(issues: Sequence[LinkResult]) -> str:
         target = unquote(issue.url)
         if not target.isprintable():
             target = issue.url
+        raw_target = issue.raw_url if issue.raw_url is not None else issue.url
+        if target and not target.isprintable():
+            target = repr(target)
+        if raw_target and not raw_target.isprintable():
+            raw_target = repr(raw_target)
+        if raw_target != target:
+            target += f"（原始链接：{raw_target}）"
         label = issue.text or "（无链接文本）"
         if not label.isprintable():
             label = repr(label)
