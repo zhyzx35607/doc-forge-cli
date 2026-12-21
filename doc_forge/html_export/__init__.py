@@ -7,6 +7,7 @@ import hashlib
 import html
 import mimetypes
 import re
+import secrets
 import shutil
 import tempfile
 import unicodedata
@@ -69,6 +70,76 @@ hr { border: 0; border-top: 1px solid #dce2eb; margin: 2rem 0; }
   img { max-width: 100%; max-height: 230mm; object-fit: contain; break-inside: avoid; }
 }
 """
+
+_CODE_COPY_STYLES = """
+pre.codehilite { position: relative; padding-top: 2.8rem; }
+.copy-code {
+  position: absolute; top: .5rem; right: .5rem;
+  padding: .2rem .65rem; border: 1px solid #aeb8c5; border-radius: .3rem;
+  color: #243044; background: #fff; font: inherit; font-size: .8rem; cursor: pointer;
+}
+.copy-code:hover { background: #edf1f6; }
+.copy-code:focus-visible { outline: 2px solid #1556a3; outline-offset: 2px; }
+.copy-code-status {
+  position: absolute; top: .65rem; left: 1rem; max-width: calc(100% - 7rem);
+  color: #1556a3; font-size: .8rem;
+}
+.copy-code-selection-marker {
+  position: absolute; width: 0; height: 0; overflow: hidden;
+}
+@media print { .copy-code, .copy-code-status { display: none !important; } }
+"""
+
+_CODE_COPY_SCRIPT = r'''(function () {
+  "use strict";
+  document.querySelectorAll("pre.codehilite").forEach(function (pre) {
+    var code = pre.querySelector("code");
+    if (!code) return;
+
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "copy-code";
+    button.textContent = "复制";
+    button.setAttribute("aria-label", "复制代码");
+
+    var status = document.createElement("span");
+    status.className = "copy-code-status";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    var selectionMarker = null;
+
+    button.addEventListener("click", async function () {
+      try {
+        var clipboard = navigator.clipboard;
+        if (!clipboard || typeof clipboard.writeText !== "function") {
+          throw new Error("剪贴板不可用");
+        }
+        await clipboard.writeText(code.textContent);
+        status.textContent = "已复制";
+      } catch (_error) {
+        var selection = window.getSelection();
+        if (selection) {
+          if (!selectionMarker && code.textContent.endsWith("\n")) {
+            selectionMarker = document.createElement("span");
+            selectionMarker.className = "copy-code-selection-marker";
+            selectionMarker.setAttribute("aria-hidden", "true");
+            selectionMarker.textContent = "\n";
+            pre.insertBefore(selectionMarker, status);
+          }
+          var range = document.createRange();
+          range.setStart(code, 0);
+          range.setEndAfter(selectionMarker || code);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        status.textContent = "代码已选中，请手动复制";
+      }
+    });
+
+    pre.appendChild(status);
+    pre.appendChild(button);
+  });
+})();'''
 
 
 def _portable_page_stem(value: str) -> str:
@@ -287,9 +358,11 @@ def _rewrite_bundle_links(
 
 def _document(
     title: str, body: str, navigation: str = "", manual: bool = False,
-    bundle_images: bool = False,
+    bundle_images: bool = False, code_copy: bool = False,
 ) -> str:
     styles = _STYLES + HtmlFormatter(cssclass="codehilite").get_style_defs(".codehilite")
+    if code_copy:
+        styles += _CODE_COPY_STYLES
     header = ""
     if manual:
         header = (
@@ -298,11 +371,17 @@ def _document(
             '打开浏览器打印预览，可打印或另存为 PDF。</p></header>\n'
         )
     image_policy = "data: 'self'" if bundle_images else "data:"
+    nonce = base64.b64encode(secrets.token_bytes(18)).decode("ascii") if code_copy else None
+    script_policy = f"'nonce-{nonce}'" if nonce is not None else "'none'"
     policy = (
         f"default-src 'none'; img-src {image_policy}; style-src 'unsafe-inline'; "
-        "script-src 'none'; connect-src 'none'; font-src 'none'; "
+        f"script-src {script_policy}; connect-src 'none'; font-src 'none'; "
         "object-src 'none'; frame-src 'none'; media-src 'none'; "
         "base-uri 'none'; form-action 'none'"
+    )
+    script = (
+        f'<script nonce="{nonce}">{_CODE_COPY_SCRIPT}</script>\n'
+        if nonce is not None else ""
     )
     return (
         '<!doctype html>\n<html lang="zh-CN">\n<head>\n'
@@ -311,7 +390,8 @@ def _document(
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="referrer" content="no-referrer">\n'
         f'<title>{html.escape(title)}</title>\n<style>{styles}</style>\n'
-        f'</head>\n<body>\n<main>{header}{navigation}<article>\n{body}</article></main>\n</body>\n</html>\n'
+        f'</head>\n<body>\n<main>{header}{navigation}<article>\n{body}</article></main>\n'
+        f'{script}</body>\n</html>\n'
     )
 
 
@@ -321,6 +401,7 @@ def _render_html_markup(
     bundle_pages: dict[Path, str] | None = None,
     omitted_targets: set[Path] | None = None,
     bundle_navigation: str = "",
+    code_copy: bool = False,
 ) -> str:
     renderer = _make_markdown(locale="zh")
     renderer.options["html"] = False
@@ -398,7 +479,9 @@ def _render_html_markup(
             chapter_class = ' class="manual-chapter"' if manual else ""
             body = f'<section id="{html.escape(anchor, quote=True)}"{chapter_class}>\n{body}</section>\n'
         bodies.append(body)
-    return _document(title, "".join(bodies), navigation, manual, bundle_images is not None)
+    return _document(
+        title, "".join(bodies), navigation, manual, bundle_images is not None, code_copy,
+    )
 
 
 def export_html(
@@ -427,7 +510,7 @@ def export_html(
     if output.suffix.lower() not in {".html", ".htm"}:
         raise ValueError("HTML 输出文件名必须以 .html 或 .htm 结尾")
 
-    markup = _render_html_markup(sources, toc, title, manual)
+    markup = _render_html_markup(sources, toc, title, manual, code_copy=True)
     temporary: Path | None = None
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -483,6 +566,7 @@ def export_html_bundle(
         page_names = {sources[0]: "index.html"}
         pages = [("index.html", _render_html_markup(
             sources, toc, title, False, images, page_names, omitted_targets, print_link,
+            code_copy=True,
         ))]
         index_markup = pages[0][1]
     else:
@@ -509,6 +593,7 @@ def export_html_bundle(
         pages = [
             (page_names[path], _render_html_markup(
                 [path], toc, None, False, images, page_names, omitted_targets, navigation,
+                code_copy=True,
             ))
             for path in sources
         ]

@@ -99,6 +99,25 @@ def test_html_export_preserves_chinese_markdown_and_unique_heading_anchors(
     assert page.tagged("ul") and page.tagged("ol")
     assert any("无序项目" in element.text for element in page.tagged("li"))
     assert any("离线代码示例" in element.text for element in page.tagged("pre"))
+    scripts = page.tagged("script")
+    assert len(scripts) == 1
+    nonce = scripts[0].attrs.get("nonce")
+    assert nonce
+    assert not scripts[0].attrs.get("src")
+    policy = next(
+        element.attrs.get("content") or "" for element in page.tagged("meta")
+        if element.attrs.get("http-equiv") == "Content-Security-Policy"
+    )
+    assert f"script-src 'nonce-{nonce}'" in policy
+    assert "connect-src 'none'" in policy
+    assert "navigator.clipboard" in scripts[0].text
+    assert "writeText(code.textContent)" in scripts[0].text
+    assert "selection.addRange(range)" in scripts[0].text
+    assert "代码已选中，请手动复制" in scripts[0].text
+    styles = "".join(element.text for element in page.tagged("style"))
+    assert ".copy-code-status" in styles
+    assert "@media print { .copy-code, .copy-code-status { display: none !important; } }" in styles
+    assert any(element.text == 'print("离线代码示例")\n' for element in page.tagged("code"))
     assert page.tagged("code") and page.tagged("strong")
     assert page.tagged("table")
     assert any("栏目" in element.text for element in page.tagged("th"))
@@ -534,7 +553,8 @@ def test_html_export_accepts_data_images_and_embeds_local_svg(tmp_path: Path) ->
         assert separator and metadata.startswith(f"data:{media_type}")
         embedded = base64.b64decode(payload) if ";base64" in metadata else unquote_to_bytes(payload)
         assert embedded == content
-    assert not page.tagged("svg") and not page.tagged("script")
+    assert not page.tagged("svg")
+    assert len(page.tagged("script")) == 1
 
 
 def test_html_export_does_not_activate_raw_html_or_inline_handlers(tmp_path: Path) -> None:
@@ -814,7 +834,112 @@ def test_html_bundle_copies_encoded_images_without_basename_collisions(tmp_path:
         if element.attrs.get("http-equiv") == "Content-Security-Policy"
     )
     assert "img-src data: 'self'" in policy
-    assert "script-src 'none'" in policy and "connect-src 'none'" in policy
+    scripts = page.tagged("script")
+    assert len(scripts) == 1
+    nonce = scripts[0].attrs.get("nonce")
+    assert nonce
+    assert f"script-src 'nonce-{nonce}'" in policy
+    assert "connect-src 'none'" in policy
+    assert not print_page.tagged("script")
+    print_policy = next(
+        element.attrs.get("content") or "" for element in print_page.tagged("meta")
+        if element.attrs.get("http-equiv") == "Content-Security-Policy"
+    )
+    assert "script-src 'none'" in print_policy and "connect-src 'none'" in print_policy
+
+
+def test_multi_document_html_bundle_adds_nonce_protected_code_copy_only_to_chapters(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "准备.md"
+    second = tmp_path / "核对.md"
+    first.write_text(
+        '# 准备\n\n```python\nmessage = "中文 <&>"\nprint(message)\n```\n',
+        encoding="utf-8",
+    )
+    second.write_text("# 核对\n\n```text\n缩进、空行和符号：<>&\n\n结束\n```\n", encoding="utf-8")
+    output = export_html_bundle([first, second], tmp_path / "代码手册")
+
+    landing = _read_document(output)
+    chapter_pages = [
+        _read_document(output.parent / unquote(link.attrs["href"]))
+        for link in landing.tagged("a")
+        if link.text in {"准备", "核对"}
+    ]
+    assert len(chapter_pages) == 2
+    for page in chapter_pages:
+        scripts = page.tagged("script")
+        assert len(scripts) == 1
+        script = scripts[0]
+        nonce = script.attrs.get("nonce")
+        assert nonce
+        assert not script.attrs.get("src")
+        policy = next(
+            element.attrs.get("content") or "" for element in page.tagged("meta")
+            if element.attrs.get("http-equiv") == "Content-Security-Policy"
+        )
+        assert f"script-src 'nonce-{nonce}'" in policy
+        assert "connect-src 'none'" in policy
+        assert "pre.codehilite" in script.text
+        assert "navigator.clipboard" in script.text
+        assert "writeText(code.textContent)" in script.text
+        assert "selection.addRange(range)" in script.text
+        assert "代码已选中，请手动复制" in script.text
+        styles = "".join(element.text for element in page.tagged("style"))
+        assert ".copy-code-status" in styles
+        assert "@media print { .copy-code, .copy-code-status { display: none !important; } }" in styles
+    assert any("中文 <&>" in element.text for element in chapter_pages[0].tagged("code"))
+    assert any("缩进、空行和符号：<>&\n\n结束" in element.text for element in chapter_pages[1].tagged("code"))
+
+    for page in (landing, _read_document(output.parent / "print.html")):
+        assert not page.tagged("script")
+        policy = next(
+            element.attrs.get("content") or "" for element in page.tagged("meta")
+            if element.attrs.get("http-equiv") == "Content-Security-Policy"
+        )
+        assert "script-src 'none'" in policy
+
+
+def test_single_document_html_bundle_adds_nonce_protected_code_copy_to_index(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "代码.md"
+    source.write_text(
+        '# 代码\n\n'
+        '```python\nvalue = "中文 <&>"\nprint(value)\n```\n',
+        encoding="utf-8",
+    )
+    output = export_html_bundle(source, tmp_path / "代码包")
+
+    page = _read_document(output)
+    scripts = page.tagged("script")
+    assert len(scripts) == 1
+    script = scripts[0]
+    nonce = script.attrs.get("nonce")
+    assert nonce
+    assert not script.attrs.get("src")
+    policy = next(
+        element.attrs.get("content") or "" for element in page.tagged("meta")
+        if element.attrs.get("http-equiv") == "Content-Security-Policy"
+    )
+    assert f"script-src 'nonce-{nonce}'" in policy
+    assert "connect-src 'none'" in policy
+    assert "navigator.clipboard" in script.text
+    assert "writeText(code.textContent)" in script.text
+    assert "selection.addRange(range)" in script.text
+    assert "代码已选中，请手动复制" in script.text
+    styles = "".join(element.text for element in page.tagged("style"))
+    assert ".copy-code-status" in styles
+    assert "@media print { .copy-code, .copy-code-status { display: none !important; } }" in styles
+    assert any(element.text == 'value = "中文 <&>"\nprint(value)\n' for element in page.tagged("code"))
+
+    print_page = _read_document(output.parent / "print.html")
+    assert not print_page.tagged("script")
+    print_policy = next(
+        element.attrs.get("content") or "" for element in print_page.tagged("meta")
+        if element.attrs.get("http-equiv") == "Content-Security-Policy"
+    )
+    assert "script-src 'none'" in print_policy
 
 
 def test_html_bundle_keeps_data_images_and_labels_remote_images(tmp_path: Path) -> None:

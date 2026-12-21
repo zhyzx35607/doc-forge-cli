@@ -389,6 +389,46 @@ def test_file_url_search_reaches_section_and_loads_image(offline_site: Path) -> 
         browser.close()
 
 
+def test_file_url_code_copy_preserves_accessibility_fallback_and_print_controls(offline_site: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    with playwright.sync_playwright() as runner:
+        try:
+            browser = runner.chromium.launch(headless=True)
+        except Exception as error:  # pragma: no cover - depends on CI browser cache
+            pytest.skip(f"Chromium 不可用：{error}")
+        context = browser.new_context(offline=True)
+        page = context.new_page()
+        page.goto((offline_site / "docs" / "嵌套" / "指南.html").as_uri())
+
+        button = page.get_by_role("button", name="复制代码", exact=True)
+        assert button.count() == 1
+        assert button.get_attribute("aria-label") == "复制代码"
+        assert page.locator(".copy-code-status").count() == 1
+
+        page.evaluate(
+            """() => {
+                Object.defineProperty(navigator, "clipboard", {
+                    configurable: true,
+                    value: { writeText: () => Promise.reject(new Error("forced fallback")) },
+                });
+            }"""
+        )
+        button.click()
+        assert page.locator(".copy-code-status").inner_text() == "代码已选中，请手动复制"
+        assert page.evaluate("window.getSelection().toString()") == "print('本地代码')\n"
+
+        page.emulate_media(media="print")
+        assert not page.locator(".copy-code").is_visible()
+        assert not page.locator(".copy-code-status").is_visible()
+
+        page.goto((offline_site / "print.html").as_uri())
+        assert page.locator("button.copy-code").count() == 0
+        assert page.locator(".copy-code-status").count() == 0
+        assert page.locator("script").count() == 0
+        context.close()
+        browser.close()
+
+
 @pytest.mark.parametrize("query", SEARCH_QUERIES[1:])
 def test_file_url_search_matches_inline_and_highlighted_code(offline_site: Path, query: str) -> None:
     playwright = pytest.importorskip("playwright.sync_api")

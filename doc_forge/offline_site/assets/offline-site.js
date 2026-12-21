@@ -19,10 +19,12 @@
       button.type = "button";
       button.className = "copy-code";
       button.textContent = "复制";
+      button.setAttribute("aria-label", "复制代码");
       var status = document.createElement("span");
       status.className = "copy-code-status";
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "polite");
+      var selectionMarker = null;
       button.addEventListener("click", async function () {
         var text = code.textContent;
         try {
@@ -35,8 +37,16 @@
         } catch (_error) {
           var selection = window.getSelection();
           if (selection) {
+            if (!selectionMarker && code.textContent.endsWith("\n")) {
+              selectionMarker = document.createElement("span");
+              selectionMarker.className = "copy-code-selection-marker";
+              selectionMarker.setAttribute("aria-hidden", "true");
+              selectionMarker.textContent = "\n";
+              pre.insertBefore(selectionMarker, status);
+            }
             var range = document.createRange();
-            range.selectNodeContents(code);
+            range.setStart(code, 0);
+            range.setEndAfter(selectionMarker || code);
             selection.removeAllRanges();
             selection.addRange(range);
           }
