@@ -23,6 +23,16 @@ def git_output(root: Path, *arguments: str) -> str:
     return subprocess.check_output(["git", *arguments], cwd=root, text=True).strip()
 
 
+def artifact_path_record(path: Path, runner_temp: Path, root: Path) -> dict[str, str]:
+    try:
+        return {"root": "runner.temp", "path": path.relative_to(runner_temp).as_posix()}
+    except ValueError:
+        try:
+            return {"root": "github.workspace", "path": path.relative_to(root).as_posix()}
+        except ValueError as error:
+            raise ValueError(f"工件路径不在 runner.temp 或 github.workspace 中：{path}") from error
+
+
 def replay(
     root: Path, output: Path, uv_cache: Path | None, browsers: Path | None,
     seed_requirements: Path | None = None, seed_wheelhouse: Path | None = None,
@@ -169,7 +179,7 @@ def replay(
             "name": options["name"], "nonempty": bool(files),
             "files": [
                 {
-                    "path": str(path.relative_to(runner_temp)), "size": path.stat().st_size,
+                    **artifact_path_record(path, runner_temp, root), "size": path.stat().st_size,
                     "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 }
                 for path in files
