@@ -77,6 +77,11 @@ jobs:
         run: |
           set -o pipefail
           uv run python scripts/smoke_offline_handbook_search.py --output-dir "$TMPDIR/offline-handbook-search" 2>&1 | tee "$TMPDIR/offline-handbook-search.log"
+      - name: 检查离线手册交付产物
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_offline_handbook_ci_recovery.py --output-dir "$TMPDIR/offline-handbook-ci-recovery" 2>&1 | tee "$TMPDIR/offline-handbook-ci-recovery.log"
       - name: 检查多篇 Markdown 离线阅读站
         run: uv run python scripts/smoke_markdown_site.py
       - name: 检查生成站点本地全文搜索
@@ -206,6 +211,16 @@ jobs:
           path: |
             ${{ runner.temp }}/doc-forge-ci/offline-handbook-search.log
             ${{ runner.temp }}/doc-forge-ci/offline-handbook-search/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传离线手册交付产物完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 离线手册交付产物完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/offline-handbook-ci-recovery.log
+            ${{ runner.temp }}/doc-forge-ci/offline-handbook-ci-recovery/
           include-hidden-files: true
           if-no-files-found: error
       - name: 上传离线阅读截图

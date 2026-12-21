@@ -17,7 +17,10 @@ from smoke_offline_handbook_search import (
     EXAMPLE,
     QUERY,
     ROOT,
+    SRCSET_IMAGE,
+    add_srcset_fixture,
     check_delivery,
+    check_original_build,
     manifest,
     portable_text,
     require,
@@ -32,6 +35,7 @@ REQUIRED_FILES = {
     "运维手册.html",
     "print.html",
     "assets/阅读流程.svg",
+    SRCSET_IMAGE,
     "_offline_site/offline-site.css",
     "_offline_site/offline-site.js",
     "_offline_site/search-index.js",
@@ -76,6 +80,10 @@ def main() -> int:
         original_source = manifest(EXAMPLE)
         shutil.copytree(EXAMPLE, source)
         require(manifest(source) == original_source, "临时输入与仓库真实示例不一致")
+        report["example_copy_verified"] = True
+        add_srcset_fixture(source)
+        augmented_source = manifest(source)
+        report["augmented_source_manifest"] = augmented_source
         run_cli(["site", "build", str(source), "--out", str(built), "--title", "中文阅读手册"],
                 evidence, report, log)
         site_manifest = manifest(built)
@@ -88,6 +96,8 @@ def main() -> int:
                     f"站点没有使用仓库真实静态资源：{name}")
         require((built / "assets/阅读流程.svg").read_bytes() == (EXAMPLE / "assets/阅读流程.svg").read_bytes(),
                 "站点流程图与真实中文示例不一致")
+        require((built / SRCSET_IMAGE).read_bytes() == (source / SRCSET_IMAGE).read_bytes(),
+                "站点没有保留 srcset 逗号文件名图片的原始字节")
         report["static_assets_verified"] = True
         run_cli(["site", "bundle", str(built), "--out", str(delivery)], evidence, report, log)
         run_cli(["site", "bundle", str(built), "--out", str(archive)], evidence, report, log)
@@ -98,12 +108,10 @@ def main() -> int:
             bundle.extractall(extracted)
         require(site_manifest == manifest(built) == manifest(delivery) == manifest(extracted),
                 "目录交付或 ZIP 解压改变了站点文件内容")
-        require(original_source == manifest(source) == manifest(EXAMPLE), "正式 CLI 修改了真实源文档")
+        report["cli_preserved_augmented_source"] = augmented_source == manifest(source)
+        require(report["cli_preserved_augmented_source"], "正式 CLI 修改了增强后的临时源文档")
+        require(original_source == manifest(EXAMPLE), "仓库中的真实示例发生变化")
         report["manifests_equal"] = True
-        source.rename(evidence / report["artifacts"]["source"])
-        built.rename(evidence / report["artifacts"]["build"])
-        require(not source.exists() and not built.exists(), "原始输入或构建目录没有隔离")
-        report["original_paths_removed"] = True
         from playwright.sync_api import sync_playwright
 
         with sync_playwright() as playwright:
@@ -112,6 +120,11 @@ def main() -> int:
             report["browser"] = {"name": executable.name, "headless": True, "offline": True, "downloaded": False}
             browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
             try:
+                check_original_build(browser, built, evidence, report)
+                source.rename(evidence / report["artifacts"]["source"])
+                built.rename(evidence / report["artifacts"]["build"])
+                require(not source.exists() and not built.exists(), "原始输入或构建目录没有隔离")
+                report["original_paths_removed"] = True
                 for label, site in (("目录交付", delivery), ("ZIP解压", extracted)):
                     check_delivery(browser, site, label, evidence, report)
             finally:

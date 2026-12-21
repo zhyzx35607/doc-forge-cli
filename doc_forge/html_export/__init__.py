@@ -16,12 +16,13 @@ from os import PathLike
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
+from markdown_it import MarkdownIt
 from markdown_it.rules_inline import image as _parse_image
 from markdown_it.token import Token
 from pygments.formatters import HtmlFormatter
 
 from doc_forge.heading_index import _heading_text, _slug, _unique_slug
-from doc_forge.render import MARKDOWN_SUFFIXES, _make_markdown, resolve_local_image
+from doc_forge.render import MARKDOWN_SUFFIXES, _make_markdown, _set_heading_ids, resolve_local_image
 
 _STYLES = """
 body {
@@ -123,6 +124,36 @@ def _chapter_heading(label: str) -> list[Token]:
     closing = Token("heading_close", "h1", -1)
     closing.block = True
     return [opening, inline, closing]
+
+
+def _heading_targets(tokens: list[Token]) -> dict[str, str]:
+    headings = [
+        token for token in tokens
+        if token.type == "heading_open" and "local_slug" in token.meta
+    ]
+    targets = {token.meta["source_slug"]: token.meta["slug"] for token in headings}
+    for token in headings:
+        targets.setdefault(token.meta["local_slug"], token.meta["slug"])
+    return targets
+
+
+def _parse_document(source: Path, renderer: MarkdownIt) -> tuple[list[Token], str]:
+    try:
+        markdown = source.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"无法读取 UTF-8 Markdown 源文件：{source}") from error
+    if not markdown.strip():
+        raise ValueError(f"Markdown 源文件内容不能为空：{source}")
+    tokens = renderer.parse(markdown)
+    _set_heading_ids(tokens)
+    for token in tokens:
+        if token.type == "heading_open":
+            token.meta["source_slug"] = token.meta["slug"]
+    title = _set_headings(tokens)
+    for token in tokens:
+        if token.type == "heading_open":
+            token.meta["local_slug"] = token.meta["slug"]
+    return tokens, title
 
 
 def _prepare_resources(
@@ -238,7 +269,7 @@ def _table_of_contents(tokens: list[Token]) -> str:
 def _rewrite_document_links(
     tokens: list[Token],
     source: Path,
-    targets: dict[Path, tuple[str, dict[str, str]]],
+    targets: dict[Path, tuple[str | None, dict[str, str]]],
 ) -> None:
     for token in tokens:
         if token.children:
@@ -254,34 +285,38 @@ def _rewrite_document_links(
         document_anchor, headings = targets[target]
         anchor = headings.get(unquote(parsed.fragment)) if parsed.fragment else document_anchor
         if anchor is not None:
-            token.attrSet("href", f"#{quote(anchor)}")
+            query = f"?{parsed.query}" if document_anchor is None and parsed.query else ""
+            token.attrSet("href", f"{query}#{quote(anchor)}")
 
 
 def _rewrite_bundle_links(
     tokens: list[Token],
     source: Path,
     targets: dict[Path, str],
+    heading_targets: dict[Path, dict[str, str]],
     omitted_targets: set[Path],
 ) -> None:
     for token in tokens:
         if token.children:
-            _rewrite_bundle_links(token.children, source, targets, omitted_targets)
+            _rewrite_bundle_links(token.children, source, targets, heading_targets, omitted_targets)
         if token.type != "link_open":
             continue
         href = token.attrGet("href") or ""
         parsed = urlsplit(href)
-        if parsed.scheme or parsed.netloc or not parsed.path:
+        if parsed.scheme or parsed.netloc or not (parsed.path or parsed.fragment):
             continue
-        target = (source.parent / unquote(parsed.path)).resolve()
+        target = (source.parent / unquote(parsed.path)).resolve() if parsed.path else source
         page_name = targets.get(target)
         if page_name is None:
             omitted_targets.add(target)
             continue
-        page_href = quote(page_name, safe="._-")
+        page_href = quote(page_name, safe="._-") if parsed.path else ""
         if parsed.query:
             page_href += f"?{parsed.query}"
         if parsed.fragment:
-            page_href += f"#{parsed.fragment}"
+            anchor = heading_targets.get(target, {}).get(unquote(parsed.fragment))
+            fragment = quote(anchor) if anchor is not None else parsed.fragment
+            page_href += f"#{fragment}"
         token.attrSet("href", page_href)
 
 
@@ -321,6 +356,7 @@ def _render_html_markup(
     bundle_pages: dict[Path, str] | None = None,
     omitted_targets: set[Path] | None = None,
     bundle_navigation: str = "",
+    bundle_headings: dict[Path, dict[str, str]] | None = None,
 ) -> str:
     renderer = _make_markdown(locale="zh")
     renderer.options["html"] = False
@@ -342,18 +378,7 @@ def _render_html_markup(
     renderer.renderer.rules["link_close"] = link_close
     documents: list[tuple[Path, list[Token]]] = []
     for path in sources:
-        try:
-            markdown = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError) as error:
-            raise ValueError(f"无法读取 UTF-8 Markdown 源文件：{path}") from error
-        if not markdown.strip():
-            raise ValueError(f"Markdown 源文件内容不能为空：{path}")
-        tokens = renderer.parse(markdown)
-        chapter_title = _set_headings(tokens)
-        if len(sources) > 1 or manual:
-            for token in tokens:
-                if token.type == "heading_open":
-                    token.meta["local_slug"] = token.meta["slug"]
+        tokens, chapter_title = _parse_document(path, renderer)
         if manual and not chapter_title:
             label = path.stem.replace("_", " ").replace("-", " ").strip() or "未命名篇章"
             tokens[:0] = _chapter_heading(label)
@@ -365,18 +390,16 @@ def _render_html_markup(
     title = title if title is not None else default_title
     navigation = bundle_navigation + (_table_of_contents(tokens) if toc else "")
     document_targets: list[tuple[str, dict[str, str]]] = []
-    targets: dict[Path, tuple[str, dict[str, str]]] = {}
+    targets: dict[Path, tuple[str | None, dict[str, str]]] = {}
     if len(documents) > 1 or manual:
         used_anchors = {token.meta["slug"] for token in tokens if token.type == "heading_open"}
         for index, (path, document_tokens) in enumerate(documents, start=1):
             anchor = _unique_slug(f"document-{index}", used_anchors)
-            headings = {
-                token.meta["local_slug"]: token.meta["slug"]
-                for token in document_tokens
-                if token.type == "heading_open" and "local_slug" in token.meta
-            }
+            headings = _heading_targets(document_tokens)
             document_targets.append((anchor, headings))
             targets.setdefault(path, (anchor, headings))
+    else:
+        targets[sources[0]] = (None, _heading_targets(tokens))
 
     bodies: list[str] = []
     for index, (path, document_tokens) in enumerate(documents):
@@ -385,11 +408,13 @@ def _render_html_markup(
                 document_tokens,
                 path,
                 bundle_pages,
+                bundle_headings if bundle_headings is not None else {},
                 omitted_targets if omitted_targets is not None else set(),
             )
-        elif document_targets:
+        else:
             local_targets = dict(targets)
-            local_targets[path] = document_targets[index]
+            if document_targets:
+                local_targets[path] = document_targets[index]
             _rewrite_document_links(document_tokens, path, local_targets)
         _prepare_resources(document_tokens, path, bundle_images)
         body = renderer.renderer.render(document_tokens, renderer.options, {})
@@ -478,11 +503,17 @@ def export_html_bundle(
 
     images: dict[str, bytes] = {}
     omitted_targets: set[Path] = set()
+    renderer = _make_markdown(locale="zh")
+    renderer.options["html"] = False
+    bundle_headings = {
+        path: _heading_targets(_parse_document(path, renderer)[0]) for path in sources
+    }
     print_link = '<p class="manual-actions"><a href="print.html">打印整本手册</a></p>\n'
     if len(sources) == 1:
         page_names = {sources[0]: "index.html"}
         pages = [("index.html", _render_html_markup(
             sources, toc, title, False, images, page_names, omitted_targets, print_link,
+            bundle_headings,
         ))]
         index_markup = pages[0][1]
     else:
@@ -509,6 +540,7 @@ def export_html_bundle(
         pages = [
             (page_names[path], _render_html_markup(
                 [path], toc, None, False, images, page_names, omitted_targets, navigation,
+                bundle_headings,
             ))
             for path in sources
         ]

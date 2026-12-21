@@ -21,15 +21,13 @@ uv run doc-forge site build examples/reading_site --out dist/reading-site
 
 双击 `dist/reading-site/index.html`，通过浏览器的 `file://` 地址即可离线阅读和搜索，无需启动服务器。发布或分享时请复制整个 `dist/reading-site/` 目录，或按下文的[离线站点打包](#离线站点打包)生成 ZIP。
 
-在已有 Chromium 浏览器的环境中，可用以下单条命令构建 wheel、安装到全新临时环境，再从源码目录外调用正式 CLI。脚本会生成目录和 ZIP 两种离线文档包，并以断网浏览器验证中英文正文搜索、结果跳转、站内链接和本地资源：
+准备 Playwright 和 Chromium 后，在仓库根目录运行以下命令。脚本会用中文示例生成阅读站和两种交付物，并在断网浏览器中检查正文搜索、章节跳转和本地图片。[开发与测试](#开发与测试)
 
 ```sh
-uv run --extra test --locked python scripts/smoke_docforge_current_ci_recovery.py
+uv run python scripts/smoke_offline_handbook_ci_recovery.py
 ```
 
-复验只使用已安装的 Chromium，不会下载浏览器；wheel、隔离环境、完整命令输出、报告和截图保存在 `$TMPDIR/doc-forge-current-ci-recovery-*`。未设置 `TMPDIR` 时使用系统临时目录。CI 也会运行上述统一复验，并上传“离线包搜索验证记录”和“发行包安装验证记录”供下载检查。依赖与浏览器准备见[离线站点打包](#离线站点打包)，完整临时环境设置和其他安装方式见下文。
-
-本次 CI 故障诊断、安装后完整验证输出和断网浏览截图见[复验记录](docs/evidence/current-ci-recovery/README.md)。
+终端会打印报告与交付物的路径。CI 产物可从对应运行的 **Artifacts** 下载。[复验记录与下载方法](docs/evidence/current-ci-recovery/README.md#运行与查阅产物)
 
 ## 功能亮点
 
@@ -442,28 +440,24 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist/reading-site
 
 #### 离线手册生成、检查与交付
 
-[小型中文示例](examples/offline_handbook_search/index.md) 包含带空格的中文文件名、跨文档章节链接和本地流程图，可复制整个 `examples/offline_handbook_search/` 目录后修改。下面按“生成—检查—交付”完成一次离线手册验收；命令在仓库根目录、同一终端中运行。
+`examples/offline_handbook_search/` 包含带空格的中文文件名、跨文档章节链接和本地流程图。安装并激活环境后，在仓库根目录的同一终端运行以下命令，先检查源 Markdown 的链接、章节锚点和图片替代文本。[小型中文示例](examples/offline_handbook_search/index.md)
 
-**生成：** 为本次交付创建独立临时目录，将 Markdown 构建成阅读站。输出使用与源文档分开的新目录，避免覆盖旧产物。
+```sh
+doc-forge check-links examples/offline_handbook_search
+doc-forge image-alt-check examples/offline_handbook_search
+```
+
+将阅读站构建到一个新的临时目录中。
 
 ```sh
 handbook_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-handbook.XXXXXX")"
-doc-forge site build examples/offline_handbook_search --out "$handbook_dir/阅读站" --title 中文阅读手册
+doc-forge site build examples/offline_handbook_search \
+  --out "$handbook_dir/阅读站" --title 中文阅读手册
 ```
 
-**检查：** 双击 `$handbook_dir/阅读站/index.html`，输入 `离线检索`，应看到“入门指南”的“本地阅读”“交付同事”及“运维手册”的“故障排查”三个章节结果。也可搜索正文词组 `中文词组无需联网` 或 `移动目录后仍可搜索`，核对摘要、点击结果定位章节，并确认流程图和跨文档链接可用。
+断网后双击 `$handbook_dir/阅读站/index.html`，在搜索框输入 `离线检索`。结果应包含“入门指南”的“本地阅读”“交付同事”和“运维手册”的“故障排查”。也可搜索正文词组 `中文词组无需联网` 或 `移动目录后仍可搜索`，核对命中摘要，再点击结果跳转到正文。使用跨文档链接切换页面，确认本地流程图可以显示。
 
-按[开发与测试](#开发与测试)准备 Playwright 和已有 Chromium 后，运行可复现的离线产物检查，也可将同一命令用于 CI 复验；脚本不会安装或下载浏览器：
-
-```sh
-python scripts/smoke_offline_handbook_ci_recovery.py
-```
-
-该检查复用仓库真实中文示例、CSS、脚本和图片，通过正式 `site build`、`site bundle` 命令生成目录副本与 ZIP；逐文件核对内容后隔离原始输入和构建路径，再用断网 Chromium 通过 `file://` 分别验证两份交付物的三条中文结果、摘要高亮、章节跳转、正文互链、本地样式及图片，并要求没有网络请求或浏览器错误。它验证真实交付链路，不依赖手写简化页面或临时伪造示例。
-
-默认完整保留在 `$TMPDIR/doc-forge-offline-handbook-ci-recovery-*`（未设置 `TMPDIR` 时使用系统临时目录），终端会打印实际位置。`verification.json` 包含文件哈希清单、正式命令、浏览器检查和截图位置，`verification.log` 与 `logs/` 保留命令输出；站点、ZIP、解压结果、输入与构建留档和 `screenshots/` 均可复查。可追加 `--output-dir "${TMPDIR:-/tmp}/handbook-recovery-2"` 指定尚不存在的目录；失败返回非零退出码，不能把缺少浏览器或缺失资源视为通过。此复验使用仓库示例；交付自己的文档时，仍须对实际产物执行上述阅读检查。
-
-**交付：** 自动复验通过后，用 `site bundle` 校验并复制自己的构建结果；它不会重新构建 Markdown。可生成目录副本或 ZIP：
+`site bundle` 会校验构建结果，再将文件复制到目录或 ZIP。输出路径须位于原站之外且尚未存在。将 ZIP 解压到一个新目录中。
 
 ```sh
 doc-forge site bundle "$handbook_dir/阅读站" --out "$handbook_dir/交付手册"
@@ -471,7 +465,18 @@ doc-forge site bundle "$handbook_dir/阅读站" --out "$handbook_dir/离线手�
 python -m zipfile -e "$handbook_dir/离线手册.zip" "$handbook_dir/解压手册"
 ```
 
-输出目标必须尚不存在且位于输入站点之外。分享时复制整个 `交付手册/` 目录，或请接收者完整解压 ZIP，再从新位置双击 `index.html`，断网重复搜索、链接和图片检查；不要只交付首页或在压缩软件中直接预览。接收者不需要安装 Doc Forge、启动服务器或联网。若生成、检查或打包失败，请根据日志修正源 Markdown、图片引用或章节锚点，再重新构建并交付完整新目录，不要手工修补生成文件；详细失败说明见下方[离线站点打包](#离线站点打包)。
+接收者可复制完整的 `交付手册/` 目录，或解压 `离线手册.zip`。从新位置双击 `index.html` 即可用浏览器离线阅读。交付前分别从目录副本和解压目录重复搜索、链接和图片检查。[离线站点打包](#离线站点打包)
+
+装好 Playwright 和 Chromium 后，可在本地运行 CI 使用的离线交付复验。`--output-dir` 接受尚不存在的输出路径。[开发与测试](#开发与测试)
+
+```sh
+uv run python scripts/smoke_offline_handbook_ci_recovery.py \
+  --output-dir "${TMPDIR:-/tmp}/offline-handbook-ci-recovery"
+```
+
+脚本使用仓库的中文示例和正式 CLI 构建、打包并核对文件清单。断网 Chromium 通过 `file://` 检查搜索结果、摘要高亮、章节跳转、站内链接、样式和本地图片。`verification.json` 记录源文档与构建站点的文件哈希、两种交付物与构建站点是否一致，以及 CLI 命令和浏览器检查结果。`verification.log` 汇总结果，`logs/` 保存 CLI 输出，`screenshots/` 保存目录交付和 ZIP 解压后的浏览截图。
+
+输出目录保留 `输入留档/中文手册/`、`构建留档/阅读站/`、`交付 手册/`、`离线手册.zip` 和 `解压 手册/`。省略 `--output-dir` 时，终端会打印新建的 `doc-forge-offline-handbook-ci-recovery-*` 临时目录路径。交付自己的文档时，对该文档的产物执行同样的阅读检查。[CI 产物下载方法](docs/evidence/current-ci-recovery/README.md#运行与查阅产物)
 
 `build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含 HTML，请使用上方的 `html` 命令。
 
@@ -1032,9 +1037,15 @@ Linux 环境若缺少浏览器系统依赖，可改用 `python -m playwright ins
 uv run pytest
 bash scripts/smoke_cli.sh
 uv run python scripts/smoke_doc_offline_bundle.py
-uv run python scripts/smoke_offline_handbook_ci_recovery.py
+uv run python scripts/smoke_offline_handbook_ci_recovery.py \
+  --output-dir "$TMPDIR/offline-handbook-ci-recovery"
+uv run python scripts/smoke_docforge_current_ci_recovery.py
 uv run python scripts/smoke_whole_handbook_print.py
 uv build --out-dir "$TMPDIR/dist"
 ```
+
+回归测试核对两种交付场景。图片的 `srcset="../assets/逗号,图.svg 1x"` 必须保留带逗号的文件名，目录副本和 ZIP 中的图片字节须与原图一致。用 `rename-heading` 将第二个 `Check` 改为 `A&B`，且同一文档已有 `A B` 时，Markdown 写入 `## A\&B`，两个链接分别更新为 `#a-b` 和 `#a-b-1`。测试随后核对单文件 HTML、文档包 `index.html` 和 `print.html` 中的链接各自指向正确的标题。[复验记录](docs/evidence/current-ci-recovery/README.md#重新验证的交付问题)
+
+离线手册复验的日志和输出目录由 CI 上传为“离线手册交付产物完整验证记录”。发行包复验会构建 wheel，在全新临时环境安装后，从仓库之外调用 CLI，并确认导入的模块位于该临时环境。`verification.json` 记录 wheel 哈希、安装路径和命令结果，`verification.log` 保留完整输出，wheel 位于 `distribution/`；这些文件随“发行包安装验证记录”上传。安装后的断网搜索与跳转截图随“离线包搜索验证记录”单独上传。[复验记录](docs/evidence/current-ci-recovery/README.md)
 
 已有浏览器缓存位于其他目录时，设置 `PLAYWRIGHT_BROWSERS_PATH` 指向该目录，再运行[断网冒烟验证](#冒烟验证)或测试。没有可用 Chromium 时，部分浏览器测试会跳过，而断网冒烟验证会失败；仅测试套件通过不代表已完成截图验证。完整 CI 还会运行 `scripts/` 和示例目录中的功能冒烟检查，以及构建 Python 包。PDF 导出需要安装上方列出的系统渲染依赖。

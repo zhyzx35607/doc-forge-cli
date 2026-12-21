@@ -63,6 +63,34 @@ def test_build_offline_site_copies_resources_referenced_by_raw_html(tmp_path: Pa
     assert 'src="assets/流程.svg"' in (output / "index.html").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("as_zip", [False, True], ids=["目录", "ZIP"])
+def test_build_and_bundle_preserve_srcset_asset_with_comma(
+    tmp_path: Path, as_zip: bool
+) -> None:
+    source = tmp_path / "文档源"
+    (source / "章节").mkdir(parents=True)
+    (source / "assets").mkdir()
+    (source / "章节" / "指南.md").write_text(
+        '# 指南\n\n<img srcset="../assets/逗号,图.svg 1x" alt="响应式图片">\n',
+        encoding="utf-8",
+    )
+    image = source / "assets" / "逗号,图.svg"
+    image.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>\n', encoding="utf-8")
+    site = tmp_path / "阅读站"
+    build_offline_site(source, site)
+
+    assert (site / "assets" / image.name).read_bytes() == image.read_bytes()
+
+    output = tmp_path / ("阅读站.zip" if as_zip else "交付站")
+    bundle_offline_site(site, output)
+    if as_zip:
+        with ZipFile(output) as archive:
+            assert archive.testzip() is None
+            assert archive.read("assets/逗号,图.svg") == image.read_bytes()
+    else:
+        assert (output / "assets" / image.name).read_bytes() == image.read_bytes()
+
+
 def test_build_offline_site_rejects_output_symlink_without_removing_target(tmp_path: Path) -> None:
     source = tmp_path / "文档源"
     source.mkdir()

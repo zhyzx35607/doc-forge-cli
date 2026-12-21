@@ -17,6 +17,7 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 import tinycss2
 
 from doc_forge.html_export import _document
+from doc_forge.offline_site.bundle import _srcset_references
 from doc_forge.render import (
     MARKDOWN_SUFFIXES,
     Page,
@@ -57,10 +58,7 @@ class _HtmlResources(HTMLParser):
             value = attributes.get(name)
             if value:
                 self.references.append(value)
-        for candidate in (attributes.get("srcset") or "").split(","):
-            reference = candidate.strip().split(maxsplit=1)
-            if reference:
-                self.references.append(reference[0])
+        self.references.extend(_srcset_references(attributes.get("srcset") or ""))
         for name in _CSS_ATTRIBUTES:
             self.references.extend(_css_references(attributes.get(name) or ""))
         if tag == "style":

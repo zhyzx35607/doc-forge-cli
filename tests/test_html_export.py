@@ -608,6 +608,182 @@ def test_html_cli_accepts_output_options(tmp_path: Path, output_option: str) -> 
     assert any("命令行导出" in element.text for element in page.tagged("h1"))
 
 
+def test_html_cli_rewrites_source_heading_slugs_in_single_page(tmp_path: Path) -> None:
+    source = tmp_path / "Résumé.md"
+    source.write_text(
+        "# Résumé\n\n"
+        "[标题链接](#resume) [重复标题链接](#resume-1)\n\n"
+        "[已有标题链接](#r%C3%A9sum%C3%A9) [已有重复链接](#résumé-1)\n\n"
+        "[含查询链接](?display=wide#resume-1) "
+        "[同文件链接](R%C3%A9sum%C3%A9.md?display=wide#resume)\n\n"
+        "## Résumé\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "单页.html"
+
+    result = _run_html(source, "--out", str(output))
+
+    assert result.returncode == 0, result.stderr
+    page = _read_document(output)
+    identifiers = {
+        element.attrs["id"] for element in page.elements if element.attrs.get("id")
+    }
+    assert identifiers == {"résumé", "résumé-1"}
+    links = {element.text: element.attrs.get("href") for element in page.tagged("a")}
+    expected_targets = {
+        "标题链接": ("", "résumé"),
+        "重复标题链接": ("", "résumé-1"),
+        "已有标题链接": ("", "résumé"),
+        "已有重复链接": ("", "résumé-1"),
+        "含查询链接": ("display=wide", "résumé-1"),
+        "同文件链接": ("display=wide", "résumé"),
+    }
+    for label, (query, identifier) in expected_targets.items():
+        target = urlsplit(links[label])
+        assert not target.scheme and not target.netloc and not target.path
+        assert (target.query, unquote(target.fragment)) == (query, identifier)
+        assert identifier in identifiers
+
+
+def test_html_cli_prioritizes_source_heading_slugs_when_exported_ids_collide(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "标题冲突.md"
+    source.write_text(
+        "# Résumé\n\n## Resume\n\n"
+        "[首个标题](#resume) [带重音目标](#résumé) [第二个标题](#resume-1)\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "标题冲突.html"
+
+    result = _run_html(source, "--out", str(output))
+
+    assert result.returncode == 0, result.stderr
+    page = _read_document(output)
+    assert [element.attrs.get("id") for element in page.tagged("h1")] == ["résumé"]
+    assert [
+        element.attrs["id"] for element in page.tagged("h2") if element.attrs.get("id")
+    ] == ["resume"]
+    links = {element.text: element.attrs.get("href") for element in page.tagged("a")}
+    assert {
+        label: unquote(urlsplit(links[label]).fragment)
+        for label in ("首个标题", "带重音目标", "第二个标题")
+    } == {"首个标题": "résumé", "带重音目标": "résumé", "第二个标题": "resume"}
+
+
+def test_html_cli_keeps_renamed_heading_links_on_the_selected_heading(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "manual.md"
+    source.write_text(
+        "# Manual\n\n## Check\n\n## Check\n\n## A B\n\n"
+        "[chosen](#check-1) [other](#a-b)\n",
+        encoding="utf-8",
+    )
+
+    rename = subprocess.run(
+        [
+            sys.executable, "-m", "doc_forge.cli", "rename-heading", source.name,
+            "Check", "A&B", "--root", str(tmp_path), "--line", "5", "--apply",
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert rename.returncode == 0, rename.stderr
+    renamed = source.read_text(encoding="utf-8")
+    assert "## A\\&B\n" in renamed
+    assert "[chosen](#a-b) [other](#a-b-1)" in renamed
+    output = tmp_path / "single.html"
+    single = _run_html(source, "--out", str(output))
+    assert single.returncode == 0, single.stderr
+    bundle_dir = tmp_path / "bundle"
+    bundle = _run_html(source, "--bundle", "--out", str(bundle_dir))
+    assert bundle.returncode == 0, bundle.stderr
+
+    for exported in (output, bundle_dir / "index.html", bundle_dir / "print.html"):
+        page = _read_document(exported)
+        headings = {
+            element.text.removesuffix("#"): element.attrs["id"]
+            for element in page.tagged("h2") if element.attrs.get("id")
+        }
+        links = {element.text: element.attrs.get("href") for element in page.tagged("a")}
+        assert headings["A&B"] != headings["A B"]
+        assert unquote(urlsplit(links["chosen"]).fragment) == headings["A&B"]
+        assert unquote(urlsplit(links["other"]).fragment) == headings["A B"]
+
+
+def test_html_cli_rewrites_source_heading_slugs_in_bundle_chapters_and_print(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "first chapter.md"
+    second = tmp_path / "second chapter.md"
+    first.write_text(
+        "# Résumé\n\n"
+        "[本篇标题](#resume) [本篇重复标题](#resume-1)\n\n"
+        "[下篇标题](second%20chapter.md?layout=wide#resume) "
+        "[下篇重复标题](second%20chapter.md#resume-1) "
+        "[已有目标](second%20chapter.md#r%C3%A9sum%C3%A9-1)\n\n"
+        "## Résumé\n",
+        encoding="utf-8",
+    )
+    second.write_text(
+        "# Résumé\n\n"
+        "[次篇标题](#resume) [次篇重复标题](#resume-1) "
+        "[返回首篇](first%20chapter.md#resume-1)\n\n"
+        "## Résumé\n",
+        encoding="utf-8",
+    )
+    output_dir = tmp_path / "手册包"
+
+    result = _run_html(first, str(second), "--bundle", "--out", str(output_dir))
+
+    assert result.returncode == 0, result.stderr
+    expected_pages = {
+        "first chapter.html": {
+            "本篇标题": ("", "", "résumé"),
+            "本篇重复标题": ("", "", "résumé-1"),
+            "下篇标题": ("second chapter.html", "layout=wide", "résumé"),
+            "下篇重复标题": ("second chapter.html", "", "résumé-1"),
+            "已有目标": ("second chapter.html", "", "résumé-1"),
+        },
+        "second chapter.html": {
+            "次篇标题": ("", "", "résumé"),
+            "次篇重复标题": ("", "", "résumé-1"),
+            "返回首篇": ("first chapter.html", "", "résumé-1"),
+        },
+        "print.html": {
+            "本篇标题": ("", "", "résumé"),
+            "本篇重复标题": ("", "", "résumé-1"),
+            "下篇标题": ("", "", "résumé-2"),
+            "下篇重复标题": ("", "", "résumé-3"),
+            "已有目标": ("", "", "résumé-3"),
+            "次篇标题": ("", "", "résumé-2"),
+            "次篇重复标题": ("", "", "résumé-3"),
+            "返回首篇": ("", "", "résumé-1"),
+        },
+    }
+    pages = {name: _read_document(output_dir / name) for name in expected_pages}
+    for name, expected_targets in expected_pages.items():
+        page = pages[name]
+        links = {element.text: element.attrs.get("href") for element in page.tagged("a")}
+        identifiers = [
+            element.attrs["id"] for element in page.elements if element.attrs.get("id")
+        ]
+        assert len(identifiers) == len(set(identifiers))
+        for label, expected in expected_targets.items():
+            target = urlsplit(links[label])
+            assert not target.scheme and not target.netloc
+            assert (unquote(target.path), target.query, unquote(target.fragment)) == expected
+            destination = pages[unquote(target.path) or name]
+            assert unquote(target.fragment) in {
+                element.attrs["id"]
+                for element in destination.elements if element.attrs.get("id")
+            }
+
+
 @pytest.mark.parametrize(
     ("toc_arguments", "show_toc"),
     [((), True), (("--no-toc",), False)],

@@ -21,12 +21,20 @@ from smoke_offline_html import _find_chromium
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/offline_handbook_search"
+SITE_TITLE = "中文阅读手册"
 QUERY = "离线检索"
 TARGETS = (
     ("入门指南", "入门 指南.html", "本地阅读"),
     ("入门指南", "入门 指南.html", "交付同事"),
     ("运维手册", "运维手册.html", "故障排查"),
 )
+PAGE_HEADINGS = {
+    "index.html": "项目阅读手册",
+    "入门 指南.html": "入门指南",
+    "运维手册.html": "运维手册",
+}
+SRCSET_PAGE = "入门 指南.html"
+SRCSET_IMAGE = "assets/流程,逗号.svg"
 
 
 def require(condition: bool, message: str) -> None:
@@ -39,6 +47,12 @@ def manifest(directory: Path) -> dict[str, str]:
         path.relative_to(directory).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(directory.rglob("*")) if path.is_file()
     }
+
+
+def add_srcset_fixture(source: Path) -> None:
+    shutil.copyfile(source / "assets/阅读流程.svg", source / SRCSET_IMAGE)
+    with (source / Path(SRCSET_PAGE).with_suffix(".md")).open("a", encoding="utf-8") as document:
+        document.write(f'\n\n<img srcset="{SRCSET_IMAGE} 1x" alt="响应式阅读流程图">\n')
 
 
 def local_path(url: str) -> Path:
@@ -77,21 +91,42 @@ def run_cli(arguments: list[str], evidence: Path, report: dict, log: list[str]) 
     require(completed.returncode == 0, f"正式 CLI 失败，详见 {record['stderr']}")
 
 
-def check_delivery(browser, delivery: Path, label: str, evidence: Path, report: dict) -> None:
+def portable_url(url: str, evidence: Path) -> str:
+    location = urlsplit(url)
+    if location.scheme == "file":
+        path = local_path(url)
+        if path.is_relative_to(evidence):
+            relative = path.relative_to(evidence).as_posix()
+            return relative + ("#" + unquote(location.fragment) if location.fragment else "")
+    return url
+
+
+def check_heading(heading, expected: str) -> str:
     from playwright.sync_api import expect
 
-    record = {"label": label, "path": delivery.relative_to(evidence).as_posix(), "requests": [],
-              "network_attempts": [], "request_failures": [], "console_errors": [], "page_errors": [],
-              "screenshots": [], "results": [], "navigations": [], "content_links": [], "images": []}
-    report["deliveries"].append(record)
-    context = browser.new_context(offline=True, viewport={"width": 1440, "height": 1000}, service_workers="block")
+    expect(heading).to_contain_text(expected)
+    actual = heading.evaluate("""element => {
+        const copy = element.cloneNode(true);
+        copy.querySelectorAll('.heading-anchor').forEach(anchor => anchor.remove());
+        return copy.textContent.trim();
+    }""")
+    require(actual == expected, f"正文标题不匹配：{actual} != {expected}")
+    return actual
 
-    def portable_url(url: str) -> str:
-        location = urlsplit(url)
-        if location.scheme != "file":
-            return url
-        relative = local_path(url).relative_to(evidence).as_posix()
-        return relative + ("#" + unquote(location.fragment) if location.fragment else "")
+
+def check_page_metadata(page, relative: str) -> dict[str, str]:
+    from playwright.sync_api import expect
+
+    heading = page.locator("main h1")
+    expect(heading).to_be_visible()
+    actual_heading = check_heading(heading, PAGE_HEADINGS[relative])
+    expect(page).to_have_title(f"{PAGE_HEADINGS[relative]} · {SITE_TITLE}")
+    return {"path": relative, "heading": actual_heading, "title": page.title()}
+
+
+def open_offline_context(browser, evidence: Path, record: dict):
+    record.update(requests=[], network_attempts=[], request_failures=[], console_errors=[], page_errors=[])
+    context = browser.new_context(offline=True, viewport={"width": 1440, "height": 1000}, service_workers="block")
 
     def block_network(route) -> None:
         if urlsplit(route.request.url).scheme.lower() in {"http", "https", "ws", "wss"}:
@@ -101,57 +136,99 @@ def check_delivery(browser, delivery: Path, label: str, evidence: Path, report: 
             route.continue_()
 
     context.route("**/*", block_network)
-    context.on("request", lambda request: record["requests"].append(portable_url(request.url)))
+    context.on("request", lambda request: record["requests"].append(portable_url(request.url, evidence)))
     context.on("requestfailed", lambda request: record["request_failures"].append(
-        {"url": portable_url(request.url), "failure": request.failure}))
+        {"url": portable_url(request.url, evidence), "failure": request.failure}))
     page = context.new_page()
     page.set_default_timeout(10_000)
-    page.on("console", lambda message: record["console_errors"].append(message.text) if message.type == "error" else None)
+    page.on("console", lambda message: record["console_errors"].append(message.text)
+            if message.type == "error" else None)
     page.on("pageerror", lambda error: record["page_errors"].append(str(error)))
     page.on("websocket", lambda socket: record["network_attempts"].append(socket.url))
+    return context, page
+
+
+def check_offline_context(page, record: dict) -> None:
+    require(page.evaluate("navigator.onLine") is False, "浏览器上下文没有断网")
+    network_requests = [url for url in record["requests"] if urlsplit(url).scheme.lower() in {"http", "https", "ws", "wss"}]
+    require(not network_requests and not record["network_attempts"], "页面尝试访问网络")
+    require(not record["request_failures"], f"本地资源请求失败：{record['request_failures']}")
+    require(not record["console_errors"] and not record["page_errors"], "浏览器产生控制台或页面错误")
+
+
+def check_images(page, site: Path, relative: str, record: dict) -> None:
+    from playwright.sync_api import expect
+
+    srcset_image_decoded = False
+    for image in page.locator("main img").all():
+        expect(image).to_be_visible()
+        expect(image).to_have_js_property("complete", True)
+        image.evaluate("element => element.decode()")
+        require(image.evaluate("element => element.naturalWidth > 0"), "本地图片解码失败")
+        image_path = local_path(image.evaluate("element => element.currentSrc"))
+        require(image_path.is_relative_to(site), "图片没有从站点目录加载")
+        asset = image_path.relative_to(site).as_posix()
+        if asset not in record["images"]:
+            record["images"].append(asset)
+        if relative == SRCSET_PAGE and asset == SRCSET_IMAGE:
+            require(bool(image.get_attribute("srcset")), "图片没有使用 srcset 候选地址")
+            srcset_image_decoded = True
+            record["srcset_image"] = {"page": relative, "path": asset, "decoded": True}
+    if relative == SRCSET_PAGE:
+        require(srcset_image_decoded, "本次访问没有加载并解码 srcset 逗号文件名图片")
+
+
+def check_original_build(browser, built: Path, evidence: Path, report: dict) -> None:
+    record = {"path": built.relative_to(evidence).as_posix(), "pages": [], "images": []}
+    report["original_build_browser"] = record
+    context, page = open_offline_context(browser, evidence, record)
+    try:
+        for relative in PAGE_HEADINGS:
+            page.goto((built / relative).as_uri(), wait_until="load")
+            record["pages"].append(check_page_metadata(page, relative))
+            check_images(page, built, relative, record)
+        check_offline_context(page, record)
+        record["passed"] = True
+    except Exception:
+        record["traceback"] = traceback.format_exc()
+        raise
+    finally:
+        context.close()
+
+
+def check_delivery(browser, delivery: Path, label: str, evidence: Path, report: dict) -> None:
+    from playwright.sync_api import expect
+
+    record = {"label": label, "path": delivery.relative_to(evidence).as_posix(), "screenshots": [],
+              "results": [], "navigations": [], "content_links": [], "images": [], "page_metadata": []}
+    report["deliveries"].append(record)
+    context, page = open_offline_context(browser, evidence, record)
 
     def screenshot(name: str) -> None:
         relative = f"screenshots/{label}-{name}.png"
         page.screenshot(path=evidence / relative, full_page=True)
         record["screenshots"].append(relative)
 
-    def check_heading(heading, title: str) -> None:
-        expect(heading).to_contain_text(title)
-        actual = heading.evaluate("""element => {
-            const copy = element.cloneNode(true);
-            copy.querySelectorAll('.heading-anchor').forEach(anchor => anchor.remove());
-            return copy.textContent.trim();
-        }""")
-        require(actual == title, f"正文标题不匹配：{actual} != {title}")
-
-    def check_images() -> None:
-        for image in page.locator("main img").all():
-            expect(image).to_be_visible()
-            expect(image).to_have_js_property("complete", True)
-            require(image.evaluate("element => element.naturalWidth > 0"), "本地图片解码失败")
-            image_path = local_path(image.evaluate("element => element.currentSrc"))
-            require(image_path.is_relative_to(delivery), "图片没有从交付目录加载")
-            relative = image_path.relative_to(delivery).as_posix()
-            if relative not in record["images"]:
-                record["images"].append(relative)
-
-    def follow_content_link(relative: str, title: str) -> None:
-        before = portable_url(page.url)
+    def follow_content_link(relative: str) -> None:
+        before = portable_url(page.url, evidence)
         links = [link for link in page.locator("main a[href]").all()
                  if urlsplit(urljoin(page.url, link.get_attribute("href"))).scheme == "file"
                  and local_path(urljoin(page.url, link.get_attribute("href"))) == delivery / relative]
         require(bool(links), f"正文缺少指向 {relative} 的本地互链")
         links[0].click()
-        check_heading(page.locator("main h1"), title)
         require(local_path(page.url) == delivery / relative, "正文互链跳转错误")
-        record["content_links"].append({"from": before, "to": portable_url(page.url)})
-        check_images()
+        metadata = check_page_metadata(page, relative)
+        if metadata not in record["page_metadata"]:
+            record["page_metadata"].append(metadata)
+        record["content_links"].append({"from": before, "to": portable_url(page.url, evidence)})
+        check_images(page, delivery, relative, record)
 
     try:
         page.goto((delivery / "index.html").as_uri(), wait_until="load")
         require(page.evaluate("navigator.onLine") is False, "浏览器上下文没有断网")
         require(page.locator('link[rel="stylesheet"]').evaluate("element => element.sheet !== null"), "本地样式未加载")
-        check_images()
+        record["page_metadata"].append(check_page_metadata(page, "index.html"))
+        check_images(page, delivery, "index.html", record)
         search = page.locator("#site-search")
         results = page.locator("#search-results a.search-result")
         status = page.locator("#search-status")
@@ -181,7 +258,7 @@ def check_delivery(browser, delivery: Path, label: str, evidence: Path, report: 
             destination = urljoin(page.url, result.get_attribute("href"))
             require(local_path(destination) == delivery / relative, "搜索结果 href 指向错误文档")
             require(unquote(urlsplit(destination).fragment) == section, "搜索结果 href 指向错误章节")
-            before = portable_url(page.url)
+            before = portable_url(page.url, evidence)
             result.click()
             page.wait_for_function("section => decodeURIComponent(location.hash.slice(1)) === section", arg=section)
             require(local_path(page.url) == delivery / relative, f"{section} 跳到了错误文档")
@@ -191,11 +268,12 @@ def check_delivery(browser, delivery: Path, label: str, evidence: Path, report: 
             expect(target).to_be_visible()
             expect(target).to_be_in_viewport()
             check_heading(page.locator("main h1"), title)
+            check_images(page, delivery, relative, record)
             expect(search).to_have_value("")
             expect(page.locator("#search-panel")).to_be_hidden()
             bounds = target.bounding_box()
             require(bounds is not None and 0 <= bounds["y"] < 1000, "目标章节不在可阅读位置")
-            record["navigations"].append({"from": before, "to": portable_url(page.url),
+            record["navigations"].append({"from": before, "to": portable_url(page.url, evidence),
                                           "section": section, "target": True, "bounds": bounds})
             screenshot(f"{number:02d}-定位{section}")
 
@@ -217,15 +295,12 @@ def check_delivery(browser, delivery: Path, label: str, evidence: Path, report: 
         expect(results).to_have_count(3)
         record["recovered_result_count"] = results.count()
         page.goto((delivery / "index.html").as_uri(), wait_until="load")
-        follow_content_link("入门 指南.html", "入门指南")
-        follow_content_link("运维手册.html", "运维手册")
-        follow_content_link("入门 指南.html", "入门指南")
+        follow_content_link("入门 指南.html")
+        follow_content_link("运维手册.html")
+        follow_content_link("入门 指南.html")
         require("assets/阅读流程.svg" in record["images"], "没有验证示例的本地流程图片")
         screenshot("07-正文互链和本地图片")
-        network_requests = [url for url in record["requests"] if urlsplit(url).scheme in {"http", "https", "ws", "wss"}]
-        require(not network_requests and not record["network_attempts"], "页面尝试访问网络")
-        require(not record["request_failures"], f"本地资源请求失败：{record['request_failures']}")
-        require(not record["console_errors"] and not record["page_errors"], "浏览器产生控制台或页面错误")
+        check_offline_context(page, record)
         record["passed"] = True
         print(f"PASS {label}：3 条中文正文结果、跨文档与同页章节定位、清空、无结果、图片互链；零网络请求和浏览器错误")
     except Exception:
@@ -262,21 +337,16 @@ def main() -> int:
     try:
         require(EXAMPLE.is_dir(), f"示例目录不存在：{EXAMPLE}")
         shutil.copytree(EXAMPLE, source)
+        add_srcset_fixture(source)
         original_source = manifest(source)
-        run_cli(["site", "build", str(source), "--out", str(built)], evidence, report, log)
+        run_cli(["site", "build", str(source), "--out", str(built), "--title", SITE_TITLE],
+                evidence, report, log)
         run_cli(["site", "bundle", str(built), "--out", str(archive)], evidence, report, log)
         report["source_unchanged"] = original_source == manifest(source)
         require(report["source_unchanged"], "正式 CLI 修改了源文档")
         original_site = manifest(built)
-        built.rename(delivery)
-        source.rename(evidence / report["artifacts"]["source"])
-        report["relocation"] = {"from": built.name, "to": delivery.relative_to(evidence).as_posix(),
-                                "source_original_missing": not source.exists(), "build_original_missing": not built.exists()}
-        require(not source.exists() and not built.exists(), "源文档或原始构建地址没有隔离")
         with zipfile.ZipFile(archive) as bundle:
             bundle.extractall(extracted)
-        report["site_manifest"] = original_site
-        require(original_site == manifest(delivery) == manifest(extracted), "搬移或 ZIP 解压改变了站点文件")
         from playwright.sync_api import sync_playwright
 
         with sync_playwright() as playwright:
@@ -285,6 +355,19 @@ def main() -> int:
             report["browser"] = {"name": executable.name, "headless": True, "offline": True, "downloaded": False}
             browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
             try:
+                check_original_build(browser, built, evidence, report)
+                built.rename(delivery)
+                source.rename(evidence / report["artifacts"]["source"])
+                report["relocation"] = {
+                    "from": built.name,
+                    "to": delivery.relative_to(evidence).as_posix(),
+                    "source_original_missing": not source.exists(),
+                    "build_original_missing": not built.exists(),
+                }
+                require(not source.exists() and not built.exists(), "源文档或原始构建地址没有隔离")
+                report["site_manifest"] = original_site
+                require(original_site == manifest(delivery) == manifest(extracted),
+                        "搬移或 ZIP 解压改变了站点文件")
                 for label, site in (("搬移目录", delivery), ("ZIP解压", extracted)):
                     check_delivery(browser, site, label, evidence, report)
             finally:
