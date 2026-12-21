@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from doc_forge import cli
 from doc_forge.rename_heading import (
     AmbiguousHeadingError,
     apply_rename_heading,
@@ -165,3 +166,65 @@ def test_single_line_setext_heading_can_be_renamed(tmp_path: Path) -> None:
     apply_rename_heading(tmp_path, plan)
 
     assert document.read_text(encoding="utf-8") == "Overview\n=====\n\n[guide](#overview)\n"
+
+
+@pytest.mark.parametrize("heading", ["## Install", "Install\n-------"])
+@pytest.mark.parametrize(
+    ("new_title", "expected_anchor"),
+    [("AT&amp;T", "at-amp-t"), ("A &copy; B", "a-copy-b")],
+)
+def test_rename_preserves_entity_like_plain_title_text(
+    tmp_path: Path, heading: str, new_title: str, expected_anchor: str
+) -> None:
+    document = tmp_path / "guide.md"
+    document.write_text(f"# Guide\n\n{heading}\n\n[install](#install)\n", encoding="utf-8")
+
+    plan = plan_rename_heading(tmp_path, document.name, "Install", new_title)
+
+    assert plan.new_anchor == expected_anchor
+    apply_rename_heading(tmp_path, plan)
+
+    assert plan_rename_heading(tmp_path, document.name, new_title, new_title).changes == ()
+    assert f"[install](#{expected_anchor})" in document.read_text(encoding="utf-8")
+    assert scan_links(tmp_path) == []
+
+
+def test_cli_renames_real_duplicate_heading_and_cross_file_links(
+    tmp_path: Path, capsys
+) -> None:
+    document = tmp_path / "离线手册.md"
+    original = (
+        "# 手册\n\n## 检查清单\n\n## 检查清单\n\n"
+        "[首处](#检查清单) [后处](#检查清单-1)\n"
+    )
+    document.write_text(original, encoding="utf-8")
+    referrer = tmp_path / "发布说明.md"
+    original_referrer = "[首处](离线手册.md#检查清单) [后处](离线手册.md#检查清单-1)\n"
+    referrer.write_text(original_referrer, encoding="utf-8")
+    arguments = [
+        "rename-heading", document.name, "检查清单", "归档清单", "--root", str(tmp_path),
+    ]
+
+    assert cli.main(arguments) == 2
+    assert "候选行号：3、5" in capsys.readouterr().out
+    assert document.read_text(encoding="utf-8") == original
+    assert referrer.read_text(encoding="utf-8") == original_referrer
+
+    selected_arguments = [*arguments, "--line", "5"]
+    assert cli.main(selected_arguments) == 0
+    preview = capsys.readouterr().out
+    assert "检查清单-1 → 归档清单" in preview
+    assert "预览模式未修改任何文件" in preview
+    assert document.read_text(encoding="utf-8") == original
+    assert referrer.read_text(encoding="utf-8") == original_referrer
+
+    assert cli.main([*selected_arguments, "--apply"]) == 0
+    assert "已应用章节重命名" in capsys.readouterr().out
+    assert document.read_text(encoding="utf-8") == (
+        "# 手册\n\n## 检查清单\n\n## 归档清单\n\n"
+        "[首处](#检查清单) [后处](#归档清单)\n"
+    )
+    assert referrer.read_text(encoding="utf-8") == (
+        "[首处](离线手册.md#检查清单) [后处](离线手册.md#归档清单)\n"
+    )
+    assert scan_links(tmp_path) == []

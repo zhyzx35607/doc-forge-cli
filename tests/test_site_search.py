@@ -157,7 +157,10 @@ def test_site_search_index_encodes_special_paths_and_omits_hidden_markup(
         "<script>隐藏脚本标识</script>\n"
         "<style>隐藏样式标识</style>\n"
         "<noscript>隐藏降级标识</noscript>\n"
-        "<template><strong>隐藏模板标识</strong></template>\n",
+        "<template><strong>隐藏模板标识</strong></template>\n"
+        "<template><template>内层隐藏标识</template>嵌套模板尾部标识</template>\n"
+        "<template><noscript>混合内层隐藏标识</noscript>混合模板尾部标识</template>\n"
+        "<p>隐藏标签之后的可见正文</p>\n",
         encoding="utf-8",
     )
     output = tmp_path / "特殊路径站点"
@@ -183,7 +186,11 @@ def test_site_search_index_encodes_special_paths_and_omits_hidden_markup(
     indexed_text = " ".join(section["text"] for section in special_entry["sections"])
     assert "这段可见正文应该被索引" in indexed_text
     assert "可见代码正文" in indexed_text
-    for hidden_text in ("隐藏脚本标识", "隐藏样式标识", "隐藏降级标识", "隐藏模板标识"):
+    assert "隐藏标签之后的可见正文" in indexed_text
+    for hidden_text in (
+        "隐藏脚本标识", "隐藏样式标识", "隐藏降级标识", "隐藏模板标识",
+        "内层隐藏标识", "嵌套模板尾部标识", "混合内层隐藏标识", "混合模板尾部标识",
+    ):
         assert hidden_text not in indexed_text
 
     home = output / "index.html"

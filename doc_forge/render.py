@@ -54,7 +54,9 @@ class _TextExtractor(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self.suppressed: list[str] = []
-        self.hidden_tags = {"script", "style"} if include_code else {"script", "style", "pre"}
+        self.hidden_tags = {"script", "style", "noscript", "template"}
+        if not include_code:
+            self.hidden_tags.add("pre")
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if not self.suppressed and tag in self.block_tags:

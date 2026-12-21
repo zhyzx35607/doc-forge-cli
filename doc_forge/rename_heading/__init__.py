@@ -113,7 +113,7 @@ def _line_bounds(text: str, line_number: int) -> tuple[int, int, int]:
 
 
 def _escape_plain_title(title: str) -> str:
-    return re.sub(r"([\\`*_{}\[\]()<>#+\-.!|~])", r"\\\1", title)
+    return re.sub(r"([\\`*_{}\[\]()<>#+\-.!|~&])", r"\\\1", title)
 
 
 def _heading_edit(text: str, heading: _Heading, new_title: str) -> _Edit:

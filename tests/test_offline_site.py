@@ -291,6 +291,52 @@ def test_site_print_preserves_svg_references_and_local_id_styles(styled_print_si
         assert f"#{prefix}-linked {{ color: rgb(12, 34, 56);" in markup
 
 
+def test_site_print_inlines_recursive_css_imports_and_copies_relative_assets(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "带导入样式的文档"
+    (source / "章节").mkdir(parents=True)
+    (source / "assets" / "css" / "nested").mkdir(parents=True)
+    (source / "assets" / "images").mkdir()
+    (source / "章节" / "指南.md").write_text(
+        '# 导入样式指南\n\n'
+        '<link rel="stylesheet" href="../assets/css/root.css">\n'
+        '<div id="imported">递归导入样式</div>\n',
+        encoding="utf-8",
+    )
+    (source / "assets" / "css" / "root.css").write_text(
+        '@import "nested/child.css" screen;\n'
+        '@import url("cycle.css");\n'
+        '#root { color: rgb(1, 2, 3); }\n',
+        encoding="utf-8",
+    )
+    (source / "assets" / "css" / "nested" / "child.css").write_text(
+        '@import url("../cycle.css") print;\n'
+        '#imported { background-image: url("../../images/imported.svg"); }\n',
+        encoding="utf-8",
+    )
+    (source / "assets" / "css" / "cycle.css").write_text(
+        '@import "root.css";\n'
+        '#cycle { background-image: url("../images/cycle.svg"); }\n',
+        encoding="utf-8",
+    )
+    for name in ("imported.svg", "cycle.svg"):
+        (source / "assets" / "images" / name).write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg"/>\n', encoding="utf-8"
+        )
+
+    output = tmp_path / "阅读站"
+    build_offline_site(source, output)
+
+    markup = (output / "print.html").read_text(encoding="utf-8")
+    assert "@import" not in markup
+    assert "@media screen" in markup and "@media print" in markup
+    assert "url(\"assets/images/imported.svg\")" in markup
+    assert "url(\"assets/images/cycle.svg\")" in markup
+    for name in ("imported.svg", "cycle.svg"):
+        assert (output / "assets" / "images" / name).is_file()
+
+
 def test_file_url_print_renders_svg_and_local_styles(styled_print_site: Path) -> None:
     from playwright.sync_api import sync_playwright
 

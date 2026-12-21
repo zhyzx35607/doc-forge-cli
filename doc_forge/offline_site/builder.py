@@ -31,11 +31,18 @@ from doc_forge.reading_site import _display_name, _search_script, _sections, _to
 _ASSET_DIR = Path(__file__).parent / "assets"
 _STATIC_DIR = "_offline_site"
 _CSS_URL = re.compile(r"url\(\s*(['\"]?)(.*?)\1\s*\)", re.I | re.S)
+_CSS_IMPORT = re.compile(r"@import\s+(['\"])(.*?)\1", re.I | re.S)
 _URL_ATTRIBUTES = {"href", "xlink:href", "src", "poster"}
 _CSS_ATTRIBUTES = {
     "style", "fill", "stroke", "clip-path", "mask", "filter", "marker", "marker-start",
     "marker-mid", "marker-end", "cursor",
 }
+
+
+def _css_references(value: str) -> list[str]:
+    return [match[2] for match in _CSS_URL.finditer(value)] + [
+        match[2] for match in _CSS_IMPORT.finditer(value)
+    ]
 
 
 class _HtmlResources(HTMLParser):
@@ -55,7 +62,7 @@ class _HtmlResources(HTMLParser):
             if reference:
                 self.references.append(reference[0])
         for name in _CSS_ATTRIBUTES:
-            self.references.extend(match[2] for match in _CSS_URL.finditer(attributes.get(name) or ""))
+            self.references.extend(_css_references(attributes.get(name) or ""))
         if tag == "style":
             self._in_style = True
 
@@ -65,7 +72,7 @@ class _HtmlResources(HTMLParser):
 
     def handle_data(self, data: str) -> None:
         if self._in_style:
-            self.references.extend(match[2] for match in _CSS_URL.finditer(data))
+            self.references.extend(_css_references(data))
 
 
 class _PrintBody(HTMLParser):
@@ -114,19 +121,66 @@ class _PrintBody(HTMLParser):
             elif token.type == "function":
                 self._selectors(token.arguments)
 
-    def _stylesheet(self, value: str, source: Path | None = None) -> str:
-        rules = tinycss2.parse_stylesheet(value)
-        pending = list(rules)
-        while pending:
-            rule = pending.pop()
+    def _namespace_rules(self, rules: list) -> None:
+        for rule in rules:
             if rule.type == "qualified-rule":
                 self._selectors(rule.prelude)
             elif rule.type == "at-rule" and rule.content is not None and rule.lower_at_keyword in {
                 "media", "supports", "layer", "container", "document", "starting-style",
             }:
                 rule.content = tinycss2.parse_rule_list(rule.content)
-                pending.extend(rule.content)
-        return self._css(tinycss2.serialize(rules), source)
+                self._namespace_rules(rule.content)
+
+    @staticmethod
+    def _import_reference(rule) -> tuple[str, str] | None:
+        tokens = [token for token in rule.prelude if token.type not in {"whitespace", "comment"}]
+        if not tokens:
+            return None
+        token = tokens[0]
+        if token.type in {"string", "url"}:
+            return token.value, tinycss2.serialize(tokens[1:]).strip()
+        if token.type != "function" or token.lower_name != "url":
+            return None
+        arguments = [argument for argument in token.arguments if argument.type not in {"whitespace", "comment"}]
+        if len(arguments) != 1 or not hasattr(arguments[0], "value"):
+            return None
+        return arguments[0].value, tinycss2.serialize(tokens[1:]).strip()
+
+    def _inline_import(self, rule, source: Path, stack: set[Path]) -> str | None:
+        parsed = self._import_reference(rule)
+        if parsed is None:
+            return None
+        reference, media = parsed
+        target, _, _ = _local_target(reference, source, self.source_root)
+        if target is None or not target.is_file() or target.suffix.lower() != ".css":
+            return None
+        target = target.resolve()
+        if target in stack:
+            return ""
+        css = self._stylesheet(
+            target.read_text(encoding="utf-8-sig"), target, stack | {target}
+        )
+        if media:
+            return f"@media {media} {{{css}}}"
+        return css
+
+    def _stylesheet(
+        self, value: str, source: Path | None = None, stack: set[Path] | None = None
+    ) -> str:
+        stylesheet_source = (source or self.page.source).resolve()
+        active = set(stack or ())
+        active.add(stylesheet_source)
+        rules = tinycss2.parse_stylesheet(value)
+        parts: list[str] = []
+        for rule in rules:
+            if rule.type == "at-rule" and rule.lower_at_keyword == "import":
+                imported = self._inline_import(rule, stylesheet_source, active)
+                if imported is not None:
+                    parts.append(imported)
+                    continue
+            self._namespace_rules([rule])
+            parts.append(self._css(tinycss2.serialize([rule]), stylesheet_source))
+        return "".join(parts)
 
     def _srcset(self, value: str) -> str:
         candidates: list[str] = []
@@ -254,7 +308,7 @@ def _referenced_assets(page: Page, source_root: Path) -> set[Path]:
             assets.add(target)
             if target.suffix.lower() == ".css":
                 add_references(
-                    [match[2] for match in _CSS_URL.finditer(target.read_text(encoding="utf-8-sig"))],
+                    _css_references(target.read_text(encoding="utf-8-sig")),
                     target,
                 )
 

@@ -72,15 +72,13 @@ class _VisibleSections(HTMLParser):
         self.sections: list[dict[str, str]] = []
         self._section_id = ""
         self._text: list[str] = []
-        self._ignored = False
+        self._ignored: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if self._ignored:
-            if tag in {"script", "style", "noscript", "template"}:
-                self._ignored = True
-            return
         if tag in {"script", "style", "noscript", "template"}:
-            self._ignored = True
+            self._ignored.append(tag)
+            return
+        if self._ignored:
             return
         if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
             self._flush()
@@ -91,8 +89,8 @@ class _VisibleSections(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         if self._ignored:
-            if tag in {"script", "style", "noscript", "template"}:
-                self._ignored = False
+            if self._ignored[-1] == tag:
+                self._ignored.pop()
             return
         if tag in {"h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "li", "ul", "ol", "table", "tr", "td", "th", "blockquote", "pre"}:
             self._text.append(" ")

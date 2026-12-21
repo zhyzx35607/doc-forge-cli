@@ -2,7 +2,7 @@
 
 Doc Forge 是一套本地命令行工具，用于将 Markdown 整理成可阅读、可分享的文档成品。它可以把整个文档目录构建成带导航、标题目录和中英文全文搜索的离线阅读站，也可以将 Markdown 导出为单个自包含 HTML、Word、PDF 或 EPUB 文件；此外还提供图片替代文本检查、链接审计、代码片段同步等文档维护工具，适合交付项目手册、培训资料、接口文档和演示稿。
 
-**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [图片替代文本检查](#图片替代文本检查) · [标题检查](#标题检查) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [多页手册整本打印](#多页手册整本打印) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
+**快速入口** [快速开始](#快速开始) · [功能亮点](#功能亮点) · [图片替代文本检查](#图片替代文本检查) · [标题检查](#标题检查) · [离线 HTML 导出](#离线-html-导出) · [可打印单页手册](#目录生成可打印单页手册) · [多页手册整本打印](#多页手册整本打印) · [Word 导出](#导出为-word-文档) · [链接检查](#一键检查链接) · [冷启动验证](#冷启动冒烟验证) · [章节提取](#markdown-章节提取) · [标题重命名](#markdown-标题重命名) · [本地文档逐段比较](#本地文档逐段比较) · [离线阅读站](#多篇离线阅读站) · [离线手册生成、检查与交付](#离线手册生成检查与交付) · [离线站点打包](#离线站点打包) · [离线交付 ZIP](#离线交付-zip) · [开发与测试](#开发与测试)
 
 ## 快速开始
 
@@ -440,19 +440,38 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist/reading-site
 
 **使用本地搜索：** 在页面顶部搜索框输入中文或英文的标题、正文关键词或短语；示例文档可搜索“步骤是否连贯”。每条结果展示可辨认的所属页面标题和命中摘要，点击即可跳转到对应文档的命中段落，而不只是筛选文件名。搜索在本地浏览器中完成，不会访问网络，也不依赖云搜索或后端服务。修改源 Markdown 后，重新运行构建命令即可更新站点；交付或分享时复制整个 `dist/reading-site/` 目录，不要只复制首页。
 
-**试用中文手册：** [小型中文示例](examples/offline_handbook_search/index.md) 包含带空格的中文文件名、跨文档章节链接和本地流程图，可复制整个 `examples/offline_handbook_search/` 目录后修改。在仓库根目录运行：
+#### 离线手册生成、检查与交付
+
+[小型中文示例](examples/offline_handbook_search/index.md) 包含带空格的中文文件名、跨文档章节链接和本地流程图，可复制整个 `examples/offline_handbook_search/` 目录后修改。下面按“生成—检查—交付”完成一次离线手册验收；命令在仓库根目录、同一终端中运行。
+
+**生成：** 为本次交付创建独立临时目录，将 Markdown 构建成阅读站。输出使用与源文档分开的新目录，避免覆盖旧产物。
 
 ```sh
-doc-forge site build examples/offline_handbook_search --out dist/offline-handbook-search --title 中文阅读手册
+handbook_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-handbook.XXXXXX")"
+doc-forge site build examples/offline_handbook_search --out "$handbook_dir/阅读站" --title 中文阅读手册
 ```
 
-直接打开 `dist/offline-handbook-search/index.html`，输入 `离线检索`，应看到“入门指南”的“本地阅读”“交付同事”及“运维手册”的“故障排查”三个章节结果。也可搜索正文词组 `中文词组无需联网` 或 `移动目录后仍可搜索`，检查摘要，再点击结果定位到对应章节。复制整个输出目录到其它位置后，从新位置重新打开首页重复检查。
+**检查：** 双击 `$handbook_dir/阅读站/index.html`，输入 `离线检索`，应看到“入门指南”的“本地阅读”“交付同事”及“运维手册”的“故障排查”三个章节结果。也可搜索正文词组 `中文词组无需联网` 或 `移动目录后仍可搜索`，核对摘要、点击结果定位章节，并确认流程图和跨文档链接可用。
 
-按下方[离线站点打包](#离线站点打包)一节准备 Playwright 与已安装的本地 Chromium 后，可运行专门的中文手册复验；脚本不下载浏览器：
+按[开发与测试](#开发与测试)准备 Playwright 和已有 Chromium 后，运行可复现的离线产物检查，也可将同一命令用于 CI 复验；脚本不会安装或下载浏览器：
 
 ```sh
-python scripts/smoke_offline_handbook_search.py
+python scripts/smoke_offline_handbook_ci_recovery.py
 ```
+
+该检查复用仓库真实中文示例、CSS、脚本和图片，通过正式 `site build`、`site bundle` 命令生成目录副本与 ZIP；逐文件核对内容后隔离原始输入和构建路径，再用断网 Chromium 通过 `file://` 分别验证两份交付物的三条中文结果、摘要高亮、章节跳转、正文互链、本地样式及图片，并要求没有网络请求或浏览器错误。它验证真实交付链路，不依赖手写简化页面或临时伪造示例。
+
+默认完整保留在 `$TMPDIR/doc-forge-offline-handbook-ci-recovery-*`（未设置 `TMPDIR` 时使用系统临时目录），终端会打印实际位置。`verification.json` 包含文件哈希清单、正式命令、浏览器检查和截图位置，`verification.log` 与 `logs/` 保留命令输出；站点、ZIP、解压结果、输入与构建留档和 `screenshots/` 均可复查。可追加 `--output-dir "${TMPDIR:-/tmp}/handbook-recovery-2"` 指定尚不存在的目录；失败返回非零退出码，不能把缺少浏览器或缺失资源视为通过。此复验使用仓库示例；交付自己的文档时，仍须对实际产物执行上述阅读检查。
+
+**交付：** 自动复验通过后，用 `site bundle` 校验并复制自己的构建结果；它不会重新构建 Markdown。可生成目录副本或 ZIP：
+
+```sh
+doc-forge site bundle "$handbook_dir/阅读站" --out "$handbook_dir/交付手册"
+doc-forge site bundle "$handbook_dir/阅读站" --out "$handbook_dir/离线手册.zip"
+python -m zipfile -e "$handbook_dir/离线手册.zip" "$handbook_dir/解压手册"
+```
+
+输出目标必须尚不存在且位于输入站点之外。分享时复制整个 `交付手册/` 目录，或请接收者完整解压 ZIP，再从新位置双击 `index.html`，断网重复搜索、链接和图片检查；不要只交付首页或在压缩软件中直接预览。接收者不需要安装 Doc Forge、启动服务器或联网。若生成、检查或打包失败，请根据日志修正源 Markdown、图片引用或章节锚点，再重新构建并交付完整新目录，不要手工修补生成文件；详细失败说明见下方[离线站点打包](#离线站点打包)。
 
 `build`、`html-site`、`site build` 和 `publish --format html` 已提供站点或手册目录导出；其中 `html-site` 也接受单篇 Markdown，但生成的仍是需要完整保留资源的站点目录。要只发送一个自包含 HTML，请使用上方的 `html` 命令。
 
@@ -1013,6 +1032,7 @@ Linux 环境若缺少浏览器系统依赖，可改用 `python -m playwright ins
 uv run pytest
 bash scripts/smoke_cli.sh
 uv run python scripts/smoke_doc_offline_bundle.py
+uv run python scripts/smoke_offline_handbook_ci_recovery.py
 uv run python scripts/smoke_whole_handbook_print.py
 uv build --out-dir "$TMPDIR/dist"
 ```

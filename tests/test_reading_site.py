@@ -92,30 +92,46 @@ def test_site_chinese_search_index_points_to_real_sections(reading_site: Path) -
 
 
 @pytest.mark.parametrize("heading", ["", "# 正文\n\n"])
-def test_site_search_includes_preamble_and_code(tmp_path: Path, heading: str) -> None:
+@pytest.mark.parametrize(
+    ("command", "static_directory"),
+    [(["site"], "_reading_site"), (["site", "build"], "_offline_site")],
+    ids=["reading-site", "offline-site"],
+)
+def test_site_search_includes_preamble_and_code(
+    tmp_path: Path, heading: str, command: list[str], static_directory: str
+) -> None:
     source = tmp_path / "资料"
     source.mkdir()
     filename = "中文 资料#50%?&.md"
     (source / filename).write_text(
         "开篇说明\n\n" + heading + "正文之前\n\n```text\n启动校验\n```\n\n"
         "正文之后\n\n<pre>原生代码</pre>\n\n"
-        "<script>隐藏脚本</script>\n\n<style>隐藏样式</style>\n", encoding="utf-8"
+        "<script>隐藏脚本</script>\n\n"
+        '<style>.hidden::after { content: "隐藏样式"; }</style>\n\n'
+        "<noscript>隐藏降级</noscript>\n\n"
+        "<template><template>隐藏内层模板</template>隐藏模板尾部</template>\n\n"
+        "<template><noscript>隐藏混合内层</noscript>隐藏混合尾部</template>\n\n"
+        "隐藏标签之后\n", encoding="utf-8"
     )
     output = tmp_path / "站点"
     result = subprocess.run(
-        [sys.executable, "-m", "doc_forge.cli", "site", str(source), "--out", str(output)],
+        [sys.executable, "-m", "doc_forge.cli", *command, str(source), "--out", str(output)],
         capture_output=True, text=True, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    script = (output / "_reading_site" / "search-index.js").read_text(encoding="utf-8")
+    script = (output / static_directory / "search-index.js").read_text(encoding="utf-8")
     pages = json.loads(script.partition("=")[2].strip().removesuffix(";"))["pages"]
     path = quote(Path(filename).with_suffix(".html").as_posix(), safe="/@:+-._~")
     page = next(page for page in pages if page["path"] == path)
     document = output / unquote(page["path"])
     assert document.is_file()
     text = " ".join(section["text"] for section in page["sections"])
-    terms = ["开篇说明", "正文之前", "启动校验", "正文之后", "原生代码"]
+    terms = ["开篇说明", "正文之前", "启动校验", "正文之后", "原生代码", "隐藏标签之后"]
     assert [text.index(term) for term in terms] == sorted(text.index(term) for term in terms)
-    assert "隐藏脚本" not in text and "隐藏样式" not in text
+    for hidden_text in (
+        "隐藏脚本", "隐藏样式", "隐藏降级", "隐藏内层模板", "隐藏模板尾部",
+        "隐藏混合内层", "隐藏混合尾部",
+    ):
+        assert hidden_text not in text
     ids = References(document).ids
     assert all(not section["id"] or section["id"] in ids for section in page["sections"])
