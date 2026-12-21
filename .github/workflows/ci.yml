@@ -72,6 +72,11 @@ jobs:
         run: |
           set -o pipefail
           uv run python scripts/smoke_linked_markdown_handbook.py --output-dir "$TMPDIR/linked-markdown-handbook" 2>&1 | tee "$TMPDIR/linked-markdown-handbook.log"
+      - name: 检查离线手册代码复制与剪贴板降级
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_offline_handbook_code_copy.py 2>&1 | tee "$TMPDIR/offline-handbook-code-copy.log"
       - name: 检查离线手册全文搜索与跳转
         shell: bash
         run: |
@@ -196,6 +201,16 @@ jobs:
           path: |
             ${{ runner.temp }}/doc-forge-ci/linked-markdown-handbook.log
             ${{ runner.temp }}/doc-forge-ci/linked-markdown-handbook/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传离线手册代码复制完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 离线手册代码复制完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/offline-handbook-code-copy.log
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-offline-handbook-code-copy-*/
           include-hidden-files: true
           if-no-files-found: error
       - name: 上传离线手册搜索完整验证记录

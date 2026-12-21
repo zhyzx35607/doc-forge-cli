@@ -213,15 +213,11 @@ def _check_browser(bundle: Path, evidence: Path, report: dict[str, object]) -> N
                 offline_code.first.evaluate("element => element.textContent") == EXPECTED_CODE,
                 "file:// 离线页面的代码内容与输入不一致",
             )
-            offline_page.evaluate(
-                """() => {
-                    Object.defineProperty(navigator, "clipboard", {
-                        configurable: true,
-                        value: {
-                            writeText: () => Promise.reject(new Error("forced clipboard failure")),
-                        },
-                    });
-                }"""
+            browser_record["file_clipboard_api"] = offline_page.evaluate(
+                """() => ({
+                    secure_context: window.isSecureContext,
+                    write_text_available: typeof navigator.clipboard?.writeText === "function",
+                })"""
             )
             offline_page.locator("button.copy-code").click()
             expect(offline_page.locator(".copy-code-status")).to_have_text(
