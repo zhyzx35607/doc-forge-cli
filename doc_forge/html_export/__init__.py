@@ -6,8 +6,11 @@ import base64
 import hashlib
 import html
 import mimetypes
+import re
 import shutil
 import tempfile
+import unicodedata
+import warnings
 from collections.abc import Sequence
 from os import PathLike
 from pathlib import Path
@@ -65,6 +68,30 @@ hr { border: 0; border-top: 1px solid #dce2eb; margin: 2rem 0; }
   img { max-width: 100%; max-height: 230mm; object-fit: contain; break-inside: avoid; }
 }
 """
+
+
+def _portable_page_stem(value: str) -> str:
+    normalized = unicodedata.normalize("NFC", value).strip()
+    stem = "".join(
+        "-" if character in '<>:"/\\|?*' or unicodedata.category(character) == "Cc" else character
+        for character in normalized
+    )
+    stem = re.sub(r"-+", "-", stem).strip(" .-")
+    if not stem:
+        stem = "document"
+    stem = stem[:70].encode("utf-8")[:210].decode("utf-8", errors="ignore").rstrip(" .-")
+    if not stem:
+        stem = "document"
+    if stem.split(".", 1)[0].upper() in {
+        "CON", "PRN", "AUX", "NUL", *(f"COM{index}" for index in range(1, 10)),
+        *(f"LPT{index}" for index in range(1, 10)),
+    }:
+        stem = f"_{stem}"
+    return stem
+
+
+def _page_name_key(value: str) -> str:
+    return unicodedata.normalize("NFC", value.casefold())
 
 
 def _set_headings(tokens: list[Token]) -> str:
@@ -229,6 +256,34 @@ def _rewrite_document_links(
             token.attrSet("href", f"#{quote(anchor)}")
 
 
+def _rewrite_bundle_links(
+    tokens: list[Token],
+    source: Path,
+    targets: dict[Path, str],
+    omitted_targets: set[Path],
+) -> None:
+    for token in tokens:
+        if token.children:
+            _rewrite_bundle_links(token.children, source, targets, omitted_targets)
+        if token.type != "link_open":
+            continue
+        href = token.attrGet("href") or ""
+        parsed = urlsplit(href)
+        if parsed.scheme or parsed.netloc or not parsed.path:
+            continue
+        target = (source.parent / unquote(parsed.path)).resolve()
+        page_name = targets.get(target)
+        if page_name is None:
+            omitted_targets.add(target)
+            continue
+        page_href = quote(page_name, safe="._-")
+        if parsed.query:
+            page_href += f"?{parsed.query}"
+        if parsed.fragment:
+            page_href += f"#{parsed.fragment}"
+        token.attrSet("href", page_href)
+
+
 def _document(
     title: str, body: str, navigation: str = "", manual: bool = False,
     bundle_images: bool = False,
@@ -262,6 +317,9 @@ def _document(
 def _render_html_markup(
     sources: list[Path], toc: bool, title: str | None, manual: bool,
     bundle_images: dict[str, bytes] | None = None,
+    bundle_pages: dict[Path, str] | None = None,
+    omitted_targets: set[Path] | None = None,
+    bundle_navigation: str = "",
 ) -> str:
     renderer = _make_markdown(locale="zh")
     renderer.options["html"] = False
@@ -304,7 +362,7 @@ def _render_html_markup(
     tokens = [token for _, document_tokens in documents for token in document_tokens]
     default_title = _set_headings(tokens) or sources[0].stem.replace("_", " ").replace("-", " ")
     title = title if title is not None else default_title
-    navigation = _table_of_contents(tokens) if toc else ""
+    navigation = bundle_navigation + (_table_of_contents(tokens) if toc else "")
     document_targets: list[tuple[str, dict[str, str]]] = []
     targets: dict[Path, tuple[str, dict[str, str]]] = {}
     if len(documents) > 1 or manual:
@@ -321,7 +379,14 @@ def _render_html_markup(
 
     bodies: list[str] = []
     for index, (path, document_tokens) in enumerate(documents):
-        if document_targets:
+        if bundle_pages is not None:
+            _rewrite_bundle_links(
+                document_tokens,
+                path,
+                bundle_pages,
+                omitted_targets if omitted_targets is not None else set(),
+            )
+        elif document_targets:
             local_targets = dict(targets)
             local_targets[path] = document_targets[index]
             _rewrite_document_links(document_tokens, path, local_targets)
@@ -380,40 +445,95 @@ def export_html(
 
 
 def export_html_bundle(
-    source: Path, output_dir: Path, toc: bool = True,
+    source: Path | Sequence[Path], output_dir: Path, toc: bool = True,
     title: str | None = None,
 ) -> Path:
-    """将单篇 Markdown 导出至新建或空目录，包含 index.html 与本地图片。"""
+    """将选定 Markdown 导出至新建或空目录，包含 HTML 页面与本地图片。"""
     if title is not None:
         if not isinstance(title, str) or not title.strip():
             raise ValueError("HTML 标题必须是非空字符串")
         title = title.strip()
-    source = Path(source).expanduser().resolve()
+    sources = [source] if isinstance(source, (str, PathLike)) else list(source)
+    if not sources:
+        raise ValueError("HTML 文档包至少需要一个 Markdown 文件")
+    sources = [Path(path).expanduser().resolve() for path in sources]
+    if len(set(sources)) != len(sources):
+        raise ValueError("HTML 文档包不能重复包含同一 Markdown 文件")
     output_dir = Path(output_dir).expanduser().resolve()
     if output_dir.exists() and not output_dir.is_dir():
         raise ValueError(f"HTML 文档包输出路径必须是目录：{output_dir}")
-    if source.is_dir():
-        raise ValueError(f"HTML 输入必须是 Markdown 文件：{source}")
-    if not source.is_file():
-        raise ValueError(f"Markdown 源文件不存在：{source}")
-    if source.suffix.lower() not in MARKDOWN_SUFFIXES:
-        raise ValueError("HTML 源文件必须是 Markdown 文件")
-    if source.is_relative_to(output_dir):
-        raise ValueError("HTML 文档包输出目录不能覆盖 Markdown 源文件或其上级目录")
+    for path in sources:
+        if path.is_dir():
+            raise ValueError(f"HTML 输入必须是 Markdown 文件：{path}")
+        if not path.is_file():
+            raise ValueError(f"Markdown 源文件不存在：{path}")
+        if path.suffix.lower() not in MARKDOWN_SUFFIXES:
+            raise ValueError("HTML 源文件必须是 Markdown 文件")
+        if path.is_relative_to(output_dir):
+            raise ValueError("HTML 文档包输出目录不能覆盖 Markdown 源文件或其上级目录")
     if output_dir.exists() and any(output_dir.iterdir()):
         raise ValueError(f"HTML 文档包输出目录必须为空：{output_dir}")
 
     images: dict[str, bytes] = {}
-    markup = _render_html_markup([source], toc, title, False, images)
+    omitted_targets: set[Path] = set()
+    if len(sources) == 1:
+        page_names = {sources[0]: "index.html"}
+        pages = [("index.html", _render_html_markup(
+            sources, toc, title, False, images, page_names, omitted_targets,
+        ))]
+        index_markup = pages[0][1]
+    else:
+        used_names = {"index.html"}
+        page_names: dict[Path, str] = {}
+        for path in sources:
+            stem = _portable_page_stem(path.stem or "document")
+            page_name = f"{stem}.html"
+            suffix = 2
+            while _page_name_key(page_name) in used_names:
+                page_name = f"{stem}-{suffix}.html"
+                suffix += 1
+            used_names.add(_page_name_key(page_name))
+            page_names[path] = page_name
+
+        page_links = "".join(
+            f'<li><a href="{quote(page_name, safe="._-")}">{html.escape(path.stem)}</a></li>'
+            for path, page_name in ((path, page_names[path]) for path in sources)
+        )
+        navigation = (
+            '<nav aria-label="篇章导航"><p><a href="index.html">首页</a></p>'
+            f'<h2>篇章</h2><ul>{page_links}</ul></nav>\n'
+        )
+        pages = [
+            (page_names[path], _render_html_markup(
+                [path], toc, None, False, images, page_names, omitted_targets, navigation,
+            ))
+            for path in sources
+        ]
+        landing_title = title or "文档目录"
+        landing_body = f'<nav aria-label="文档目录"><h2>文档</h2><ul>{page_links}</ul></nav>\n'
+        index_markup = _document(landing_title, landing_body, bundle_images=True)
+
     stage: Path | None = None
     try:
         output_dir.parent.mkdir(parents=True, exist_ok=True)
         stage = Path(tempfile.mkdtemp(prefix="doc-forge-html-bundle-", dir=output_dir.parent))
-        (stage / "index.html").write_text(markup, encoding="utf-8")
+        (stage / "index.html").write_text(index_markup, encoding="utf-8")
+        for page_name, markup in pages:
+            if page_name != "index.html":
+                (stage / page_name).write_text(markup, encoding="utf-8")
         image_dir = stage / "_images"
         image_dir.mkdir()
         for image_name, image_bytes in images.items():
             (image_dir / image_name).write_bytes(image_bytes)
+
+        if omitted_targets:
+            target_list = "、".join(str(path) for path in sorted(omitted_targets))
+            warnings.warn(
+                f"HTML 文档包未包含以下本地链接目标（文档或附件）：{target_list}；"
+                "仅导出显式输入的 Markdown 和所引用的本地图片，不递归收集链接目标。",
+                UserWarning,
+                stacklevel=2,
+            )
 
         stage.replace(output_dir)
         stage = None

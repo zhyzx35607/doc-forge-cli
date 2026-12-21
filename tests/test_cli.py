@@ -81,23 +81,47 @@ def test_html_bundle_cli_exports_one_markdown_file_to_directory(
     assert "复制整个输出目录" in output_text
 
 
-def test_html_bundle_cli_requires_one_file_and_output_directory(
+def test_html_bundle_cli_exports_explicit_markdown_files_in_order(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    first = tmp_path / "准备.md"
+    second = tmp_path / "恢复.md"
+    first.write_text("# 准备\n", encoding="utf-8")
+    second.write_text("# 恢复\n", encoding="utf-8")
+    output = tmp_path / "交接手册"
+    calls: list[tuple[list[Path], Path, bool, str | None]] = []
+
+    def export_bundle(
+        markdown: list[Path], output_dir: Path, *, toc: bool, title: str | None
+    ) -> Path:
+        calls.append((markdown, output_dir, toc, title))
+        return output_dir / "index.html"
+
+    monkeypatch.setattr(html_export, "export_html_bundle", export_bundle)
+
+    result = cli.main([
+        "html", str(first), str(second), "--bundle", "--out", str(output),
+        "--title", "交接手册",
+    ])
+
+    assert result == 0
+    assert calls == [([first.resolve(), second.resolve()], output.resolve(), True, "交接手册")]
+    output_text = capsys.readouterr().out
+    assert f"已生成离线 HTML 文档包：{output.resolve() / 'index.html'}" in output_text
+    assert "跨篇链接仅指向本次列出的文档" in output_text
+
+
+def test_html_bundle_cli_requires_markdown_files_and_output_directory(
     tmp_path: Path, capsys
 ) -> None:
     source = tmp_path / "说明.md"
     source.write_text("# 说明\n", encoding="utf-8")
-    second = tmp_path / "第二篇.md"
-    second.write_text("# 第二篇\n", encoding="utf-8")
     directory = tmp_path / "文档目录"
     directory.mkdir()
     (directory / "index.md").write_text("# 首页\n", encoding="utf-8")
 
     invalid_arguments = [
         (["html", str(source), "--bundle"], "必须使用 --out 指定输出目录"),
-        (
-            ["html", str(source), str(second), "--bundle", "--out", str(tmp_path / "包")],
-            "仅接受单篇 Markdown 文件",
-        ),
         (
             ["html", str(directory), "--bundle", "--out", str(tmp_path / "包")],
             "不能输入目录",
@@ -118,9 +142,10 @@ def test_html_help_documents_bundle_mode_in_chinese(capsys) -> None:
     help_text = capsys.readouterr().out
     assert "用法：doc-forge html" in help_text
     assert "--bundle" in help_text
-    assert "仅接受单篇 Markdown 文件" in help_text
+    assert "明确列出的一个或多个 Markdown 文件" in help_text
     assert "文档包/index.html" in help_text
     assert "doc-forge html 文档.md --bundle --out 文档包" in help_text
+    assert "doc-forge html 第一篇.md 第二篇.md --bundle --out 离线手册" in help_text
 
 
 def test_nav_index_cli_generates_markdown_navigation_in_subprocess(tmp_path: Path) -> None:

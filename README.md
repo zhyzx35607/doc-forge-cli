@@ -235,9 +235,9 @@ Markdown 中的原始 HTML 按文本展示，页面使用内嵌样式。HTTP(S) 
 
 HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。 [单篇离线 HTML 示例](examples/offline_html/README.md)
 
-#### 单篇 Markdown 导出为离线 HTML 文档包
+#### Markdown 导出为离线 HTML 文档包
 
-若希望将 HTML 页面和本地图片作为一个可复制的目录交付，可使用 `--bundle`。该模式只接受单篇 Markdown 文件，并且必须用 `--out` 指定新建或空的输出目录，不会覆盖已有目录中的交付文件或个人笔记：
+若希望将 HTML 页面和本地图片作为一个可复制的目录交付，可使用 `--bundle`。该模式支持单篇 Markdown 文件，也支持在命令行中明确列出的多篇 Markdown；必须用 `--out` 指定新建或空的输出目录，不会覆盖已有目录中的交付文件或个人笔记。单篇输入的导出方式如下：
 
 ```sh
 demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-html-bundle.XXXXXX")"
@@ -249,7 +249,26 @@ cp -R "$bundle_dir" "$delivery_dir/"
 printf '用浏览器打开：%s\n' "$delivery_dir/离线交付包/index.html"
 ```
 
-输出目录包含入口页面 `index.html` 和保存本地图片的 `_images/` 子目录。图片引用按源 Markdown 文件所在目录解析，沿用单文件 HTML 导出的本地文件访问范围，支持中文文件名、带空格路径和不同目录下的同名图片。页面中的图片使用相对路径，源 Markdown 与图片不会被修改；交付时应复制整个文档包目录，保留 `index.html` 与 `_images/` 的相对位置。接收者双击 `index.html` 即可离线阅读，无需安装 Doc Forge 或启动服务器。普通本地文件链接所指向的文件或附件不会复制到文档包，搬移后链接可能失效。HTTP(S) 远程图片不会下载到包内，离线时无法查看；缺失的本地图片会报告源文件、行号和图片引用，并停止导出，不会留下不完整文档包。
+单篇文档包的输出目录包含入口页面 `index.html` 和保存本地图片的 `_images/` 子目录。图片引用按源 Markdown 文件所在目录解析，沿用单文件 HTML 导出的本地文件访问范围，支持中文文件名、带空格路径和不同目录下的同名图片。页面中的图片使用相对路径，源 Markdown 与图片不会被修改；交付时应复制整个文档包目录，保留 `index.html` 与 `_images/` 的相对位置。接收者双击 `index.html` 即可离线阅读，无需安装 Doc Forge 或启动服务器。普通本地文件链接所指向的文件或附件不会复制到文档包，搬移后链接可能失效。HTTP(S) 远程图片不会下载到包内，离线时无法查看；缺失的本地图片会报告源文件、行号和图片引用，并停止导出，不会留下不完整文档包。
+
+也可以将明确列出的多篇 Markdown 导出为一个离线文档包。导航按命令行的输入顺序排列，每篇文档生成独立页面；来自不同目录的同名文档会使用不同的输出路径，不会相互覆盖。仅本次输入之间的相对 Markdown 链接会改写为包内 HTML 链接，并保留章节锚点。下面的两章互相链接，可在仓库根目录直接运行：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-html-bundle.XXXXXX")"
+doc-forge html \
+  examples/assemble-handbook/文档/01-接班准备.md \
+  examples/assemble-handbook/文档/02-交班恢复.md \
+  --bundle --out "$demo_dir/手册"
+printf '用浏览器打开：%s\n' "$demo_dir/手册/index.html"
+```
+
+用浏览器打开上面打印的 `手册/index.html` 路径进入离线手册；交付时复制整个 `手册/` 目录，以保留入口、各章页面及其资源和相对链接。未列为输入的本地文档或附件会给出警告，但不会自动沿链接遍历或复制；示例中的 `轮值联络表.txt` 警告属于预期结果。需要交付的其他 Markdown 文档应明确列为输入，普通附件仍需另行整理。
+
+按[开发与测试](#开发与测试)准备好测试依赖与本地 Chromium 后，可在仓库根目录运行互链离线手册验收：
+
+```sh
+python3 scripts/smoke_linked_markdown_handbook.py
+```
 
 #### 多篇 Markdown 合并为一个 HTML
 
