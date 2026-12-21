@@ -57,16 +57,18 @@ def test_module_entrypoint_check_links_reports_failures_and_passes_after_repairs
 ) -> None:
     guides = tmp_path / "guides"
     guides.mkdir()
-    (guides / "安装 指南.md").write_text(
-        "# 安装步骤\n\n## 示例\n\n## 示例\n", encoding="utf-8"
-    )
+    guide = guides / "安装 指南.md"
+    guide_markdown = "# 安装步骤\n\n## 示例\n\n## 示例\n"
+    guide.write_text(guide_markdown, encoding="utf-8")
     index = guides / "index.md"
+    missing_anchor_url = "安装%20指南.md#%E6%9C%AA%E6%94%B6%E5%BD%95"
     markdown = (
         "# 检查示例\n\n"
         "[文内标题](#检查示例)\n"
         "[重复标题](安装%20指南.md#示例-1)\n"
-        "[失效锚点](安装%20指南.md#未收录)\n"
+        f"[失效锚点]({missing_anchor_url})\n"
         "[失效文件](missing.md)\n"
+        "[外部链接](https://example.invalid/unchecked)\n"
     )
     index.write_text(markdown, encoding="utf-8")
 
@@ -75,21 +77,28 @@ def test_module_entrypoint_check_links_reports_failures_and_passes_after_repairs
     assert failed.returncode == 1, failed.stdout + failed.stderr
     assert "发现 2 个失效链接" in failed.stdout
     assert (
-        "guides/index.md:5  失效锚点 → 安装 指南.md#未收录  标题锚点不存在"
+        "guides/index.md:5  失效锚点 → 安装 指南.md#未收录"
+        f"（原始链接：{missing_anchor_url}）  标题锚点不存在"
         in failed.stdout
     )
     assert "guides/index.md:6  失效文件 → missing.md  目标文件不存在" in failed.stdout
     assert "外部 URL 未检查" in failed.stdout
+    assert "example.invalid" not in failed.stdout
     assert index.read_text(encoding="utf-8") == markdown
+    assert guide.read_text(encoding="utf-8") == guide_markdown
 
-    index.write_text(
-        markdown.replace("#未收录", "#示例").replace("missing.md", "安装%20指南.md"),
-        encoding="utf-8",
-    )
+    repaired_markdown = markdown.replace(
+        missing_anchor_url, "安装%20指南.md#示例"
+    ).replace("missing.md", "安装%20指南.md")
+    index.write_text(repaired_markdown, encoding="utf-8")
     repaired = run_module("check-links", str(index))
 
     assert repaired.returncode == 0, repaired.stdout + repaired.stderr
     assert "未发现失效链接" in repaired.stdout
+    assert "外部 URL 未检查" in repaired.stdout
+    assert "example.invalid" not in repaired.stdout
+    assert index.read_text(encoding="utf-8") == repaired_markdown
+    assert guide.read_text(encoding="utf-8") == guide_markdown
 
 
 def test_module_entrypoint_check_links_rejects_web_option(tmp_path: Path) -> None:

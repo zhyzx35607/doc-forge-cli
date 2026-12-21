@@ -120,3 +120,32 @@ def test_ci_preserves_offline_handbook_search_evidence() -> None:
     ]
     assert upload_step["with"]["include-hidden-files"] is True
     assert upload_step["with"]["if-no-files-found"] == "error"
+
+
+def test_ci_preserves_handbook_link_proofreading_evidence() -> None:
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
+    steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["test"]["steps"]
+    assert any(
+        "uv run python scripts/smoke_local_link_check.py" in step.get("run", "")
+        for step in steps
+    )
+    smoke_step = next(
+        step for step in steps if step.get("name") == "检查手册链接校对与原始 URL"
+    )
+    assert smoke_step["shell"] == "bash"
+    assert "set -o pipefail" in smoke_step["run"]
+    assert (
+        'uv run python scripts/smoke_handbook_link_proofreading.py '
+        '2>&1 | tee "$TMPDIR/handbook-link-proofreading.log"'
+    ) in smoke_step["run"]
+
+    upload_step = next(
+        step for step in steps if step.get("name") == "上传手册链接校对完整验证记录"
+    )
+    assert upload_step["if"] == "${{ always() }}"
+    assert upload_step["uses"] == "actions/upload-artifact@v4"
+    assert upload_step["with"]["path"] == (
+        "${{ runner.temp }}/doc-forge-ci/handbook-link-proofreading.log"
+    )
+    assert upload_step["with"]["include-hidden-files"] is True
+    assert upload_step["with"]["if-no-files-found"] == "error"

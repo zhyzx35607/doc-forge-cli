@@ -16,6 +16,7 @@ from doc_forge.link_audit import (
     render_html,
     render_json,
     render_markdown,
+    render_terminal,
     scan_links,
 )
 
@@ -410,6 +411,126 @@ def test_link_audit_reports_unparseable_targets_and_ignores_code_blocks_and_exte
     assert [(issue.path, issue.line, issue.url, issue.reason) for issue in issues] == [
         ("index.md", 3, "broken target.md", "链接目标无法解析")
     ]
+    assert issues[0].raw_url == "broken target.md"
+
+
+@pytest.mark.parametrize(
+    ("raw_url", "url", "display_target"),
+    [
+        (
+            "missing%20file.md",
+            "missing%20file.md",
+            "missing file.md（原始链接：missing%20file.md）",
+        ),
+        (
+            "missing%2520file.md",
+            "missing%2520file.md",
+            "missing%20file.md（原始链接：missing%2520file.md）",
+        ),
+        ("缺失文件.md", quote("缺失文件.md"), "缺失文件.md"),
+        (
+            "缺失%20文件.md",
+            quote("缺失 文件.md"),
+            "缺失 文件.md（原始链接：缺失%20文件.md）",
+        ),
+        (
+            r"missing\(file\).md",
+            "missing(file).md",
+            r"missing(file).md（原始链接：missing\(file\).md）",
+        ),
+        (
+            "missing&amp;file.md",
+            "missing&file.md",
+            "missing&file.md（原始链接：missing&amp;file.md）",
+        ),
+    ],
+)
+def test_link_audit_preserves_original_targets_in_terminal(
+    tmp_path: Path, raw_url: str, url: str, display_target: str
+) -> None:
+    source = tmp_path / "index.md"
+    original = f"# 链接检查\n\n[文档]({raw_url})\n".encode("utf-8")
+    source.write_bytes(original)
+
+    issues = scan_links(source)
+
+    assert [(issue.line, issue.url, issue.raw_url) for issue in issues] == [(3, url, raw_url)]
+    assert render_terminal(issues).splitlines() == [
+        "链接检查完成，发现 1 个失效链接。",
+        f"index.md:3  文档 → {display_target}  目标文件不存在",
+    ]
+    canonical_issue = LinkIssue("index.md", 3, url, "目标文件不存在", "文档")
+    assert render_json(issues) == render_json([canonical_issue])
+    assert render_html(issues) == render_html([canonical_issue])
+    assert source.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("url", "raw_url", "display_target"),
+    [
+        (
+            "missing%20file.md",
+            None,
+            "missing file.md（原始链接：missing%20file.md）",
+        ),
+        ("missing%0Afile.md", None, "missing%0Afile.md"),
+        (
+            "missing%1Bfile.md",
+            "missing\x1bfile.md",
+            r"missing%1Bfile.md（原始链接：'missing\x1bfile.md'）",
+        ),
+        ("missing\nfile.md", None, r"'missing\nfile.md'"),
+    ],
+)
+def test_link_audit_terminal_fallback_and_control_character_safety(
+    url: str, raw_url: str | None, display_target: str
+) -> None:
+    issue = LinkIssue("index.md", 2, url, "目标文件不存在", "坏\n链接", raw_url)
+
+    assert render_terminal([issue]).splitlines() == [
+        "链接检查完成，发现 1 个失效链接。",
+        f"index.md:2  '坏\\n链接' → {display_target}  目标文件不存在",
+    ]
+
+
+def test_link_audit_preserves_original_reference_definition_target(tmp_path: Path) -> None:
+    source = tmp_path / "index.md"
+    source.write_text(
+        '[首次][ref]\n[再次][ref]\n\n[ref]:\n  <缺失%20文件.md> "说明"\n',
+        encoding="utf-8",
+    )
+
+    issues = scan_links(source)
+
+    assert [(issue.line, issue.url, issue.raw_url, issue.text) for issue in issues] == [
+        (5, quote("缺失 文件.md"), "缺失%20文件.md", "首次")
+    ]
+    assert render_terminal(issues).splitlines() == [
+        "链接检查完成，发现 1 个失效链接。",
+        "index.md:5  首次 → 缺失 文件.md（原始链接：缺失%20文件.md）  目标文件不存在",
+    ]
+
+
+def test_check_links_cli_preserves_original_targets_without_modifying_source(tmp_path: Path) -> None:
+    source = tmp_path / "index.md"
+    original = "# 链接检查\n\n[文档](missing%20file.md)\n".encode("utf-8")
+    source.write_bytes(original)
+
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "doc_forge", "check-links", str(source)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert result.stdout.splitlines() == [
+        "链接检查完成，发现 1 个失效链接。",
+        "index.md:3  文档 → missing file.md（原始链接：missing%20file.md）  目标文件不存在",
+        "外部 URL 未检查。",
+    ]
+    assert result.stderr == ""
+    assert source.read_bytes() == original
 
 
 def test_link_audit_decodes_unicode_paths_and_anchors_with_queries(tmp_path: Path) -> None:

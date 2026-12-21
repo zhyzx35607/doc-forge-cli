@@ -9,10 +9,12 @@ import shutil
 import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, gettempdir
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
+ENCODED_DUPLICATE_ANCHOR = "%e9%87%8D%E5%A4%8d%E6%A0%87%E9%A2%98-1"
+ENCODED_MISSING_ANCHOR = "%e4%B8%8d%E5%AD%98%E5%9C%A8%E7%9A%84%E7%AB%A0%E8%8A%82"
 
 GUIDE = """# 安装指南
 
@@ -27,11 +29,11 @@ GUIDE = """# 安装指南
 第二处重复标题。
 """
 
-INDEX = """# 文档链接检查
+INDEX = f"""# 文档链接检查
 
 [有效文件](<指南/安装 指南.md>)
 [有效中文章节](指南/安装%20指南.md#重复标题)
-[重复标题锚点](指南/安装%20指南.md#重复标题-1)
+[重复标题锚点](指南/安装%20指南.md#{ENCODED_DUPLICATE_ANCHOR})
 [当前文档标题](#文档链接检查)
 [外部链接](https://example.invalid/guide)
 """
@@ -108,7 +110,12 @@ def _check_heading_ids(page: Path, expected: list[str]) -> None:
 def main() -> int:
     cli = _find_cli()
 
-    with TemporaryDirectory(prefix="doc-forge-local-link-check-") as temporary:
+    temporary_root = Path(os.environ.get("TMPDIR") or gettempdir()).resolve()
+    if temporary_root.is_relative_to(REPOSITORY):
+        raise RuntimeError("请将临时目录设置在源码仓库外")
+    temporary_root.mkdir(parents=True, exist_ok=True)
+
+    with TemporaryDirectory(prefix="doc-forge-local-link-check-", dir=temporary_root) as temporary:
         workspace = Path(temporary).resolve()
         if workspace.is_relative_to(REPOSITORY):
             raise RuntimeError("请将临时目录设置在源码仓库外")
@@ -133,13 +140,18 @@ def main() -> int:
             "指南/安装 指南.md:3  补充材料 → 补充材料.md  目标文件不存在",
         )
         supplement.write_text("# 补充材料\n", encoding="utf-8")
+        _check(cli, documents, documents)
 
-        index.write_text(INDEX.replace("#重复标题-1", "#不存在的章节"), encoding="utf-8")
+        index.write_text(
+            INDEX.replace(ENCODED_DUPLICATE_ANCHOR, ENCODED_MISSING_ANCHOR),
+            encoding="utf-8",
+        )
         _check(
             cli,
             documents,
             index,
-            "index.md:5  重复标题锚点 → 指南/安装 指南.md#不存在的章节  标题锚点不存在",
+            "index.md:5  重复标题锚点 → 指南/安装 指南.md#不存在的章节"
+            f"（原始链接：指南/安装%20指南.md#{ENCODED_MISSING_ANCHOR}）  标题锚点不存在",
         )
 
         index.write_text(INDEX, encoding="utf-8")
