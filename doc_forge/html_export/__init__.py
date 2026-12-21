@@ -50,6 +50,7 @@ hr { border: 0; border-top: 1px solid #dce2eb; margin: 2rem 0; }
 @media print {
   body { max-width: none; padding: 0; color: #000; }
   .heading-anchor, .manual-actions { display: none !important; }
+  .manual-chapter + .manual-chapter { break-before: page; }
   h1, h2, h3, h4, h5, h6 { break-after: avoid; }
   p, li { orphans: 2; widows: 2; }
   pre {
@@ -394,7 +395,8 @@ def _render_html_markup(
         body = renderer.renderer.render(document_tokens, renderer.options, {})
         if document_targets:
             anchor = document_targets[index][0]
-            body = f'<section id="{html.escape(anchor, quote=True)}">\n{body}</section>\n'
+            chapter_class = ' class="manual-chapter"' if manual else ""
+            body = f'<section id="{html.escape(anchor, quote=True)}"{chapter_class}>\n{body}</section>\n'
         bodies.append(body)
     return _document(title, "".join(bodies), navigation, manual, bundle_images is not None)
 
@@ -448,7 +450,7 @@ def export_html_bundle(
     source: Path | Sequence[Path], output_dir: Path, toc: bool = True,
     title: str | None = None,
 ) -> Path:
-    """将选定 Markdown 导出至新建或空目录，包含 HTML 页面与本地图片。"""
+    """将选定 Markdown 导出至新建或空目录，包含分篇页面、整本打印页与本地图片。"""
     if title is not None:
         if not isinstance(title, str) or not title.strip():
             raise ValueError("HTML 标题必须是非空字符串")
@@ -476,14 +478,15 @@ def export_html_bundle(
 
     images: dict[str, bytes] = {}
     omitted_targets: set[Path] = set()
+    print_link = '<p class="manual-actions"><a href="print.html">打印整本手册</a></p>\n'
     if len(sources) == 1:
         page_names = {sources[0]: "index.html"}
         pages = [("index.html", _render_html_markup(
-            sources, toc, title, False, images, page_names, omitted_targets,
+            sources, toc, title, False, images, page_names, omitted_targets, print_link,
         ))]
         index_markup = pages[0][1]
     else:
-        used_names = {"index.html"}
+        used_names = {"index.html", "print.html"}
         page_names: dict[Path, str] = {}
         for path in sources:
             stem = _portable_page_stem(path.stem or "document")
@@ -501,7 +504,7 @@ def export_html_bundle(
         )
         navigation = (
             '<nav aria-label="篇章导航"><p><a href="index.html">首页</a></p>'
-            f'<h2>篇章</h2><ul>{page_links}</ul></nav>\n'
+            f'{print_link}<h2>篇章</h2><ul>{page_links}</ul></nav>\n'
         )
         pages = [
             (page_names[path], _render_html_markup(
@@ -511,13 +514,22 @@ def export_html_bundle(
         ]
         landing_title = title or "文档目录"
         landing_body = f'<nav aria-label="文档目录"><h2>文档</h2><ul>{page_links}</ul></nav>\n'
-        index_markup = _document(landing_title, landing_body, bundle_images=True)
+        index_markup = _document(landing_title, landing_body, print_link, bundle_images=True)
+
+    print_markup = _render_html_markup(
+        sources, toc, title, True, images,
+        bundle_navigation=(
+            '<nav class="manual-actions" aria-label="手册操作">'
+            '<a href="index.html">返回手册</a></nav>\n'
+        ),
+    )
 
     stage: Path | None = None
     try:
         output_dir.parent.mkdir(parents=True, exist_ok=True)
         stage = Path(tempfile.mkdtemp(prefix="doc-forge-html-bundle-", dir=output_dir.parent))
         (stage / "index.html").write_text(index_markup, encoding="utf-8")
+        (stage / "print.html").write_text(print_markup, encoding="utf-8")
         for page_name, markup in pages:
             if page_name != "index.html":
                 (stage / page_name).write_text(markup, encoding="utf-8")

@@ -788,7 +788,7 @@ def test_html_bundle_copies_encoded_images_without_basename_collisions(tmp_path:
     assert result == output_dir / "index.html"
     assert source.read_bytes() == source_bytes
     assert [image.read_bytes() for image in images] == image_bytes
-    assert {path.name for path in output_dir.iterdir()} == {"index.html", "_images"}
+    assert {path.name for path in output_dir.iterdir()} == {"index.html", "print.html", "_images"}
     assert len(list((output_dir / "_images").iterdir())) == 2
     relocated = tmp_path / "迁移后的图册"
     output_dir.rename(relocated)
@@ -798,12 +798,17 @@ def test_html_bundle_copies_encoded_images_without_basename_collisions(tmp_path:
     page = _read_document(relocated / "index.html")
     assert page.tagged("nav")
     assert [element.text for element in page.tagged("title")] == ["中文 <图册>"]
+    assert [
+        element.attrs.get("href") for element in page.tagged("a") if element.text == "打印整本手册"
+    ] == ["print.html"]
     sources = [element.attrs.get("src") or "" for element in page.tagged("img")]
     assert len(sources) == 3 and sources[0] == sources[2] and sources[0] != sources[1]
     assert all(href.startswith("_images/") and not urlsplit(href).scheme for href in sources)
     assert [(relocated / unquote(href)).read_bytes() for href in sources] == [
         image_bytes[0], image_bytes[1], image_bytes[0],
     ]
+    print_page = _read_document(relocated / "print.html")
+    assert [element.attrs.get("src") for element in print_page.tagged("img")] == sources
     policy = next(
         element.attrs.get("content") or "" for element in page.tagged("meta")
         if element.attrs.get("http-equiv") == "Content-Security-Policy"
@@ -927,7 +932,119 @@ def test_html_bundle_accepts_empty_output_directory(tmp_path: Path) -> None:
     output = export_html_bundle(source, output_dir)
 
     assert output.is_file()
-    assert {path.name for path in output_dir.iterdir()} == {"index.html", "_images"}
+    assert {path.name for path in output_dir.iterdir()} == {"index.html", "print.html", "_images"}
+
+
+@pytest.mark.parametrize("multiple_sources", [False, True], ids=["单篇", "多篇"])
+@pytest.mark.parametrize("toc", [True, False], ids=["显示标题目录", "隐藏标题目录"])
+def test_html_bundle_adds_whole_manual_print_page_and_navigation(
+    tmp_path: Path, multiple_sources: bool, toc: bool,
+) -> None:
+    sources = []
+    labels = ["准备", "恢复"] if multiple_sources else ["准备"]
+    for label in labels:
+        source = tmp_path / f"{label}.md"
+        source.write_text(f"# {label}\n\n{label}正文。\n", encoding="utf-8")
+        sources.append(source)
+
+    output = export_html_bundle(sources, tmp_path / "手册包", toc=toc, title="值班手册")
+
+    landing = _read_document(output)
+    reading_pages = [landing]
+    if multiple_sources:
+        chapter_links = [element for element in landing.tagged("a") if element.text != "打印整本手册"]
+        assert [element.text for element in chapter_links] == labels
+        reading_pages.extend(
+            _read_document(output.parent / unquote(element.attrs["href"]))
+            for element in chapter_links
+        )
+    for page in reading_pages:
+        assert [
+            element.attrs.get("href") for element in page.tagged("a") if element.text == "打印整本手册"
+        ] == ["print.html"]
+    print_page = _read_document(output.parent / "print.html")
+    assert [element.text for element in print_page.tagged("title")] == ["值班手册"]
+    assert [
+        element.text.removesuffix("#") for element in print_page.tagged("h1")
+        if element.attrs.get("id")
+    ] == labels
+    chapters = print_page.tagged("section")
+    assert [element.attrs.get("id") for element in chapters] == [
+        f"document-{index}" for index in range(1, len(sources) + 1)
+    ]
+    assert all("manual-chapter" in (element.attrs.get("class") or "").split() for element in chapters)
+    assert all(
+        element.text.strip().endswith(f"{label}正文。")
+        for element, label in zip(chapters, labels)
+    )
+    assert bool([
+        element for element in print_page.tagged("nav") if element.attrs.get("aria-label") == "文档目录"
+    ]) is toc
+    assert [
+        element.attrs.get("href") for element in print_page.tagged("a") if element.text == "返回手册"
+    ] == ["index.html"]
+    assert any(
+        "manual-actions" in (element.attrs.get("class") or "").split() and "返回手册" in element.text
+        for element in print_page.elements
+    )
+    styles = "".join(element.text for element in print_page.tagged("style"))
+    print_styles = " ".join(styles.split("@media print {", 1)[1].split())
+    assert ".heading-anchor, .manual-actions { display: none !important; }" in print_styles
+    assert ".manual-chapter + .manual-chapter { break-before: page; }" in print_styles
+
+
+def test_html_bundle_print_page_resolves_duplicate_headings_and_cross_document_links(
+    tmp_path: Path,
+) -> None:
+    first = tmp_path / "前 言.md"
+    second = tmp_path / "附录.md"
+    first.write_text(
+        "# 重复章节\n\n第一篇正文。\n\n"
+        "[本篇详情](#详情) [本篇重复详情](#详情-1) [本文件](前%20言.md#详情)\n\n"
+        "[下一篇](附录.md#详情) [下一篇整篇](附录.md)\n\n"
+        "## 详情\n\n第一处详情。\n\n## 详情\n\n重复的详情。\n",
+        encoding="utf-8",
+    )
+    second.write_text(
+        "# 重复章节\n\n第二篇正文。\n\n"
+        "[返回上一章](前%20言.md#详情-1) [当前详情](#详情) [上一篇整篇](前%20言.md)\n\n"
+        "## 详情\n\n附录的详情。\n",
+        encoding="utf-8",
+    )
+
+    output = export_html_bundle([second, first], tmp_path / "手册包")
+
+    page = _read_document(output.parent / "print.html")
+    chapters = page.tagged("section")
+    assert len(chapters) == 2
+    assert "第二篇正文。" in chapters[0].text and "第一篇正文。" not in chapters[0].text
+    assert "第一篇正文。" in chapters[1].text and "第二篇正文。" not in chapters[1].text
+    identifiers = [element.attrs["id"] for element in page.elements if element.attrs.get("id")]
+    assert len(identifiers) == len(set(identifiers))
+    details = [element.attrs["id"] for element in page.tagged("h2") if element.attrs.get("id")]
+    assert len(details) == 3 and len(set(details)) == 3
+    second_detail, first_detail, repeated_detail = details
+    expected_targets = {
+        "本篇详情": first_detail,
+        "本篇重复详情": repeated_detail,
+        "本文件": first_detail,
+        "下一篇": second_detail,
+        "下一篇整篇": chapters[0].attrs["id"],
+        "返回上一章": repeated_detail,
+        "当前详情": second_detail,
+        "上一篇整篇": chapters[1].attrs["id"],
+    }
+    links = {element.text: element.attrs.get("href") for element in page.tagged("a")}
+    for label, expected in expected_targets.items():
+        target = urlsplit(links[label])
+        assert not target.scheme and not target.netloc and not target.path
+        assert unquote(target.fragment) == expected
+        assert expected in identifiers
+    assert all(
+        unquote(target.fragment) in identifiers
+        for element in page.tagged("a")
+        if (target := urlsplit(element.attrs.get("href") or "")).fragment and not target.path
+    )
 
 
 @pytest.mark.parametrize("toc", [True, False], ids=["显示标题目录", "隐藏标题目录"])
@@ -964,15 +1081,21 @@ def test_html_bundle_keeps_selected_document_order_links_and_images_after_moving
         source.unlink()
     landing = _read_document(relocated / "index.html")
     assert [element.text for element in landing.tagged("title")] == ["值班 <手册>"]
-    links = landing.tagged("a")
+    assert [
+        element.attrs.get("href") for element in landing.tagged("a") if element.text == "打印整本手册"
+    ] == ["print.html"]
+    links = [element for element in landing.tagged("a") if element.text != "打印整本手册"]
     assert [element.text for element in links] == ["恢复", "准备 阅读"]
     page_paths = [relocated / unquote(element.attrs["href"]) for element in links]
     assert {path.name for path in relocated.iterdir()} == {
-        "index.html", "恢复.html", "准备 阅读.html", "_images",
+        "index.html", "print.html", "恢复.html", "准备 阅读.html", "_images",
     }
     recovery, preparation = [_read_document(path) for path in page_paths]
     for page in [recovery, preparation]:
-        chapter_links = page.tagged("a")[:3]
+        assert [
+            element.attrs.get("href") for element in page.tagged("a") if element.text == "打印整本手册"
+        ] == ["print.html"]
+        chapter_links = [element for element in page.tagged("a") if element.text != "打印整本手册"][:3]
         assert [element.text for element in chapter_links] == ["首页", "恢复", "准备 阅读"]
         assert [unquote(element.attrs["href"]) for element in chapter_links] == [
             "index.html", "恢复.html", "准备 阅读.html",
@@ -998,10 +1121,20 @@ def test_html_bundle_keeps_selected_document_order_links_and_images_after_moving
     ]
     assert image_paths[0] != image_paths[1]
     assert [path.read_bytes() for path in image_paths] == [b"<svg>first</svg>", b"<svg>second</svg>"]
+    print_page = _read_document(relocated / "print.html")
+    print_images = [element.attrs.get("src") or "" for element in print_page.tagged("img")]
+    assert len(print_images) == 2
+    assert all(href.startswith("_images/") and not urlsplit(href).scheme for href in print_images)
+    assert [(relocated / unquote(href)).read_bytes() for href in print_images] == [
+        b"<svg>second</svg>", b"<svg>first</svg>",
+    ]
 
 
 def test_html_bundle_assigns_case_insensitive_collision_safe_page_names(tmp_path: Path) -> None:
-    source_names = ["index.md", "INDEX.MD", "index-2.md", "index.md"]
+    source_names = [
+        "index.md", "INDEX.MD", "index-2.md", "index.md",
+        "print.md", "PRINT.MD", "print-2.md", "print.md",
+    ]
     sources = []
     for index, name in enumerate(source_names):
         source = tmp_path / str(index) / name
@@ -1011,10 +1144,17 @@ def test_html_bundle_assigns_case_insensitive_collision_safe_page_names(tmp_path
 
     output = export_html_bundle(sources, tmp_path / "文档包")
 
-    page_links = _read_document(output).tagged("a")
+    landing = _read_document(output)
+    assert [
+        element.attrs.get("href") for element in landing.tagged("a") if element.text == "打印整本手册"
+    ] == ["print.html"]
+    page_links = [element for element in landing.tagged("a") if element.text != "打印整本手册"]
     page_names = [unquote(link.attrs["href"]) for link in page_links]
-    assert page_names == ["index-2.html", "INDEX-3.html", "index-2-2.html", "index-4.html"]
-    assert len({name.casefold() for name in ["index.html", *page_names]}) == 5
+    assert page_names == [
+        "index-2.html", "INDEX-3.html", "index-2-2.html", "index-4.html",
+        "print-2.html", "PRINT-3.html", "print-2-2.html", "print-4.html",
+    ]
+    assert len({name.casefold() for name in ["index.html", "print.html", *page_names]}) == 10
     for index, page_name in enumerate(page_names):
         page = _read_document(output.parent / page_name)
         assert page.tagged("h1")[0].text.startswith(f"篇章 {index}")
@@ -1037,7 +1177,13 @@ def test_html_bundle_sanitizes_page_stems_and_normalizes_unicode_collisions(
 
     output = export_html_bundle([composed, decomposed], tmp_path / "文档包")
 
-    page_names = [unquote(link.attrs["href"]) for link in _read_document(output).tagged("a")]
+    landing = _read_document(output)
+    assert [
+        element.attrs.get("href") for element in landing.tagged("a") if element.text == "打印整本手册"
+    ] == ["print.html"]
+    page_names = [
+        unquote(link.attrs["href"]) for link in landing.tagged("a") if link.text != "打印整本手册"
+    ]
     assert page_names == ["é.html", "é-2.html"]
     assert (output.parent / page_names[0]).is_file()
     assert (output.parent / page_names[1]).is_file()
@@ -1074,7 +1220,7 @@ def test_html_bundle_warns_for_omitted_local_targets_without_following_links(
     assert diagnostic.count(str(attachment)) == 1
     assert "不递归" in diagnostic and "example.org" not in diagnostic
     assert "missing.svg" not in diagnostic and "间接链接.md" not in diagnostic
-    expected_names = {"index.html", "_images"}
+    expected_names = {"index.html", "print.html", "_images"}
     if multiple_sources:
         expected_names.update({"入口.html", "已选附录.html"})
     assert {path.name for path in output.parent.iterdir()} == expected_names

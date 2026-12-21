@@ -1,10 +1,33 @@
 from __future__ import annotations
 
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
 
 import yaml
+
+
+def test_ci_replay_records_runner_and_workspace_artifacts(tmp_path: Path) -> None:
+    replay_path = (
+        Path(__file__).resolve().parents[1]
+        / "docs/evidence/printable-manual-round3/replay_ci.py"
+    )
+    spec = importlib.util.spec_from_file_location("printable_manual_replay", replay_path)
+    assert spec is not None and spec.loader is not None
+    replay = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(replay)
+
+    workspace = tmp_path / "workspace"
+    runner_temp = tmp_path / "runner"
+    assert replay.artifact_path_record(
+        runner_temp / "doc-forge-ci" / "verification.log", runner_temp, workspace,
+    ) == {"root": "runner.temp", "path": "doc-forge-ci/verification.log"}
+    assert replay.artifact_path_record(
+        workspace / ".artifacts" / "offline-html-bundle" / "verification.log",
+        runner_temp,
+        workspace,
+    ) == {"root": "github.workspace", "path": ".artifacts/offline-html-bundle/verification.log"}
 
 
 def test_ci_initializes_runner_paths_before_dependency_setup(tmp_path: Path) -> None:
