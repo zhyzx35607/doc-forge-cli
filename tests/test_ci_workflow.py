@@ -39,3 +39,28 @@ def test_ci_initializes_runner_paths_before_dependency_setup(tmp_path: Path) -> 
         "PLAYWRIGHT_BROWSERS_PATH": str(ci_temp / "browsers"),
     }
     assert steps[setup_index]["with"]["cache-local-path"] == "${{ env.UV_CACHE_DIR }}"
+
+
+def test_ci_preserves_linked_markdown_handbook_evidence() -> None:
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
+    steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["test"]["steps"]
+    smoke_step = next(step for step in steps if step.get("name") == "检查中文互链离线手册")
+    assert smoke_step["shell"] == "bash"
+    assert "set -o pipefail" in smoke_step["run"]
+    assert (
+        'uv run python scripts/smoke_linked_markdown_handbook.py '
+        '--output-dir "$TMPDIR/linked-markdown-handbook"'
+    ) in smoke_step["run"]
+    assert 'tee "$TMPDIR/linked-markdown-handbook.log"' in smoke_step["run"]
+
+    upload_step = next(
+        step for step in steps if step.get("name") == "上传中文互链离线手册完整验证记录"
+    )
+    assert upload_step["if"] == "${{ always() }}"
+    assert upload_step["uses"] == "actions/upload-artifact@v4"
+    assert upload_step["with"]["path"].splitlines() == [
+        "${{ runner.temp }}/doc-forge-ci/linked-markdown-handbook.log",
+        "${{ runner.temp }}/doc-forge-ci/linked-markdown-handbook/",
+    ]
+    assert upload_step["with"]["include-hidden-files"] is True
+    assert upload_step["with"]["if-no-files-found"] == "error"

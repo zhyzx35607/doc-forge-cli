@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import subprocess
 import sys
+import warnings
 from dataclasses import dataclass
 from html import escape as html_escape
 from html.parser import HTMLParser
@@ -11,7 +12,7 @@ from urllib.parse import quote, unquote, unquote_to_bytes, urlsplit
 
 import pytest
 
-from doc_forge.html_export import export_html, export_html_bundle
+from doc_forge.html_export import _portable_page_stem, export_html, export_html_bundle
 
 
 @dataclass
@@ -927,6 +928,208 @@ def test_html_bundle_accepts_empty_output_directory(tmp_path: Path) -> None:
 
     assert output.is_file()
     assert {path.name for path in output_dir.iterdir()} == {"index.html", "_images"}
+
+
+@pytest.mark.parametrize("toc", [True, False], ids=["显示标题目录", "隐藏标题目录"])
+def test_html_bundle_keeps_selected_document_order_links_and_images_after_moving(
+    tmp_path: Path, toc: bool,
+) -> None:
+    first = tmp_path / "第一章" / "准备 阅读.md"
+    second = tmp_path / "第二章" / "恢复.md"
+    first.parent.mkdir()
+    second.parent.mkdir()
+    first_image = first.parent / "示例.svg"
+    second_image = second.parent / "示例.svg"
+    first_image.write_bytes(b"<svg>first</svg>")
+    second_image.write_bytes(b"<svg>second</svg>")
+    first.write_text(
+        "# 准备\n\n![图一](示例.svg)\n\n"
+        "[下一章](../第二章/恢复.md?mode=offline&view=full#恢复步骤)\n\n"
+        "[本篇](准备%20阅读.md#准备) [当前页](#准备)\n",
+        encoding="utf-8",
+    )
+    second.write_text(
+        "# 恢复\n\n![图二](示例.svg)\n\n## 恢复步骤\n\n"
+        "[返回](../第一章/准备%20阅读.md#准备)\n",
+        encoding="utf-8",
+    )
+    output_dir = tmp_path / "离线包"
+
+    result = export_html_bundle([second, first], output_dir, toc=toc, title="值班 <手册>")
+
+    assert result == output_dir / "index.html"
+    relocated = tmp_path / "已迁移"
+    output_dir.rename(relocated)
+    for source in [first, second, first_image, second_image]:
+        source.unlink()
+    landing = _read_document(relocated / "index.html")
+    assert [element.text for element in landing.tagged("title")] == ["值班 <手册>"]
+    links = landing.tagged("a")
+    assert [element.text for element in links] == ["恢复", "准备 阅读"]
+    page_paths = [relocated / unquote(element.attrs["href"]) for element in links]
+    assert {path.name for path in relocated.iterdir()} == {
+        "index.html", "恢复.html", "准备 阅读.html", "_images",
+    }
+    recovery, preparation = [_read_document(path) for path in page_paths]
+    for page in [recovery, preparation]:
+        chapter_links = page.tagged("a")[:3]
+        assert [element.text for element in chapter_links] == ["首页", "恢复", "准备 阅读"]
+        assert [unquote(element.attrs["href"]) for element in chapter_links] == [
+            "index.html", "恢复.html", "准备 阅读.html",
+        ]
+        assert [element.attrs.get("aria-label") for element in page.tagged("nav")] == (
+            ["篇章导航", "文档目录"] if toc else ["篇章导航"]
+        )
+    preparation_links = {element.text: element.attrs.get("href") for element in preparation.tagged("a")}
+    recovery_links = {element.text: element.attrs.get("href") for element in recovery.tagged("a")}
+    next_target = urlsplit(preparation_links["下一章"])
+    assert unquote(next_target.path) == "恢复.html"
+    assert next_target.query == "mode=offline&view=full"
+    assert unquote(next_target.fragment) == "恢复步骤"
+    assert next_target.fragment and unquote(next_target.fragment) in {
+        element.attrs.get("id") for element in recovery.elements
+    }
+    assert unquote(preparation_links["本篇"]) == "准备 阅读.html#准备"
+    assert unquote(preparation_links["当前页"]) == "#准备"
+    assert unquote(recovery_links["返回"]) == "准备 阅读.html#准备"
+    image_paths = [
+        relocated / unquote(page.tagged("img")[0].attrs["src"])
+        for page in [preparation, recovery]
+    ]
+    assert image_paths[0] != image_paths[1]
+    assert [path.read_bytes() for path in image_paths] == [b"<svg>first</svg>", b"<svg>second</svg>"]
+
+
+def test_html_bundle_assigns_case_insensitive_collision_safe_page_names(tmp_path: Path) -> None:
+    source_names = ["index.md", "INDEX.MD", "index-2.md", "index.md"]
+    sources = []
+    for index, name in enumerate(source_names):
+        source = tmp_path / str(index) / name
+        source.parent.mkdir()
+        source.write_text(f"# 篇章 {index}\n", encoding="utf-8")
+        sources.append(source)
+
+    output = export_html_bundle(sources, tmp_path / "文档包")
+
+    page_links = _read_document(output).tagged("a")
+    page_names = [unquote(link.attrs["href"]) for link in page_links]
+    assert page_names == ["index-2.html", "INDEX-3.html", "index-2-2.html", "index-4.html"]
+    assert len({name.casefold() for name in ["index.html", *page_names]}) == 5
+    for index, page_name in enumerate(page_names):
+        page = _read_document(output.parent / page_name)
+        assert page.tagged("h1")[0].text.startswith(f"篇章 {index}")
+
+
+def test_html_bundle_sanitizes_page_stems_and_normalizes_unicode_collisions(
+    tmp_path: Path,
+) -> None:
+    assert _portable_page_stem("CON") == "_CON"
+    assert _portable_page_stem("a:b") == "a-b"
+    assert _portable_page_stem("问题?") == "问题"
+    assert _portable_page_stem("准备 阅读") == "准备 阅读"
+
+    composed = tmp_path / "第一" / "é.md"
+    decomposed = tmp_path / "第二" / "e\u0301.md"
+    composed.parent.mkdir()
+    decomposed.parent.mkdir()
+    composed.write_text("# 组合字符\n", encoding="utf-8")
+    decomposed.write_text("# 分解字符\n", encoding="utf-8")
+
+    output = export_html_bundle([composed, decomposed], tmp_path / "文档包")
+
+    page_names = [unquote(link.attrs["href"]) for link in _read_document(output).tagged("a")]
+    assert page_names == ["é.html", "é-2.html"]
+    assert (output.parent / page_names[0]).is_file()
+    assert (output.parent / page_names[1]).is_file()
+
+
+@pytest.mark.parametrize("multiple_sources", [False, True], ids=["单篇", "多篇"])
+def test_html_bundle_warns_for_omitted_local_targets_without_following_links(
+    tmp_path: Path, multiple_sources: bool,
+) -> None:
+    source = tmp_path / "入口.md"
+    target = tmp_path / "未选中文档.md"
+    attachment = tmp_path / "说明 文件.txt"
+    source.write_text(
+        "# 入口\n\n[未选中](未选中文档.md#准备) [重复](未选中文档.md#更多)\n\n"
+        f"[附件]({quote(attachment.name)}) [重复附件]({quote(attachment.name)}?raw=1)\n\n"
+        "[站外](https://example.org/elsewhere.md) [外部附件](https://example.org/说明.txt)\n",
+        encoding="utf-8",
+    )
+    target_text = "![不应读取的缺图](missing.svg)\n\n[不应递归收集](间接链接.md)\n"
+    target.write_text(target_text, encoding="utf-8")
+    attachment.write_bytes(b"\xff\xfe")
+    sources = [source]
+    if multiple_sources:
+        selected = tmp_path / "已选附录.md"
+        selected.write_text("# 已选附录\n\n[同一遗漏文档](未选中文档.md)\n", encoding="utf-8")
+        sources.append(selected)
+
+    with pytest.warns(UserWarning, match="未包含以下本地链接目标（文档或附件）") as diagnostics:
+        output = export_html_bundle(sources, tmp_path / "文档包")
+
+    assert len(diagnostics) == 1
+    diagnostic = str(diagnostics[0].message)
+    assert diagnostic.count(str(target)) == 1
+    assert diagnostic.count(str(attachment)) == 1
+    assert "不递归" in diagnostic and "example.org" not in diagnostic
+    assert "missing.svg" not in diagnostic and "间接链接.md" not in diagnostic
+    expected_names = {"index.html", "_images"}
+    if multiple_sources:
+        expected_names.update({"入口.html", "已选附录.html"})
+    assert {path.name for path in output.parent.iterdir()} == expected_names
+    source_page = output.parent / "入口.html" if multiple_sources else output
+    page_links = {
+        element.text: element.attrs.get("href") for element in _read_document(source_page).tagged("a")
+    }
+    assert unquote(page_links["未选中"]) == "未选中文档.md#准备"
+    assert unquote(page_links["附件"]) == attachment.name
+    assert target.read_text(encoding="utf-8") == target_text
+    assert attachment.read_bytes() == b"\xff\xfe"
+
+
+@pytest.mark.parametrize("existing_empty_output", [False, True], ids=["新目录", "空目录"])
+def test_html_bundle_warning_as_error_does_not_publish_or_leave_staging(
+    tmp_path: Path, existing_empty_output: bool,
+) -> None:
+    source = tmp_path / "原稿.md"
+    source.write_text("# 原稿\n\n[未包含](未包含.md)\n", encoding="utf-8")
+    output_dir = tmp_path / "文档包"
+    if existing_empty_output:
+        output_dir.mkdir()
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        with pytest.raises(UserWarning, match="未包含以下本地链接目标"):
+            export_html_bundle(source, output_dir)
+
+    assert output_dir.exists() is existing_empty_output
+    if output_dir.exists():
+        assert not list(output_dir.iterdir())
+    assert set(tmp_path.iterdir()) == {source} | ({output_dir} if existing_empty_output else set())
+
+
+@pytest.mark.parametrize("invalid_sources", ["空列表", "重复", "目录", "非 Markdown"])
+def test_html_bundle_rejects_invalid_explicit_source_lists(
+    tmp_path: Path, invalid_sources: str,
+) -> None:
+    source = tmp_path / "原稿.md"
+    source.write_text("# 原稿\n", encoding="utf-8")
+    not_markdown = tmp_path / "说明.txt"
+    not_markdown.write_text("# 不是 Markdown 文件\n", encoding="utf-8")
+    choices = {
+        "空列表": [],
+        "重复": [source, source.parent / "." / source.name],
+        "目录": [source, tmp_path],
+        "非 Markdown": [source, not_markdown],
+    }
+    output_dir = tmp_path / "尚未生成" / "文档包"
+
+    with pytest.raises(ValueError):
+        export_html_bundle(choices[invalid_sources], output_dir)
+
+    assert not output_dir.parent.exists()
+    assert source.read_text(encoding="utf-8") == "# 原稿\n"
 
 
 @pytest.mark.parametrize("existing_empty_output", [False, True], ids=["新目录", "空目录"])

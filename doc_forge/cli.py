@@ -197,25 +197,22 @@ def _slides(args: argparse.Namespace) -> int:
 def _html(args: argparse.Namespace) -> int:
     sources = [source.resolve() for source in args.source]
     if args.bundle:
-        if len(sources) != 1:
-            raise ValueError("HTML 文档包模式仅接受单篇 Markdown 文件")
-        source = sources[0]
-        if source.is_dir():
-            raise ValueError("HTML 文档包模式仅接受单篇 Markdown 文件，不能输入目录")
-        if not source.is_file():
-            raise ValueError(f"Markdown 输入文件不存在：{source}")
+        if any(source.is_dir() for source in sources):
+            raise ValueError("HTML 文档包模式只接受明确列出的 Markdown 文件，不能输入目录")
+        for source in sources:
+            if not source.is_file():
+                raise ValueError(f"Markdown 输入文件不存在：{source}")
         if args.out is None:
             raise ValueError("HTML 文档包模式必须使用 --out 指定输出目录")
 
         output = args.out.resolve()
-        if output == source or (output.exists() and output.samefile(source)):
-            raise ValueError("--out 不能覆盖输入文件，请为 HTML 文档包指定其他输出目录")
-
         from doc_forge.html_export import export_html_bundle
 
-        index = export_html_bundle(source, output, toc=args.toc, title=args.title)
+        source_arg = sources[0] if len(sources) == 1 else sources
+        index = export_html_bundle(source_arg, output, toc=args.toc, title=args.title)
         print(f"已生成离线 HTML 文档包：{index}")
-        print("用浏览器打开 index.html 即可阅读；分享时请复制整个输出目录。")
+        print("用浏览器打开 index.html 即可阅读；跨篇链接仅指向本次列出的文档。")
+        print("分享时请复制整个输出目录。")
         return 0
 
     directory_input = any(source.is_dir() for source in sources)
@@ -1330,7 +1327,7 @@ def make_parser() -> argparse.ArgumentParser:
         description=(
             "将一份或多份 Markdown 文件按输入顺序合并为单个离线 HTML 文件，默认包含可点击目录。"
             "也可单独指定文档目录，按现有网站导航顺序汇总为可打印手册，沿用 doc-forge.toml 的标题。"
-            "使用 --bundle 可将单篇 Markdown 导出为含 index.html 的离线 HTML 文档包。"
+            "使用 --bundle 可将明确列出的多篇 Markdown 导出为含首页、分篇页面和本地图片的离线 HTML 手册。"
             "直接用浏览器打开即可阅读，无需联网或启动服务，不会修改 Markdown 源文件。"
         ),
         epilog=(
@@ -1338,18 +1335,20 @@ def make_parser() -> argparse.ArgumentParser:
             "      doc-forge html 第一章.md 第二章.md -o 阅读.html\n"
             "      doc-forge html 文档目录 -o 手册.html --title 离线培训手册\n"
             "      doc-forge html 文档.md --bundle --out 文档包\n"
+            "      doc-forge html 第一篇.md 第二篇.md --bundle --out 离线手册\n"
             "      doc-forge html 文档.md --no-toc\n"
             "      doc-forge html 文档.md\n"
             "单个 Markdown 文件未指定输出路径时，默认在输入文件旁生成同名的 .html 文件。\n"
             "多个文件按命令行顺序合并，目录按网站导航顺序合并；两者都必须用 --out 指定输出路径。\n"
-            "--bundle 仅接受单篇 Markdown 文件，且必须指定 --out 新建或空的输出目录；生成后打开“文档包/index.html”，分享时复制整个目录。\n"
+            "--bundle 接受命令行中明确列出的一个或多个 Markdown 文件，不会自动遍历目录；必须指定 --out 新建或空的输出目录。\n"
+            "多篇文档按输入顺序生成导航和独立页面，文档间相对链接保留为 HTML 链接；例如输出目录为“文档包”时，打开“文档包/index.html”，分享时复制整个目录。\n"
             "目录不能与其他输入混用。打开生成的 HTML 后，按 Ctrl+P / Command+P 即可打印或另存为 PDF。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     html.add_argument(
         "source", nargs="+", type=Path, metavar="输入路径",
-        help="一份或多份 UTF-8 Markdown 文件，或单独一个文档目录；文档包模式仅支持单文件",
+        help="一份或多份 UTF-8 Markdown 文件，或单独一个文档目录；文档包模式不支持目录",
     )
     html.add_argument(
         "-o", "--out", "--output", type=Path, metavar="输出路径",
@@ -1357,7 +1356,7 @@ def make_parser() -> argparse.ArgumentParser:
     )
     html.add_argument(
         "--bundle", action="store_true",
-        help="将单篇 Markdown 导出为离线 HTML 文档包（必须配合 --out 指定新建或空目录）",
+        help="将明确列出的 Markdown 导出为离线 HTML 手册（必须配合 --out 指定新建或空目录）",
     )
     html.add_argument(
         "--title", metavar="标题",
