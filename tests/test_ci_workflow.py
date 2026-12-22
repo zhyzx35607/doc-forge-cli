@@ -64,6 +64,45 @@ def test_ci_initializes_runner_paths_before_dependency_setup(tmp_path: Path) -> 
     assert steps[setup_index]["with"]["cache-local-path"] == "${{ env.UV_CACHE_DIR }}"
 
 
+def test_ci_preserves_offline_html_bundle_evidence(tmp_path: Path) -> None:
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
+    steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["test"]["steps"]
+    smoke_step = next(step for step in steps if step.get("name") == "检查离线 HTML 图片目录包与迁移浏览")
+    assert smoke_step["shell"] == "bash"
+    assert "set -o pipefail" in smoke_step["run"]
+    assert 'mkdir -p "$TMPDIR/offline-html-bundle"' in smoke_step["run"]
+    assert (
+        'uv run python scripts/smoke_offline_html_bundle.py '
+        '--output-dir "$TMPDIR/offline-html-bundle"'
+    ) in smoke_step["run"]
+    assert 'tee "$TMPDIR/offline-html-bundle/verification.log"' in smoke_step["run"]
+    assert "GITHUB_WORKSPACE" not in smoke_step["run"]
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / ".artifacts").symlink_to(tmp_path / "missing-host-artifacts", target_is_directory=True)
+    ci_temp = tmp_path / "runner temp" / "doc-forge-ci"
+    directory_command = next(
+        line for line in smoke_step["run"].splitlines() if line.startswith("mkdir -p ")
+    )
+    subprocess.run(
+        ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", directory_command],
+        env=os.environ | {"TMPDIR": str(ci_temp), "GITHUB_WORKSPACE": str(workspace)},
+        check=True,
+    )
+    assert (ci_temp / "offline-html-bundle").is_dir()
+    assert not (workspace / ".artifacts").exists()
+
+    upload_step = next(
+        step for step in steps if step.get("name") == "上传离线 HTML 图片包完整验证记录"
+    )
+    assert upload_step["if"] == "${{ always() }}"
+    assert upload_step["uses"] == "actions/upload-artifact@v4"
+    assert upload_step["with"]["path"] == "${{ runner.temp }}/doc-forge-ci/offline-html-bundle/"
+    assert upload_step["with"]["include-hidden-files"] is True
+    assert upload_step["with"]["if-no-files-found"] == "error"
+
+
 def test_ci_preserves_linked_markdown_handbook_evidence() -> None:
     workflow = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
     steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["test"]["steps"]
