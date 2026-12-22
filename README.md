@@ -268,24 +268,39 @@ printf '用浏览器打开：%s\n' "$delivery_dir/离线交付包/index.html"
 
 单篇文档包的输出目录包含入口页面 `index.html` 和保存本地图片的 `_images/` 子目录。图片引用按源 Markdown 文件所在目录解析，沿用单文件 HTML 导出的本地文件访问范围，支持中文文件名、带空格路径和不同目录下的同名图片。页面中的图片使用相对路径，源 Markdown 与图片不会被修改；交付时应复制整个文档包目录，保留 `index.html` 与 `_images/` 的相对位置。接收者双击 `index.html` 即可离线阅读，无需安装 Doc Forge 或启动服务器。普通本地文件链接所指向的文件或附件不会复制到文档包，搬移后链接可能失效。HTTP(S) 远程图片不会下载到包内，离线时无法查看；缺失的本地图片会报告源文件、行号和图片引用，并停止导出，不会留下不完整文档包。
 
-也可以将明确列出的多篇 Markdown 导出为一个离线文档包。导航按命令行的输入顺序排列，每篇文档生成独立页面；来自不同目录的同名文档会使用不同的输出路径，不会相互覆盖。仅本次输入之间的相对 Markdown 链接会改写为包内 HTML 链接，并保留章节锚点。下面的两章互相链接，可在仓库根目录直接运行：
+也可以将明确列出的多篇 Markdown 导出为一个离线文档包。导航按命令行的输入顺序排列，每篇文档生成独立页面；来自不同目录的同名文档会使用不同的输出路径，不会相互覆盖。仅本次输入之间的相对 Markdown 链接会改写为包内 HTML 链接，并保留章节锚点。下面两章包含中文互链和本地配图，通过正式的 `doc-forge html 源文件... --bundle --out 输出目录` 导出后，将整个多页目录包搬移到更深的含空格路径；在仓库根目录运行，注意为路径保留引号：
 
 ```sh
 demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-html-bundle.XXXXXX")"
+bundle_dir="$demo_dir/初次 交付/离线 手册"
 doc-forge html \
-  examples/assemble-handbook/文档/01-接班准备.md \
-  examples/assemble-handbook/文档/02-交班恢复.md \
-  --bundle --out "$demo_dir/手册"
-printf '用浏览器打开：%s\n' "$demo_dir/手册/index.html"
+  "examples/assemble-handbook/文档/01-接班准备.md" \
+  "examples/assemble-handbook/文档/02-交班恢复.md" \
+  --bundle --out "$bundle_dir"
+delivery_dir="$demo_dir/最终 交付/客户 资料/多层 目录"
+mkdir -p "$delivery_dir"
+mv "$bundle_dir" "$delivery_dir/离线 手册"
+printf '用浏览器打开：%s\n' "$delivery_dir/离线 手册/index.html"
 ```
 
-用浏览器打开上面打印的 `手册/index.html` 路径进入离线手册。多篇文档包还会在根目录生成 `print.html`，首页和每章导航均提供“打印整本手册”入口，操作见[多页手册整本打印](#多页手册整本打印)。交付时复制整个 `手册/` 目录，以保留入口、各章页面、打印页及其资源和相对链接。未列为输入的本地文档或附件会给出警告，但不会自动沿链接遍历或复制；示例中的 `轮值联络表.txt` 警告属于预期结果。需要交付的其他 Markdown 文档应明确列为输入，普通附件仍需另行整理。
+双击上面打印的新位置 `离线 手册/index.html`，通过 `file://` 离线打开首页，进入章节后检查配图、点击中文互链并跳转到对应小节；无需联网、启动服务器或保留源 Markdown。多篇文档包还会在根目录生成 `print.html`，首页和每章导航均提供“打印整本手册”入口，操作见[多页手册整本打印](#多页手册整本打印)。交付时复制整个 `离线 手册/` 目录，以保留入口、各章页面、打印页、`_images/` 和相对链接，不要只复制 `index.html`。未列为输入的本地文档或附件会给出警告，但不会自动沿链接遍历或复制；示例中的 `轮值联络表.txt` 警告属于预期结果。需要交付的其他 Markdown 文档应明确列为输入，普通附件仍需另行整理。
 
 按[开发与测试](#开发与测试)准备好测试依赖与本地 Chromium 后，可在仓库根目录运行互链离线手册验收：
 
 ```sh
 python3 scripts/smoke_linked_markdown_handbook.py
 ```
+
+**中文图片包搬移复验：** 准备 Python 3.11+ 与 uv 后，先按[安装](#安装)一节配置新的临时目录，再在仓库根目录执行以下命令，将项目和测试依赖按锁文件非 editable 安装到干净环境。浏览器复用 `PLAYWRIGHT_BROWSERS_PATH` 指向的现有 Chromium 缓存；默认使用 `~/.cache/ms-playwright`，缓存位于其他目录时请修改该路径。
+
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+uv sync --extra test --locked --no-editable
+. "$UV_PROJECT_ENVIRONMENT/bin/activate"
+python scripts/smoke_docforge_offline_images_recovery.py --launch
+```
+
+`--launch` 才会实际调用安装后的 `doc-forge html`、搬移目录包并启动无头 Chromium；省略时只显示帮助。脚本创建带本地图片和中文互链的两篇 Markdown，将包移动到更深的含空格路径并删除临时源文件，再断网通过 `file://` 检查图片解码、双向链接和中文锚点，保留 CLI 日志、JSON 报告与截图。可用 `--artifacts "证据 父目录"` 指定证据父目录，每次运行会新建独立子目录；默认保存在系统临时目录。脚本不会安装或下载浏览器，缺少可用 Chromium 时会失败；首次准备浏览器请参照[开发与测试](#开发与测试)。
 
 #### 多篇 Markdown 合并为一个 HTML
 
