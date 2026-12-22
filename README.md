@@ -438,6 +438,22 @@ doc-forge site build examples/reading_site --out dist/reading-site
 
 `examples/reading_site` 是示例 Markdown 源目录；可将其替换为自己的文档目录。构建时会重新生成 `dist/reading-site`，请使用与源目录分开的输出目录，并确认其中没有需要保留的文件。
 
+**验证导航、链接与图片：** [离线站点最小示例](examples/offline_site/index.md) 包含三篇中文文档、嵌套目录、跨文档章节链接和本地流程图。在同一终端运行以下命令，输出保存在独立临时目录：
+
+```sh
+offline_demo="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-offline-site.XXXXXX")"
+doc-forge site build examples/offline_site --out "$offline_demo/site"
+printf '打开站点首页：%s\n' "$offline_demo/site/index.html"
+```
+
+双击打印出的 `index.html`，从文件导航打开“快速开始”，再点击正文中的“验收清单”链接，确认跳到“交付检查”的对应章节，且首页与“快速开始”中的流程图均可见。复制整个 `site/` 目录到新位置后，断开网络并再次打开首页，重复上述检查，无需启动服务器。
+
+按下方[离线站点打包](#离线站点打包)一节准备 Playwright 与已安装的本地 Chromium 后，也可运行对应的冒烟检查，验证正式 CLI、页面导航、相对文档链接和本地图片：
+
+```sh
+python scripts/smoke_docforge_offline_site.py
+```
+
 构建结果还包含根目录的整本打印页，通常名为 `print.html`，重名时按下文规则自动改名。首页和每章导航中的“打印整本手册”会打开包含全部章节的打印页，不必逐章打印或另行汇编 Markdown，操作见[多页手册整本打印](#多页手册整本打印)。
 
 **预览阅读站：** 构建完成后，双击 `dist/reading-site/index.html`，即可通过 `file://` 离线阅读和搜索，无需服务器或联网。下面的本机 HTTP 预览仅为可选方式：
@@ -988,6 +1004,7 @@ doc-forge link-audit "$demo_root"
 - [单篇离线 HTML 示例与说明](examples/offline_html/README.md)
 - [本地图片便携单文件示例](examples/portable_html/README.md)
 - [离线阅读站示例](examples/reading_site)
+- [离线站点最小示例](examples/offline_site/index.md)
 - [离线手册示例](examples/handbook)
 - [术语表示例](examples/glossary)
 - [Markdown 标题目录示例与用法](examples/heading_index/README.md)
