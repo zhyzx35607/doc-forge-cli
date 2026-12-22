@@ -35,7 +35,7 @@ API 记录见 [检查响应](github/checks-1374a2d.json)、[运行响应](github
 
 ## 本轮范围
 
-1. 将已有的 `smoke_docforge_offline_images_recovery.py --launch` 正式接入 CI，并在失败时也上传完整日志、JSON、四张截图及实际搬移后的目录包。
+1. 保留 `smoke_docforge_offline_images_recovery.py --launch` 作为独立复验；按 reviewer 要求撤回 `.github/workflows/ci.yml` 对该 smoke 的新增调用与产物上传，不把它描述为 CI 步骤。
 2. 补齐本地 workflow 回放器的 `$GITHUB_ENV` 传播、原命令、退出码与产物存在性/哈希记录；不将本地回放声称为 GitHub action 执行。
 3. 补交历史原始证据及正式 CLI 的真实浏览器复验。不修改无关告警，未发现需要修改产品源码的缺陷。
 
@@ -45,4 +45,4 @@ API 记录见 [检查响应](github/checks-1374a2d.json)、[运行响应](github
 
 本机 PyPI 域名被 hosts 指向回环地址，安装时使用工作区外的本地 CONNECT 透传代理；不修改全局 hosts、不关闭 TLS 验证、不变更 `uv.lock`。为避免代理误收本地 HTTP smoke，设置 `NO_PROXY=127.0.0.1,localhost,::1`。首次直连依赖失败，以及漏设 NO_PROXY 导致的 501，保留在工作区外运行记录中，不归因于产品。
 
-完整 CI 回放及本轮浏览器证据将在本节记录；GitHub 的 checkout/setup/upload actions 不在本地执行，仅原样执行 workflow 的全部 `run` 块，并校验每一个上传路径确实存在。
+本地 workflow 回放与独立浏览器证据必须分别记录；GitHub 的 checkout/setup/upload actions 不在本地执行，本地回放不能替代远端 required-check 结论。`1374a2d` 的远端成功记录仅适用于该提交，不延伸至 `1eab7a5` 或其后续提交。
