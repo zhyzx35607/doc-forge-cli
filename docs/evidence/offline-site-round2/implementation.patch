@@ -1,0 +1,318 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 89c3343..f7d2d66 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -84,6 +84,8 @@ jobs:
+           uv run python scripts/smoke_offline_handbook_search.py --output-dir "$TMPDIR/offline-handbook-search" 2>&1 | tee "$TMPDIR/offline-handbook-search.log"
+       - name: 检查多篇 Markdown 离线阅读站
+         run: uv run python scripts/smoke_markdown_site.py
++      - name: 检查正式 CLI 离线阅读站
++        run: uv run python scripts/smoke_docforge_offline_site.py
+       - name: 检查生成站点本地全文搜索
+         run: uv run python scripts/smoke_generated_site_search.py
+       - name: 检查离线站点打包与解压浏览
+diff --git a/README.md b/README.md
+index ee89e4d..9259757 100644
+--- a/README.md
++++ b/README.md
+@@ -438,6 +438,22 @@ doc-forge site build examples/reading_site --out dist/reading-site
+ 
+ `examples/reading_site` 是示例 Markdown 源目录；可将其替换为自己的文档目录。构建时会重新生成 `dist/reading-site`，请使用与源目录分开的输出目录，并确认其中没有需要保留的文件。
+ 
++**验证导航、链接与图片：** [离线站点最小示例](examples/offline_site/index.md) 包含三篇中文文档、嵌套目录、跨文档章节链接和本地流程图。在同一终端运行以下命令，输出保存在独立临时目录：
++
++```sh
++offline_demo="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-offline-site.XXXXXX")"
++doc-forge site build examples/offline_site --out "$offline_demo/site"
++printf '打开站点首页：%s\n' "$offline_demo/site/index.html"
++```
++
++双击打印出的 `index.html`，从文件导航打开“快速开始”，再点击正文中的“验收清单”链接，确认跳到“交付检查”的对应章节，且首页与“快速开始”中的流程图均可见。复制整个 `site/` 目录到新位置后，断开网络并再次打开首页，重复上述检查，无需启动服务器。
++
++按下方[离线站点打包](#离线站点打包)一节准备 Playwright 与已安装的本地 Chromium 后，也可运行对应的冒烟检查，验证正式 CLI、页面导航、相对文档链接和本地图片：
++
++```sh
++python scripts/smoke_docforge_offline_site.py
++```
++
+ 构建结果还包含根目录的整本打印页，通常名为 `print.html`，重名时按下文规则自动改名。首页和每章导航中的“打印整本手册”会打开包含全部章节的打印页，不必逐章打印或另行汇编 Markdown，操作见[多页手册整本打印](#多页手册整本打印)。
+ 
+ **预览阅读站：** 构建完成后，双击 `dist/reading-site/index.html`，即可通过 `file://` 离线阅读和搜索，无需服务器或联网。下面的本机 HTTP 预览仅为可选方式：
+@@ -988,6 +1004,7 @@ doc-forge link-audit "$demo_root"
+ - [单篇离线 HTML 示例与说明](examples/offline_html/README.md)
+ - [本地图片便携单文件示例](examples/portable_html/README.md)
+ - [离线阅读站示例](examples/reading_site)
++- [离线站点最小示例](examples/offline_site/index.md)
+ - [离线手册示例](examples/handbook)
+ - [术语表示例](examples/glossary)
+ - [Markdown 标题目录示例与用法](examples/heading_index/README.md)
+diff --git a/examples/offline_site/assets/阅读流程.svg b/examples/offline_site/assets/阅读流程.svg
+new file mode 100644
+index 0000000..ccdce6e
+--- /dev/null
++++ b/examples/offline_site/assets/阅读流程.svg
+@@ -0,0 +1,19 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="720" height="160" viewBox="0 0 720 160" role="img" aria-labelledby="title description">
++  <title id="title">离线文档交付流程</title>
++  <desc id="description">整理文档，生成站点，复制完整目录后离线阅读。</desc>
++  <rect width="720" height="160" rx="16" fill="#f1f5f9"/>
++  <g fill="#fff" stroke="#2563eb" stroke-width="2">
++    <rect x="24" y="42" width="192" height="76" rx="12"/>
++    <rect x="264" y="42" width="192" height="76" rx="12"/>
++    <rect x="504" y="42" width="192" height="76" rx="12"/>
++  </g>
++  <g fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
++    <path d="M228 80h24m-8-8 8 8-8 8"/>
++    <path d="M468 80h24m-8-8 8 8-8 8"/>
++  </g>
++  <g fill="#0f172a" font-family="sans-serif" font-size="22" text-anchor="middle">
++    <text x="120" y="88">整理文档</text>
++    <text x="360" y="88">生成站点</text>
++    <text x="600" y="88">离线交付</text>
++  </g>
++</svg>
+diff --git a/examples/offline_site/index.md b/examples/offline_site/index.md
+new file mode 100644
+index 0000000..1241058
+--- /dev/null
++++ b/examples/offline_site/index.md
+@@ -0,0 +1,14 @@
++# 离线文档交付
++
++这份小型手册演示如何把一个 Markdown 文件夹交付为离线阅读站。文档按目录分组，正文中的相对链接与本地图片随站点一起保留。
++
++## 阅读路线
++
++1. 从[快速开始：第一次浏览](指南/快速开始.md#第一次浏览)了解文件导航、章节跳转与图片。
++2. 按[交付检查：验收清单](指南/交付检查.md#验收清单)确认整个站点可以移动和离线阅读。
++
++![整理文档、生成站点与离线交付的阅读流程](assets/阅读流程.svg)
++
++## 交付方式
++
++在浏览器中直接打开生成目录里的 `index.html`，无需服务器。分享时请复制整个站点目录，不要只发送首页；源 Markdown 仍用于后续维护，修改后需重新生成站点。
+diff --git a/examples/offline_site/指南/交付检查.md b/examples/offline_site/指南/交付检查.md
+new file mode 100644
+index 0000000..7f1a918
+--- /dev/null
++++ b/examples/offline_site/指南/交付检查.md
+@@ -0,0 +1,14 @@
++# 交付检查
++
++交付的是完整站点目录，接收者只需浏览器，不必安装 Python 或 Doc Forge。
++
++## 验收清单
++
++- 从文件导航分别打开首页、“快速开始”和本页，确认内容完整。
++- 点击[快速开始的第一次浏览](快速开始.md#第一次浏览)，确认跨页链接保留章节位置。
++- 在首页与“快速开始”查看流程图，确认本地图片正常显示。
++- 将整个输出目录复制到新位置，断开网络后打开其中的 `index.html`，再次检查导航、链接与图片。
++
++如果图片或页面缺失，请检查源文件的相对路径，重新生成站点后再复制完整目录，不要手动改写生成的 HTML。
++
++[返回首页](../index.md)
+diff --git a/examples/offline_site/指南/快速开始.md b/examples/offline_site/指南/快速开始.md
+new file mode 100644
+index 0000000..1e279f4
+--- /dev/null
++++ b/examples/offline_site/指南/快速开始.md
+@@ -0,0 +1,15 @@
++# 快速开始
++
++本页位于“指南”子目录，用来演练跨目录链接和本地图片引用。
++
++## 第一次浏览
++
++1. 从侧边文件导航打开任意文档，确认标题与正文能够显示。
++2. 点击页内标题目录，直接跳到当前章节。
++3. 查看下方流程图，再打开[交付检查的验收清单](交付检查.md#验收清单)，确认正文链接可以跨页定位。
++
++![文档整理后生成站点，再复制整个目录离线交付](../assets/阅读流程.svg)
++
++图片路径相对于当前 Markdown 文件书写。首页与本页引用同一张本地图片，无需网络地址或外部图床。
++
++[返回首页](../index.md)
+diff --git a/scripts/smoke_docforge_offline_site.py b/scripts/smoke_docforge_offline_site.py
+new file mode 100644
+index 0000000..994e73f
+--- /dev/null
++++ b/scripts/smoke_docforge_offline_site.py
+@@ -0,0 +1,178 @@
++#!/usr/bin/env python3
++"""通过已安装的 CLI 和缓存 Chromium 验证搬迁后的三页中文离线站点。"""
++
++from __future__ import annotations
++
++import json
++import shutil
++import tempfile
++from pathlib import Path
++from urllib.parse import quote, unquote, urlsplit
++
++from smoke_assemble_handbook import cli_environment, require, run_command, snapshot
++from smoke_offline_html import _find_chromium
++
++
++EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "offline_site"
++PAGES = {
++    "index.html": "离线文档交付",
++    "指南/快速开始.html": "快速开始",
++    "指南/交付检查.html": "交付检查",
++}
++
++
++def check_browser(site: Path) -> None:
++    try:
++        from playwright.sync_api import expect, sync_playwright
++    except ImportError as error:
++        raise RuntimeError("需要已有 Playwright 和缓存 Chromium；此脚本不会下载浏览器。") from error
++
++    requests: list[str] = []
++    external_requests: set[str] = set()
++    errors: dict[str, list] = {
++        "console.error": [], "pageerror": [], "requestfailed": [], "http_5xx": [],
++    }
++    with sync_playwright() as playwright:
++        executable = _find_chromium(playwright) or Path(playwright.chromium.executable_path)
++        browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
++        try:
++            context = browser.new_context(offline=True)
++
++            def route_request(route) -> None:
++                if urlsplit(route.request.url).scheme.lower() not in {"file", "data"}:
++                    external_requests.add(route.request.url)
++                    route.abort()
++                else:
++                    route.continue_()
++
++            context.route("**/*", route_request)
++            context.on("request", lambda request: requests.append(request.url))
++            context.on("requestfailed", lambda request: errors["requestfailed"].append(
++                {"url": request.url, "failure": request.failure}
++            ))
++            context.on("response", lambda response: errors["http_5xx"].append(
++                {"url": response.url, "status": response.status}
++            ) if 500 <= response.status < 600 else None)
++            page = context.new_page()
++            page.set_default_timeout(10_000)
++            page.on("console", lambda message: errors["console.error"].append(message.text)
++                    if message.type == "error" else None)
++            page.on("pageerror", lambda error: errors["pageerror"].append(str(error)))
++
++            def follow(link, destination: str, fragment: str = "") -> None:
++                href = urlsplit(link.get_attribute("href") or "")
++                require(
++                    not href.scheme and not href.netloc and not href.path.startswith("/"),
++                    f"链接不是可搬迁的相对路径：{href.geturl()}",
++                )
++                link.click()
++                expected = (site / destination).as_uri()
++                expect(page).to_have_url(expected + ("#" + quote(fragment) if fragment else ""))
++                expect(page.locator("main h1")).to_contain_text(PAGES[destination])
++                if fragment:
++                    expect(page.locator(f"main h2[id='{fragment}']:target")).to_be_in_viewport()
++
++            def check_image(relative_source: str) -> None:
++                image = page.locator("main img")
++                expect(image).to_have_count(1)
++                expect(image).to_be_visible()
++                expect(image).to_have_js_property("complete", True)
++                require(image.evaluate("image => image.naturalWidth") > 0, "本地 SVG 未加载")
++                require(
++                    unquote(image.get_attribute("src") or "") == relative_source,
++                    f"本地 SVG 相对路径不正确：{image.get_attribute('src')}",
++                )
++
++            page.goto((site / "index.html").as_uri(), wait_until="load")
++            require(page.evaluate("navigator.onLine") is False, "浏览器没有处于断网状态")
++            expect(page.locator("html")).to_have_attribute("lang", "zh-CN")
++            for destination, title in PAGES.items():
++                tree = page.get_by_role("navigation", name="文档目录")
++                expect(tree.get_by_role("link")).to_have_count(3)
++                follow(tree.get_by_role("link", name=title, exact=True), destination)
++            follow(tree.get_by_role("link", name="离线文档交付", exact=True), "index.html")
++            check_image("assets/阅读流程.svg")
++            follow(
++                page.get_by_role("navigation", name="页内导航").get_by_role(
++                    "link", name="阅读路线", exact=True
++                ),
++                "index.html", "阅读路线",
++            )
++            follow(
++                page.locator("main").get_by_role("link", name="快速开始：第一次浏览", exact=True),
++                "指南/快速开始.html", "第一次浏览",
++            )
++            check_image("../assets/阅读流程.svg")
++            follow(
++                page.get_by_role("navigation", name="页内导航").get_by_role(
++                    "link", name="第一次浏览", exact=True
++                ),
++                "指南/快速开始.html", "第一次浏览",
++            )
++            follow(
++                page.locator("main").get_by_role("link", name="交付检查的验收清单", exact=True),
++                "指南/交付检查.html", "验收清单",
++            )
++            follow(page.locator("main").get_by_role("link", name="返回首页", exact=True), "index.html")
++            follow(
++                page.locator("main").get_by_role("link", name="交付检查：验收清单", exact=True),
++                "指南/交付检查.html", "验收清单",
++            )
++            follow(
++                page.locator("main").get_by_role("link", name="快速开始的第一次浏览", exact=True),
++                "指南/快速开始.html", "第一次浏览",
++            )
++            follow(page.locator("main").get_by_role("link", name="返回首页", exact=True), "index.html")
++            page.wait_for_load_state("load")
++            print("PASS 三页文件导航、页内导航、跨页中文锚点、嵌套相对链接及两处本地 SVG")
++        finally:
++            browser.close()
++            external_requests.update(
++                url for url in requests if urlsplit(url).scheme.lower() not in {"file", "data"}
++            )
++            local_files = {
++                Path(unquote(urlsplit(url).path)).resolve()
++                for url in requests if urlsplit(url).scheme.lower() == "file"
++            }
++            errors["external_requests"] = sorted(external_requests)
++            errors["missing_or_out_of_bundle_files"] = [
++                str(path) for path in sorted(local_files)
++                if not path.is_relative_to(site) or not path.is_file()
++            ]
++            print(json.dumps({
++                "browser": str(executable), "offline": True, "requests": len(requests),
++                "unique_local_files": len(local_files), **errors,
++            }, ensure_ascii=False, indent=2))
++        require(not any(errors.values()), "断网浏览出现请求或运行错误，详见上方记录")
++    print("PASS file:// 离线阅读：外部请求、requestfailed、console.error、pageerror 和 HTTP 5xx 均为零")
++
++
++def main() -> int:
++    require(EXAMPLE.is_dir(), f"示例目录不存在：{EXAMPLE}")
++    original = snapshot(EXAMPLE)
++    with tempfile.TemporaryDirectory(prefix="doc-forge-offline-site-") as temporary:
++        work = Path(temporary).resolve()
++        environment = cli_environment(work, clean_install=False)
++        executable = shutil.which("doc-forge", path=environment["PATH"])
++        require(executable is not None, "PATH 中未找到已安装的 doc-forge")
++        source = work / "中文 源文档"
++        output = work / "原始 站点"
++        site = work / "搬迁后" / "离线 阅读站"
++        shutil.copytree(EXAMPLE, source)
++        run_command([executable, "site", "build", str(source), "--out", str(output)], work, environment)
++        require(snapshot(source) == original, "构建修改了源 Markdown 或图片")
++        generated = {path.relative_to(output).as_posix() for path in output.rglob("*.html")}
++        require(generated == set(PAGES) | {"print.html"}, f"生成页面与三页示例不符：{sorted(generated)}")
++        site.parent.mkdir()
++        shutil.move(str(output), str(site))
++        shutil.rmtree(source)
++        require(not source.exists() and not output.exists(), "原始文档或原输出位置仍存在")
++        print(f"PASS 站点已搬迁至 {site}，复制的源文档已删除")
++        check_browser(site)
++    require(snapshot(EXAMPLE) == original, "仓库中的示例文件发生了变化")
++    print("PASS 已安装 doc-forge site build 的可搬迁离线站点冒烟检查")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
