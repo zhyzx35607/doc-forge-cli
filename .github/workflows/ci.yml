@@ -72,6 +72,11 @@ jobs:
           set -o pipefail
           mkdir -p "$TMPDIR/offline-html-bundle"
           uv run python scripts/smoke_offline_html_bundle.py --output-dir "$TMPDIR/offline-html-bundle" 2>&1 | tee "$TMPDIR/offline-html-bundle/verification.log"
+      - name: 检查正式 CLI 中文图片包搬移与互链
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_docforge_offline_images_recovery.py --launch --artifacts "$TMPDIR/offline-images-recovery" 2>&1 | tee "$TMPDIR/offline-images-recovery.log"
       - name: 检查中文互链离线手册
         shell: bash
         run: |
@@ -201,6 +206,16 @@ jobs:
         with:
           name: 离线HTML图片包完整验证记录
           path: ${{ runner.temp }}/doc-forge-ci/offline-html-bundle/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传中文图片包搬移浏览记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 中文图片包搬移浏览记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/offline-images-recovery.log
+            ${{ runner.temp }}/doc-forge-ci/offline-images-recovery/
           include-hidden-files: true
           if-no-files-found: error
       - name: 上传中文互链离线手册完整验证记录

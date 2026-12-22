@@ -302,6 +302,8 @@ python scripts/smoke_docforge_offline_images_recovery.py --launch
 
 `--launch` 才会实际调用安装后的 `doc-forge html`、搬移目录包并启动无头 Chromium；省略时只显示帮助。脚本创建带本地图片和中文互链的两篇 Markdown，将包移动到更深的含空格路径并删除临时源文件，再断网通过 `file://` 检查图片解码、双向链接和中文锚点，保留 CLI 日志、JSON 报告与截图。可用 `--artifacts "证据 父目录"` 指定证据父目录，每次运行会新建独立子目录；默认保存在系统临时目录。脚本不会安装或下载浏览器，缺少可用 Chromium 时会失败；首次准备浏览器请参照[开发与测试](#开发与测试)。
 
+CI 显式传入 `--launch` 执行此链路，并上传“中文图片包搬移浏览记录”（完整日志、退出码报告、四张截图与搬移后的目录包）。历史红灯原始日志、提交与检查结论见[本轮复验记录](docs/evidence/offline-images-recovery-round2/README.md)。
+
 #### 多篇 Markdown 合并为一个 HTML
 
 正文按命令中给出的文件顺序编排，目录涵盖各篇的标题。相对图片路径以引用它的 Markdown 文件所在目录为基准。

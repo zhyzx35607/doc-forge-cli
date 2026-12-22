@@ -1,0 +1,312 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_NO_EDITABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
+      - name: 核对检出的提交
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event_name == 'push' && github.sha || github.event.pull_request.head.sha }}
+        run: |
+          actual_sha="$(git rev-parse HEAD)"
+          if [ "$actual_sha" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "检出提交 $actual_sha 与预期提交 $EXPECTED_HEAD_SHA 不一致" >&2
+            exit 1
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 初始化 CI 临时目录
+        run: |
+          ci_tmp="$RUNNER_TEMP/doc-forge-ci"
+          mkdir -p "$ci_tmp"
+          {
+            echo "TMPDIR=$ci_tmp"
+            echo "UV_PROJECT_ENVIRONMENT=$ci_tmp/venv"
+            echo "UV_CACHE_DIR=$ci_tmp/uv-cache"
+            echo "PIP_CACHE_DIR=$ci_tmp/pip-cache"
+            echo "PLAYWRIGHT_BROWSERS_PATH=$ci_tmp/browsers"
+          } >> "$GITHUB_ENV"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          cache-local-path: ${{ env.UV_CACHE_DIR }}
+      - run: |
+          mkdir -p "$TMPDIR"
+          rm -rf "$GITHUB_WORKSPACE/.tmp"
+          ln -s "$TMPDIR" "$GITHUB_WORKSPACE/.tmp"
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk fontconfig libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b poppler-utils
+      - run: uv sync --extra test --locked --no-editable
+      - run: uv run playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: 180000
+      - run: uv run pytest
+      - name: 检查 Markdown 单页 HTML 导出
+        run: uv run python scripts/smoke_markdown_html_export.py
+      - name: 检查安装后的便携单文件 HTML 与断网阅读
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_docforge_portable_html.py --cold-start 2>&1 | tee "$TMPDIR/portable-html.log"
+      - name: 检查离线 HTML 图片目录包与迁移浏览
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.artifacts/offline-html-bundle"
+          uv run python scripts/smoke_offline_html_bundle.py --output-dir "$GITHUB_WORKSPACE/.artifacts/offline-html-bundle" 2>&1 | tee "$GITHUB_WORKSPACE/.artifacts/offline-html-bundle/verification.log"
+      - name: 检查中文互链离线手册
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_linked_markdown_handbook.py --output-dir "$TMPDIR/linked-markdown-handbook" 2>&1 | tee "$TMPDIR/linked-markdown-handbook.log"
+      - name: 检查离线手册全文搜索与跳转
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_offline_handbook_search.py --output-dir "$TMPDIR/offline-handbook-search" 2>&1 | tee "$TMPDIR/offline-handbook-search.log"
+      - name: 检查多篇 Markdown 离线阅读站
+        run: uv run python scripts/smoke_markdown_site.py
+      - name: 检查生成站点本地全文搜索
+        run: uv run python scripts/smoke_generated_site_search.py
+      - name: 检查离线站点打包与解压浏览
+        run: uv run python scripts/smoke_doc_offline_bundle.py
+      - name: 检查发行包安装后的断网搜索与跳转
+        run: uv run python scripts/smoke_docforge_current_ci_recovery.py
+      - name: 检查可打印长文档手册
+        shell: bash
+        run: uv run python scripts/smoke_printable_manual.py 2>&1 | tee "$TMPDIR/printable-manual.log"
+      - name: 检查多页离线手册整本打印与 PDF
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_whole_handbook_print.py --output-dir "$TMPDIR/whole-handbook-print" 2>&1 | tee "$TMPDIR/whole-handbook-print.log"
+      - name: 检查单文件 Markdown 到 DOCX 导出
+        run: uv run python scripts/smoke_markdown_docx_export.py
+      - name: 检查批量 Markdown 到 DOCX 导出
+        run: uv run python scripts/smoke_batch_docx.py
+      - name: 检查多格式批量转换
+        run: uv run python scripts/smoke_batch_conversion.py
+      - name: 检查文件夹转换
+        run: uv run python scripts/smoke_folder_convert.py
+      - run: uv run python scripts/smoke_move_document.py
+      - run: uv run python scripts/smoke_split_chapters.py --cold-start --output "$TMPDIR/split-chapters"
+      - run: uv run python scripts/smoke_assemble_handbook.py --clean-install
+      - name: 检查多文件 Markdown 汇编 CLI
+        run: uv run python scripts/smoke_markdown_bundle.py
+      - run: uv run python scripts/smoke_section_extract.py
+      - run: uv run python scripts/smoke_offline_document_bundle.py
+      - run: uv run python examples/link_audit/smoke.py
+      - name: 检查链接审计 CLI 的定位与修复结果
+        run: uv run python scripts/smoke_link_audit.py
+      - name: 检查 Markdown 文件链接和标题锚点
+        run: uv run python scripts/smoke_link_check.py
+      - run: uv run python scripts/smoke_markdown_link_check.py
+      - name: 检查离线本地链接与修复复验
+        shell: bash
+        run: uv run python scripts/smoke_local_link_check.py 2>&1 | tee "$TMPDIR/local-link-check.log"
+      - name: 检查手册链接校对与原始 URL
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_handbook_link_proofreading.py 2>&1 | tee "$TMPDIR/handbook-link-proofreading.log"
+      - name: 检查重复标题与锚点冲突
+        run: uv run python scripts/smoke_duplicate_headings.py
+      - name: 检查 heading-audit 冒烟场景
+        run: uv run python scripts/smoke_heading_audit.py
+      - name: 批量导出 Markdown 表格并回读 CSV
+        run: |
+          rm -rf "$TMPDIR/table-export"
+          uv run table-export examples/table_export/documents --out "$TMPDIR/table-export"
+          uv run python - <<'PY'
+          import csv
+          import os
+          from pathlib import Path
+
+          output = Path(os.environ["TMPDIR"]) / "table-export"
+          files = sorted(path.name for path in output.glob("*.csv"))
+          assert files == [
+              "交付计划-发布清单-2.csv",
+              "交付计划-发布清单.csv",
+              "交付计划-验收步骤.csv",
+              "地区调研-发布清单.csv",
+              "地区调研-表格-1.csv",
+          ], files
+          with (output / "交付计划-发布清单.csv").open(encoding="utf-8", newline="") as handle:
+              rows = list(csv.reader(handle))
+          assert rows[0] == ["模块", "负责人", "状态", "备注"]
+          assert rows[1][0] == "CSV 导出"
+          assert '用户原话："可以直接导入。"' in rows[4][3]
+          with (output / "地区调研-表格-1.csv").open(encoding="utf-8", newline="") as handle:
+              assert list(csv.reader(handle))[2] == ["苏州", "", "待补充"]
+          PY
+      - name: 导出并检查中文 PDF
+        run: |
+          mkdir -p "$TMPDIR/dist"
+          uv run doc-forge pdf examples/pdf_export/长文示例.md -o "$TMPDIR/dist/中文长文.pdf"
+          pdfinfo "$TMPDIR/dist/中文长文.pdf"
+          pdftotext -layout "$TMPDIR/dist/中文长文.pdf" "$TMPDIR/dist/中文长文.txt"
+          uv run python -c "import os; from pathlib import Path; text = (Path(os.environ['TMPDIR']) / 'dist' / '中文长文.txt').read_text(); assert '离线文档交付指南' in text and '交付检查表' in text"
+      - run: uv run python scripts/browser_smoke.py --source examples/handbook --reader-notes
+      - run: uv run python scripts/smoke-reading-site.py
+      - run: uv run python scripts/smoke-api-reference.py
+      - run: uv run python scripts/smoke-glossary.py
+      - run: uv run python examples/openapi_handbook/smoke.py
+      - run: uv run python scripts/smoke-epub-export.py
+      - run: uv run python scripts/smoke-slides.py --out "$TMPDIR/slides-smoke"
+      - run: uv run python scripts/smoke_release_notes.py
+      - run: uv run python scripts/smoke-template-merge.py
+      - run: uv run python examples/checklist_handbook/smoke.py
+      - name: 运行 CLI 综合冒烟验证
+        run: bash scripts/smoke_cli.sh
+      - name: 上传标题重命名完整验证记录
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 标题重命名完整验证记录
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-heading-rename/verification.log
+          include-hidden-files: true
+          if-no-files-found: error
+      - run: uv build --out-dir "$TMPDIR/dist"
+      - name: 上传便携单文件 HTML 完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 便携单文件HTML完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/portable-html.log
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-portable-html/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传离线 HTML 图片包完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 离线HTML图片包完整验证记录
+          path: ${{ github.workspace }}/.artifacts/offline-html-bundle/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传中文互链离线手册完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 中文互链离线手册完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/linked-markdown-handbook.log
+            ${{ runner.temp }}/doc-forge-ci/linked-markdown-handbook/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传离线手册搜索完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 离线手册搜索完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/offline-handbook-search.log
+            ${{ runner.temp }}/doc-forge-ci/offline-handbook-search/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传离线阅读截图
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 离线阅读截图
+          path: ${{ runner.temp }}/doc-forge-ci/offline-html-smoke/离线阅读.png
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传生成站点搜索验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 生成站点搜索验证记录
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-site-search-*
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传离线包搜索验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 离线包搜索验证记录
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-current-ci-recovery-*/doc-forge-offline-search-*
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传发行包安装验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 发行包安装验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-current-ci-recovery-*/verification.log
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-current-ci-recovery-*/verification.json
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-current-ci-recovery-*/distribution/*.whl
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传可打印手册屏幕截图
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 可打印手册屏幕截图
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-printable-manual/screen.png
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传可打印手册打印截图
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 可打印手册打印截图
+          path: ${{ runner.temp }}/doc-forge-ci/doc-forge-printable-manual/print.png
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传可打印手册完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 可打印手册完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/printable-manual.log
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-printable-manual/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传整本手册打印完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 整本手册打印完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/whole-handbook-print.log
+            ${{ runner.temp }}/doc-forge-ci/whole-handbook-print/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传本地链接检查完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 本地链接检查完整验证记录
+          path: ${{ runner.temp }}/doc-forge-ci/local-link-check.log
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: 上传手册链接校对完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 手册链接校对完整验证记录
+          path: ${{ runner.temp }}/doc-forge-ci/handbook-link-proofreading.log
+          include-hidden-files: true
+          if-no-files-found: error

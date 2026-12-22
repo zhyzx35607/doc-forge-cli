@@ -1,0 +1,28 @@
+{
+  "historical_head_sha": "6264069810c8caf43b6e08fd6074acacb59e82d0",
+  "symlink_target": "/data/factory-tmp/auto-20261222-docforge-portable-html-images/artifacts",
+  "symlink_target_exists": false,
+  "fixture": "/data/factory-tmp/auto-20261223-docforge-offline-image-package-ci-recovery/round2-evidence/historical/isolated-workspace",
+  "sandbox": "bwrap: host filesystem read-only, only isolated fixture writable; all namespaces unshared",
+  "command": "set -o pipefail\nmkdir -p \"$GITHUB_WORKSPACE/.artifacts/offline-html-bundle\"\nuv run python scripts/smoke_offline_html_bundle.py --output-dir \"$GITHUB_WORKSPACE/.artifacts/offline-html-bundle\" 2>&1 | tee \"$GITHUB_WORKSPACE/.artifacts/offline-html-bundle/verification.log\"\n",
+  "invocation": [
+    "bwrap",
+    "--ro-bind",
+    "/",
+    "/",
+    "--bind",
+    "/data/factory-tmp/auto-20261223-docforge-offline-image-package-ci-recovery/round2-evidence/historical/isolated-workspace",
+    "/data/factory-tmp/auto-20261223-docforge-offline-image-package-ci-recovery/round2-evidence/historical/isolated-workspace",
+    "--unshare-all",
+    "--die-with-parent",
+    "bash",
+    "--noprofile",
+    "--norc",
+    "-e",
+    "-o",
+    "pipefail",
+    "/data/factory-tmp/auto-20261223-docforge-offline-image-package-ci-recovery/round2-evidence/historical/original-command.sh"
+  ],
+  "exit_code": 1,
+  "product_script_started": false
+}
