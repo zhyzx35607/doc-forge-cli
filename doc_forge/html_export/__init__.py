@@ -16,7 +16,9 @@ from os import PathLike
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
+from markdown_it.rules_inline import autolink as _parse_autolink
 from markdown_it.rules_inline import image as _parse_image
+from markdown_it.rules_inline import link as _parse_link
 from markdown_it.token import Token
 from pygments.formatters import HtmlFormatter
 
@@ -69,6 +71,15 @@ hr { border: 0; border-top: 1px solid #dce2eb; margin: 2rem 0; }
   img { max-width: 100%; max-height: 230mm; object-fit: contain; break-inside: avoid; }
 }
 """
+
+_PORTABLE_IMAGE_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+}
 
 
 def _portable_page_stem(value: str) -> str:
@@ -127,7 +138,7 @@ def _chapter_heading(label: str) -> list[Token]:
 
 def _prepare_resources(
     tokens: list[Token], source: Path, bundle_images: dict[str, bytes] | None = None,
-    line: int | None = None,
+    line: int | None = None, portable: bool = False,
 ) -> None:
     links: list[bool] = []
     for token in tokens:
@@ -135,9 +146,29 @@ def _prepare_resources(
         if token_line is not None:
             token_line += token.meta.get("source_line_offset", 0)
         if token.children and token.type != "image":
-            _prepare_resources(token.children, source, bundle_images, token_line)
+            _prepare_resources(token.children, source, bundle_images, token_line, portable)
         if token.type == "link_open":
-            parsed = urlsplit(token.attrGet("href") or "")
+            href = token.attrGet("href") or ""
+            reference = token.meta.get("source_reference", href)
+            reference_label = f"{reference!r}（目标 {href!r}）" if reference != href else repr(href)
+            parsed = urlsplit(href)
+            if portable:
+                scheme = parsed.scheme.lower()
+                if scheme in {"", "file"} and parsed.netloc in {"", "localhost"}:
+                    if parsed.path:
+                        warnings.warn(
+                            f"{source}:{token_line or '?'}: 本地附件或链接资源未嵌入："
+                            f"原始 Markdown 引用 {reference_label}；"
+                            "分享时需另行准备。",
+                            UserWarning, stacklevel=2,
+                        )
+                elif scheme not in {"http", "https", "mailto", "tel"}:
+                    warnings.warn(
+                        f"{source}:{token_line or '?'}: 不支持嵌入此链接协议或网络路径："
+                        f"原始 Markdown 引用 {reference_label}；"
+                        "链接资源未嵌入，需另行准备。",
+                        UserWarning, stacklevel=2,
+                    )
             external = bool(parsed.scheme or parsed.netloc)
             links.append(external)
             if external:
@@ -147,12 +178,21 @@ def _prepare_resources(
             token.meta["external"] = links.pop()
         elif token.type == "image":
             href = token.attrGet("src") or ""
+            reference = token.meta.get("source_reference", href)
+            reference_label = f"{reference!r}（目标 {href!r}）" if reference != href else repr(href)
             parsed = urlsplit(href)
             if parsed.scheme.lower() == "data":
                 continue
             if parsed.scheme.lower() not in {"", "file"} or parsed.netloc not in {"", "localhost"}:
                 label = _heading_text(token.children or []) or token.content or "图片"
                 network_image = parsed.scheme.lower() in {"http", "https"}
+                if portable:
+                    warning = "远程图片未嵌入" if network_image else "图片协议或网络路径不受支持，图片未嵌入"
+                    warnings.warn(
+                        f"{source}:{token_line or '?'}: {warning}：原始 Markdown 引用 "
+                        f"{reference_label}；离线查看前需另行准备。",
+                        UserWarning, stacklevel=2,
+                    )
                 note = "（外部图片，需联网查看）" if network_image else "（外部图片，不支持此协议）"
                 token.type = "html_inline"
                 token.tag = ""
@@ -166,27 +206,21 @@ def _prepare_resources(
                 )
                 continue
             if not parsed.path:
-                if bundle_images is not None:
-                    raise ValueError(
-                        f"{source}:{token_line or '?'}: 无法解析 Markdown 图片引用 {href!r}：缺少本地路径"
-                    )
-                raise ValueError(f"Markdown 图片缺少本地路径：{href}")
+                raise ValueError(
+                    f"{source}:{token_line or '?'}: 无法解析 Markdown 图片引用 {reference_label}：缺少本地路径"
+                )
             try:
                 image_path = resolve_local_image(source.parent, href)
             except ValueError as error:
-                if bundle_images is not None:
-                    raise ValueError(
-                        f"{source}:{token_line or '?'}: 无法解析 Markdown 图片引用 {href!r}：{error}"
-                    ) from error
-                raise
+                raise ValueError(
+                    f"{source}:{token_line or '?'}: 无法解析 Markdown 图片引用 {reference_label}：{error}"
+                ) from error
             try:
                 image_bytes = image_path.read_bytes()
             except OSError as error:
-                if bundle_images is not None:
-                    raise ValueError(
-                        f"{source}:{token_line or '?'}: 无法读取 Markdown 图片引用 {href!r}：{image_path}"
-                    ) from error
-                raise ValueError(f"无法读取本地图片：{image_path}") from error
+                raise ValueError(
+                    f"{source}:{token_line or '?'}: 无法读取 Markdown 图片引用 {reference_label}：{image_path}"
+                ) from error
             if bundle_images is not None:
                 suffix = image_path.suffix.lower()
                 if not suffix:
@@ -198,6 +232,8 @@ def _prepare_resources(
                 token.attrSet("src", f"_images/{quote(image_name, safe='._-')}")
             else:
                 media_type = mimetypes.guess_type(image_path.name)[0] or "application/octet-stream"
+                if portable:
+                    media_type = _PORTABLE_IMAGE_TYPES.get(image_path.suffix.lower(), media_type)
                 encoded = base64.b64encode(image_bytes).decode("ascii")
                 token.attrSet("src", f"data:{media_type};base64,{encoded}")
 
@@ -321,6 +357,7 @@ def _render_html_markup(
     bundle_pages: dict[Path, str] | None = None,
     omitted_targets: set[Path] | None = None,
     bundle_navigation: str = "",
+    portable: bool = False,
 ) -> str:
     renderer = _make_markdown(locale="zh")
     renderer.options["html"] = False
@@ -330,10 +367,25 @@ def _render_html_markup(
         parsed = _parse_image(state, silent)
         if parsed and not silent:
             state.tokens[-1].meta["source_line_offset"] = state.src.count("\n", 0, position)
+            state.tokens[-1].meta["source_reference"] = state.src[position:state.pos]
         return parsed
 
-    if bundle_images is not None:
-        renderer.inline.ruler.at("image", image_with_line)
+    def link_with_line(parse_rule):
+        def parse_link(state, silent):
+            position = state.pos
+            token_count = len(state.tokens)
+            parsed = parse_rule(state, silent)
+            if parsed and not silent:
+                link_token = next(token for token in state.tokens[token_count:] if token.type == "link_open")
+                link_token.meta["source_line_offset"] = state.src.count("\n", 0, position)
+                link_token.meta["source_reference"] = state.src[position:state.pos]
+            return parsed
+
+        return parse_link
+
+    renderer.inline.ruler.at("image", image_with_line)
+    renderer.inline.ruler.at("link", link_with_line(_parse_link))
+    renderer.inline.ruler.at("autolink", link_with_line(_parse_autolink))
 
     def link_close(tokens, index, _options, _env):
         note = '<span class="external-note">（外部链接）</span>' if tokens[index].meta.get("external") else ""
@@ -391,7 +443,7 @@ def _render_html_markup(
             local_targets = dict(targets)
             local_targets[path] = document_targets[index]
             _rewrite_document_links(document_tokens, path, local_targets)
-        _prepare_resources(document_tokens, path, bundle_images)
+        _prepare_resources(document_tokens, path, bundle_images, portable=portable)
         body = renderer.renderer.render(document_tokens, renderer.options, {})
         if document_targets:
             anchor = document_targets[index][0]
@@ -403,9 +455,9 @@ def _render_html_markup(
 
 def export_html(
     source: Path | Sequence[Path], output: Path, toc: bool = False,
-    title: str | None = None, manual: bool = False,
+    title: str | None = None, manual: bool = False, portable: bool = False,
 ) -> Path:
-    """按输入顺序导出 Markdown；manual 添加手册页首及缺少的篇章标题。"""
+    """导出 Markdown；manual 添加手册页首，portable 明确内嵌本地图片并警告未嵌入资源。"""
     if title is not None:
         if not isinstance(title, str) or not title.strip():
             raise ValueError("HTML 标题必须是非空字符串")
@@ -427,7 +479,7 @@ def export_html(
     if output.suffix.lower() not in {".html", ".htm"}:
         raise ValueError("HTML 输出文件名必须以 .html 或 .htm 结尾")
 
-    markup = _render_html_markup(sources, toc, title, manual)
+    markup = _render_html_markup(sources, toc, title, manual, portable=portable)
     temporary: Path | None = None
     try:
         output.parent.mkdir(parents=True, exist_ok=True)

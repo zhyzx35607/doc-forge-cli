@@ -70,8 +70,9 @@ def _run_html(source: Path, *arguments: str) -> subprocess.CompletedProcess[str]
     )
 
 
+@pytest.mark.parametrize("portable", [False, True], ids=["默认导出", "便携导出"])
 def test_html_export_preserves_chinese_markdown_and_unique_heading_anchors(
-    tmp_path: Path,
+    tmp_path: Path, portable: bool,
 ) -> None:
     source = tmp_path / "中文手册.md"
     source.write_text(
@@ -88,7 +89,7 @@ def test_html_export_preserves_chinese_markdown_and_unique_heading_anchors(
     )
     output = tmp_path / "交付目录" / "阅读指南.html"
 
-    result = export_html(source, output)
+    result = export_html(source, output, portable=portable)
 
     assert isinstance(result, Path)
     assert result.resolve() == output.resolve()
@@ -271,8 +272,9 @@ def test_html_export_rejects_invalid_title_without_replacing_output(
     assert set(tmp_path.iterdir()) == {source, output}
 
 
+@pytest.mark.parametrize("portable", [False, True], ids=["默认导出", "便携导出"])
 def test_html_export_embeds_url_encoded_chinese_image_without_sidecar_files(
-    tmp_path: Path,
+    tmp_path: Path, portable: bool,
 ) -> None:
     source_dir = tmp_path / "输入目录"
     image = source_dir / "图片 空间" / "路线 图.png"
@@ -287,7 +289,7 @@ def test_html_export_embeds_url_encoded_chinese_image_without_sidecar_files(
     output = tmp_path / "独立交付" / "嵌图说明.html"
     source_bytes = source.read_bytes()
 
-    export_html(source, output)
+    export_html(source, output, portable=portable)
 
     assert source.read_bytes() == source_bytes, "导出不能改写 Markdown 原稿"
     assert image.read_bytes() == image_bytes, "内嵌图片不能改写原始图片"
@@ -502,7 +504,10 @@ def test_html_export_keeps_one_safe_link_around_remote_image(
     assert any(marker in links[0].text for marker in ("外部图片", "联网"))
 
 
-def test_html_export_accepts_data_images_and_embeds_local_svg(tmp_path: Path) -> None:
+@pytest.mark.parametrize("portable", [False, True], ids=["默认导出", "便携导出"])
+def test_html_export_accepts_data_images_and_embeds_local_svg(
+    tmp_path: Path, portable: bool,
+) -> None:
     source = tmp_path / "更多图片.md"
     png_payload = (
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
@@ -520,7 +525,7 @@ def test_html_export_accepts_data_images_and_embeds_local_svg(tmp_path: Path) ->
     )
     output = tmp_path / "更多图片.html"
 
-    export_html(source, output)
+    export_html(source, output, portable=portable)
 
     page = _read_document(output)
     images = {element.attrs.get("alt"): element for element in page.tagged("img")}
@@ -582,6 +587,135 @@ def test_html_export_missing_image_fails_without_output(tmp_path: Path) -> None:
 
     assert "图片" in str(error.value)
     assert not output.exists(), "缺少图片时不能留下不完整的输出文件"
+
+
+@pytest.mark.parametrize(
+    ("suffix", "media_type"),
+    [
+        (".png", "image/png"), (".jpg", "image/jpeg"), (".JPEG", "image/jpeg"),
+        (".gif", "image/gif"), (".svg", "image/svg+xml"), (".webp", "image/webp"),
+        (".bmp", "image/bmp"), (".tiff", "image/tiff"),
+    ],
+)
+def test_html_portable_preserves_supported_image_media_types(
+    tmp_path: Path, suffix: str, media_type: str,
+) -> None:
+    source = tmp_path / "说明.md"
+    image = tmp_path / f"图片{suffix}"
+    image.write_bytes(b"local image bytes")
+    source.write_text(f"# 图片\n\n![图片]({quote(image.name)})\n", encoding="utf-8")
+
+    output = export_html(source, tmp_path / "说明.html", portable=True)
+
+    image_source = _read_document(output).tagged("img")[0].attrs.get("src") or ""
+    assert image_source.startswith(f"data:{media_type};base64,")
+    assert base64.b64decode(image_source.partition(",")[2], validate=True) == image.read_bytes()
+
+
+@pytest.mark.parametrize("portable", [False, True], ids=["默认不告警", "便携模式告警"])
+def test_html_portable_warns_for_unembedded_resources_only_when_requested(
+    tmp_path: Path, portable: bool,
+) -> None:
+    source = tmp_path / "外部资源.md"
+    source.write_text(
+        "# 外部资源\n\n![远程](https://example.org/image.png)\n\n"
+        "![其他协议](ftp://example.org/image.png)\n\n"
+        "[附件](./report.pdf)\n\n[其他链接](custom:resource)\n\n"
+        "[页内](#外部资源)\n\n[网页](https://example.org)\n",
+        encoding="utf-8",
+    )
+
+    with warnings.catch_warnings(record=True) as diagnostics:
+        warnings.simplefilter("always")
+        output = export_html(source, tmp_path / "外部资源.html", portable=portable, toc=True)
+
+    assert len(diagnostics) == (4 if portable else 0)
+    messages = [str(diagnostic.message) for diagnostic in diagnostics]
+    for reference in (
+        "https://example.org/image.png", "ftp://example.org/image.png", "./report.pdf",
+        "custom:resource",
+    ):
+        if portable:
+            assert any(reference in message and "未嵌入" in message for message in messages)
+    assert all(str(source) in message for message in messages)
+    assert not _read_document(output).tagged("img")
+    assert 'href="./report.pdf"' in output.read_text(encoding="utf-8")
+
+
+def test_html_portable_unknown_image_type_preserves_default_embedding(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "原稿.md"
+    markdown = "# 原稿\n\n![特殊图片](image.unknown)\n"
+    source.write_text(markdown, encoding="utf-8")
+    image = tmp_path / "image.unknown"
+    image.write_bytes(b"unrecognized image bytes")
+    output = export_html(source, tmp_path / "原稿.html")
+    default_markup = output.read_bytes()
+    assert b"data:application/octet-stream;base64," in default_markup
+
+    export_html(source, output, portable=True)
+
+    assert output.read_bytes() == default_markup
+    assert source.read_text(encoding="utf-8") == markdown
+    assert image.read_bytes() == b"unrecognized image bytes"
+    assert set(tmp_path.iterdir()) == {source, image, output}
+
+
+def test_html_portable_warning_as_error_does_not_publish_output(tmp_path: Path) -> None:
+    source = tmp_path / "远程图片.md"
+    source.write_text("![远程](https://example.org/image.png)\n", encoding="utf-8")
+    output = tmp_path / "尚未生成" / "图片.html"
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        with pytest.raises(UserWarning, match="远程图片未嵌入"):
+            export_html(source, output, portable=True)
+
+    assert not output.parent.exists()
+
+
+def test_html_portable_remote_image_warning_shows_reference_and_normalized_target(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "远程图片.md"
+    reference = "![云图][地图]"
+    source.write_text(
+        f"{reference}\n\n[地图]: <https://example.org/图片 空间.png>\n",
+        encoding="utf-8",
+    )
+
+    with pytest.warns(UserWarning) as diagnostics:
+        export_html(source, tmp_path / "远程图片.html", portable=True)
+
+    message = str(diagnostics[0].message)
+    assert f"{source}:1:" in message
+    assert reference in message
+    assert "目标 'https://example.org/%E5%9B%BE%E7%89%87%20%E7%A9%BA%E9%97%B4.png'" in message
+
+
+@pytest.mark.parametrize(
+    ("reference", "definitions", "target"),
+    [
+        ("[附件](报告.pdf)", "", "%E6%8A%A5%E5%91%8A.pdf"),
+        ("[附件][报告]", "\n[报告]: 报告.pdf\n", "%E6%8A%A5%E5%91%8A.pdf"),
+        ("<ftp://example.org/report.pdf>", "", "ftp://example.org/report.pdf"),
+        ("<ftp://example.org/报告.pdf>", "", "ftp://example.org/%E6%8A%A5%E5%91%8A.pdf"),
+    ],
+)
+def test_html_portable_attachment_warning_reports_actual_link_line_and_reference(
+    tmp_path: Path, reference: str, definitions: str, target: str,
+) -> None:
+    source = tmp_path / "附件.md"
+    source.write_text(f"正文\n{reference}\n{definitions}", encoding="utf-8")
+
+    with pytest.warns(UserWarning) as diagnostics:
+        export_html(source, tmp_path / "附件.html", portable=True)
+
+    message = str(diagnostics[0].message)
+    assert f"{source}:2:" in message
+    assert reference in message
+    assert f"目标 {target!r}" in message
 
 
 def test_html_export_refuses_to_overwrite_markdown_source(tmp_path: Path) -> None:
@@ -838,6 +972,7 @@ def test_html_bundle_keeps_data_images_and_labels_remote_images(tmp_path: Path) 
     )
 
 
+@pytest.mark.parametrize("mode", ["default", "portable", "bundle"])
 @pytest.mark.parametrize(
     ("markdown", "line"),
     [
@@ -850,11 +985,12 @@ def test_html_bundle_keeps_data_images_and_labels_remote_images(tmp_path: Path) 
         ("`跨\n行代码` ![缺图](missing.svg)\n", 2),
         ("![跨\n行说明](existing.svg)\n![缺图](missing.svg)\n", 3),
         ("正文\n[![缺图](missing.svg)](https://example.org)\n", 2),
+        ("正文\n![缺图](不存在.svg)\n", 2),
     ],
-    ids=["软换行", "第三行", "空格硬换行", "反斜线硬换行", "引用式", "硬换行引用式", "多行代码", "多行说明", "链接内图片"],
+    ids=["软换行", "第三行", "空格硬换行", "反斜线硬换行", "引用式", "硬换行引用式", "多行代码", "多行说明", "链接内图片", "中文引用"],
 )
-def test_html_bundle_reports_actual_missing_image_reference_line(
-    tmp_path: Path, markdown: str, line: int,
+def test_html_export_reports_actual_missing_image_reference_line(
+    tmp_path: Path, markdown: str, line: int, mode: str,
 ) -> None:
     source = tmp_path / "缺图说明.md"
     source.write_text(markdown, encoding="utf-8")
@@ -863,10 +999,13 @@ def test_html_bundle_reports_actual_missing_image_reference_line(
     output_dir = tmp_path / "尚未生成" / "图册"
 
     with pytest.raises(ValueError) as diagnostic:
-        export_html_bundle(source, output_dir)
+        if mode == "bundle":
+            export_html_bundle(source, output_dir)
+        else:
+            export_html(source, output_dir / "说明.html", portable=mode == "portable")
 
     assert f"{source}:{line}:" in str(diagnostic.value)
-    assert "missing.svg" in str(diagnostic.value)
+    assert ("missing.svg" if "missing.svg" in markdown else "不存在.svg") in str(diagnostic.value)
     assert source.read_text(encoding="utf-8") == markdown
     assert image.read_bytes() == b"<svg/>"
     assert not output_dir.parent.exists()

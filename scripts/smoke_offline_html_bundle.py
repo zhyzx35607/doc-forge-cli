@@ -17,8 +17,12 @@ import subprocess
 from tempfile import TemporaryDirectory, mkdtemp
 from threading import Thread
 from typing import Iterator
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+from smoke_offline_html import _find_chromium, _validate_screenshot
 
 
 FIRST_IMAGE_ALT = "第一组同名图片"
@@ -27,8 +31,16 @@ REMOTE_IMAGE_ALT = "远程示意图"
 MISSING_IMAGE_NAME = "缺失图片.svg"
 CODE_BLOCK = 'print("代码块保留")\n![代码块缺图](缺失.svg)\n_images/保留 图片.svg\n'
 
-FIRST_IMAGE = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><text>one</text></svg>'
-SECOND_IMAGE = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><text>two</text></svg>'
+FIRST_IMAGE = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" width="180" height="90">'
+    b'<rect width="180" height="90" fill="#2563eb"/>'
+    b'<text x="18" y="52" fill="white">first local image</text></svg>'
+)
+SECOND_IMAGE = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" width="180" height="90">'
+    b'<rect width="180" height="90" fill="#15803d"/>'
+    b'<text x="18" y="52" fill="white">second local image</text></svg>'
+)
 
 
 def require(condition: bool, message: str) -> None:
@@ -58,6 +70,7 @@ class _Verification:
         self.messages: list[str] = []
         self.commands: list[dict[str, object]] = []
         self.requests: list[dict[str, object]] = []
+        self.browser: dict[str, object] = {}
         self.checks: dict[str, bool] = {}
 
     def log(self, message: str) -> None:
@@ -71,6 +84,7 @@ class _Verification:
             "workspace": str(self.workspace),
             "commands": self.commands,
             "http_requests": self.requests,
+            "browser": self.browser,
             "checks": self.checks,
             "files": [
                 {"path": str(path.relative_to(self.workspace)), "bytes": path.stat().st_size}
@@ -242,6 +256,99 @@ def _serve_and_check_copy(
         thread.join(timeout=5)
 
 
+def _browse_offline_copy(copied_bundle: Path, verification: _Verification) -> None:
+    requests: list[str] = []
+    blocked: list[str] = []
+    failed: list[str] = []
+    errors: list[str] = []
+    screenshot = verification.workspace / "迁移离线阅读.png"
+    with sync_playwright() as playwright:
+        executable = _find_chromium(playwright) or Path(playwright.chromium.executable_path)
+        browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
+        verification.browser = {
+            "version": browser.version,
+            "executable": str(executable),
+            "requests": requests,
+            "blocked_requests": blocked,
+            "failed_requests": failed,
+            "errors": errors,
+        }
+        try:
+            context = browser.new_context(
+                offline=True, service_workers="block", viewport={"width": 1280, "height": 900},
+            )
+
+            def block_network(route) -> None:
+                if urlsplit(route.request.url).scheme not in {"file", "data"}:
+                    blocked.append(route.request.url)
+                    route.abort()
+                else:
+                    route.continue_()
+
+            context.route("**/*", block_network)
+            context.on("request", lambda request: requests.append(request.url))
+            context.on("requestfailed", lambda request: failed.append(request.url))
+            page = context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
+            page.on("websocket", lambda socket: blocked.append(socket.url))
+            page.goto((copied_bundle / "index.html").as_uri(), wait_until="load")
+            require(page.evaluate("navigator.onLine") is False, "迁移浏览器未处于断网状态。")
+            expect(page).to_have_title("离线文档包验收")
+            expect(page.locator("main")).to_contain_text("嵌套中文目录中的正文。")
+            expect(page.locator("main img")).to_have_count(2)
+            for alternative in (FIRST_IMAGE_ALT, SECOND_IMAGE_ALT):
+                image = page.get_by_role("img", name=alternative, exact=True)
+                expect(image).to_be_visible()
+                image.evaluate("async element => { await element.decode(); }")
+                expect(image).to_have_js_property("complete", True)
+                require(
+                    image.evaluate("element => element.naturalWidth > 0 && element.naturalHeight > 0"),
+                    f"断网迁移副本未成功解码图片：{alternative}",
+                )
+            navigation = page.get_by_role("navigation", name="文档目录", exact=True)
+            expect(navigation).to_be_visible()
+            links = navigation.get_by_role("link")
+            expect(links).to_have_count(2)
+            heading_ids = page.locator("main h1[id], main h2[id]").evaluate_all(
+                "elements => elements.map(element => element.id)",
+            )
+            require(len(set(heading_ids)) == 2 and all(heading_ids), "两级正文标题缺少唯一锚点。")
+            for index, heading_id in enumerate(heading_ids):
+                link = links.nth(index)
+                href = link.get_attribute("href") or ""
+                require(href.startswith("#") and unquote(href[1:]) == heading_id, "目录锚点不匹配。")
+                link.click()
+                expect(page.locator(":target")).to_have_attribute("id", heading_id)
+                expect(page.locator(":target")).to_be_visible()
+            expect(page.locator("main")).to_contain_text(f"{REMOTE_IMAGE_ALT}（外部图片，需联网查看）")
+            page.evaluate("window.scrollTo(0, 0)")
+            page.screenshot(path=str(screenshot), full_page=True)
+            width, height = _validate_screenshot(screenshot)
+            allowed = {path.as_uri() for path in copied_bundle.rglob("*") if path.is_file()}
+            require(
+                all(url.split("#", 1)[0] in allowed for url in requests),
+                f"浏览器请求了迁移包外的资源：{requests}",
+            )
+            require(not blocked and not failed and not errors, f"断网浏览失败：{blocked}; {failed}; {errors}")
+            verification.browser.update({
+                "offline": True, "decoded_images": 2, "clicked_heading_ids": heading_ids,
+                "screenshot": screenshot.name, "screenshot_size": [width, height],
+            })
+            verification.checks.update({
+                "offline_browser_images_decoded_after_migration": True,
+                "chinese_and_space_paths_in_browser": True,
+                "two_level_toc_clicks": True,
+                "offline_browser_remote_placeholder_and_no_external_requests": True,
+            })
+            verification.log(
+                f"通过：Chromium {browser.version} 断网打开迁移副本；中文与空格路径图片解码成功；"
+                f"两级目录点击成功；远程图片中文提示可见且无外部请求；截图 {width}×{height}。"
+            )
+        finally:
+            browser.close()
+
+
 def _run_smoke(executable: Path, verification: _Verification) -> None:
     workspace = verification.workspace
     source_root = workspace / "源 fixture"
@@ -249,7 +356,7 @@ def _run_smoke(executable: Path, verification: _Verification) -> None:
     first_image = source.parent / "第一组" / "同名 图片.svg"
     second_image = source.parent / "第二组" / "同名 图片.svg"
     bundle = workspace / "导出包"
-    copied_bundle = workspace / "迁移副本" / "离线文档包"
+    copied_bundle = workspace / "迁移副本" / "离线 文档包"
     missing_source = source.parent / "缺图.md"
     missing_output = workspace / "缺图失败输出"
 
@@ -260,6 +367,7 @@ def _run_smoke(executable: Path, verification: _Verification) -> None:
     source.write_text(
         "# 离线文档包验收\n\n"
         "嵌套中文目录中的正文。\n\n"
+        "## 中文图片与目录\n\n"
         f"![{FIRST_IMAGE_ALT}](<第一组/同名 图片.svg>)\n\n"
         f"![{SECOND_IMAGE_ALT}](<第二组/同名 图片.svg>)\n\n"
         f"![{REMOTE_IMAGE_ALT}](https://example.invalid/远程.svg)\n\n"
@@ -320,6 +428,7 @@ def _run_smoke(executable: Path, verification: _Verification) -> None:
             verification.log(f"HTTP 验证期间源目录和原文档包均已搬离：{source_root}；{bundle}")
             expected_images = {FIRST_IMAGE_ALT: FIRST_IMAGE, SECOND_IMAGE_ALT: SECOND_IMAGE}
             _serve_and_check_copy(copied_bundle, expected_images, verification)
+            _browse_offline_copy(copied_bundle, verification)
         finally:
             (isolated / bundle.name).rename(bundle)
     finally:
