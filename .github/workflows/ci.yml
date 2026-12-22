@@ -61,6 +61,11 @@ jobs:
       - run: uv run pytest
       - name: 检查 Markdown 单页 HTML 导出
         run: uv run python scripts/smoke_markdown_html_export.py
+      - name: 检查安装后的便携单文件 HTML 与断网阅读
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/smoke_docforge_portable_html.py --cold-start 2>&1 | tee "$TMPDIR/portable-html.log"
       - name: 检查离线 HTML 图片目录包与迁移浏览
         shell: bash
         run: |
@@ -180,6 +185,16 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
       - run: uv build --out-dir "$TMPDIR/dist"
+      - name: 上传便携单文件 HTML 完整验证记录
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: 便携单文件HTML完整验证记录
+          path: |
+            ${{ runner.temp }}/doc-forge-ci/portable-html.log
+            ${{ runner.temp }}/doc-forge-ci/doc-forge-portable-html/
+          include-hidden-files: true
+          if-no-files-found: error
       - name: 上传离线 HTML 图片包完整验证记录
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

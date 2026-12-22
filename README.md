@@ -240,6 +240,18 @@ Markdown 中的原始 HTML 按文本展示，页面使用内嵌样式。HTTP(S) 
 
 HTTP(S) 远程图片会显示“外部图片，需联网查看”的占位提示。若要离线查看图片，请先保存到本地再引用。 [单篇离线 HTML 示例](examples/offline_html/README.md)
 
+#### 本地图片便携单文件
+
+使用 `--portable` 可明确导出包含内嵌样式和本地图片的单个 HTML 文件。安装并激活环境后，在仓库根目录运行以下[便携图片示例](examples/portable_html/README.md)，其中包含中文文件名、两级标题和两张本地图片：
+
+```sh
+demo_dir="$(mktemp -d "${TMPDIR:-/tmp}/doc-forge-portable-html.XXXXXX")"
+doc-forge html examples/portable_html/便携图片示例.md --portable --out "$demo_dir/便携图片示例.html"
+printf '用浏览器打开：%s\n' "$demo_dir/便携图片示例.html"
+```
+
+只需复制生成的 `便携图片示例.html` 到其他位置，即可断网双击阅读；无需携带源 Markdown 或图片目录。请检查中文正文、目录跳转和两张图片。默认单文件导出也会内嵌本地图片；`--portable` 不会把任意资源完整打包：HTTP(S) 图片不会下载，页面保留中文占位提示，命令行给出警告；普通本地附件不会自动内嵌。缺失的本地图片会报告中文源文件、行号和图片引用，并停止导出。
+
 #### Markdown 导出为离线 HTML 文档包
 
 若希望将 HTML 页面和本地图片作为一个可复制的目录交付，可使用 `--bundle`。该模式支持单篇 Markdown 文件，也支持在命令行中明确列出的多篇 Markdown；必须用 `--out` 指定新建或空的输出目录，不会覆盖已有目录中的交付文件或个人笔记。单篇输入的导出方式如下：
@@ -974,6 +986,7 @@ doc-forge link-audit "$demo_root"
 ## 文档与示例
 
 - [单篇离线 HTML 示例与说明](examples/offline_html/README.md)
+- [本地图片便携单文件示例](examples/portable_html/README.md)
 - [离线阅读站示例](examples/reading_site)
 - [离线手册示例](examples/handbook)
 - [术语表示例](examples/glossary)

@@ -148,6 +148,98 @@ def test_html_help_documents_bundle_mode_in_chinese(capsys) -> None:
     assert "doc-forge html 第一篇.md 第二篇.md --bundle --out 离线手册" in help_text
 
 
+def test_html_portable_cli_embeds_images_and_reports_unembedded_resources(
+    tmp_path: Path, capsys,
+) -> None:
+    source = tmp_path / "便携说明.md"
+    image = tmp_path / "图片 空间.svg"
+    image.write_bytes(b'<svg xmlns="http://www.w3.org/2000/svg"/>')
+    markdown = (
+        "# 便携说明\n\n![本地](<图片 空间.svg>)\n\n"
+        "![远程](https://example.org/image.png)\n\n[附件](report.pdf)\n"
+    )
+    source.write_text(markdown, encoding="utf-8")
+    output = tmp_path / "交付" / "便携说明.html"
+
+    result = cli.main(["html", str(source), "--portable", "--out", str(output)])
+
+    assert result == 0
+    markup = output.read_text(encoding="utf-8")
+    assert 'src="data:image/svg+xml;base64,' in markup
+    assert '<nav aria-label="文档目录">' in markup
+    assert '<h1 id="便携说明">' in markup
+    output_text = capsys.readouterr().out
+    assert "警告：" in output_text
+    assert "远程图片未嵌入" in output_text
+    assert "report.pdf" in output_text
+    assert "仅本地图片已内嵌" in output_text
+    assert "未嵌入资源需另行准备" in output_text
+    assert source.read_text(encoding="utf-8") == markdown
+    assert list(output.parent.iterdir()) == [output]
+
+
+def test_html_portable_cli_preserves_title_and_toc_options(tmp_path: Path, capsys) -> None:
+    source = tmp_path / "说明.md"
+    source.write_text("# 原标题\n", encoding="utf-8")
+
+    result = cli.main([
+        "html", str(source), "--portable", "--no-toc", "--title", "便携标题",
+    ])
+
+    assert result == 0
+    markup = source.with_suffix(".html").read_text(encoding="utf-8")
+    assert "<title>便携标题</title>" in markup
+    assert '<nav aria-label="文档目录">' not in markup
+    assert "警告：" not in capsys.readouterr().out
+
+
+def test_html_portable_directory_cli_does_not_promise_offline_resources(tmp_path: Path, capsys) -> None:
+    directory = tmp_path / "文档"
+    directory.mkdir()
+    source = directory / "说明.md"
+    source.write_text("# 手册\n\n![远程图片](https://example.org/image.png)\n", encoding="utf-8")
+    output = tmp_path / "便携手册.html"
+
+    result = cli.main(["html", str(directory), "--portable", "--out", str(output)])
+
+    assert result == 0
+    assert output.is_file()
+    output_text = capsys.readouterr().out
+    assert "已生成便携可打印手册" in output_text
+    assert "远程图片未嵌入" in output_text
+    assert "不能保证离线可用" in output_text
+    assert "无需联网" not in output_text
+    assert "Ctrl+P / Command+P" in output_text
+
+
+def test_html_portable_cli_rejects_bundle_combination_without_output(
+    tmp_path: Path, capsys,
+) -> None:
+    source = tmp_path / "说明.md"
+    source.write_text("# 说明\n", encoding="utf-8")
+    output = tmp_path / "输出.html"
+
+    with pytest.raises(SystemExit) as result:
+        cli.main(["html", str(source), "--portable", "--bundle", "--out", str(output)])
+
+    assert result.value.code == 2
+    diagnostic = capsys.readouterr().err
+    assert "--portable" in diagnostic and "--bundle" in diagnostic
+    assert not output.exists()
+
+
+def test_html_help_documents_portable_mode_in_chinese(capsys) -> None:
+    with pytest.raises(SystemExit) as result:
+        cli.main(["html", "--help"])
+
+    assert result.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "--portable" in help_text
+    assert "doc-forge html 文档.md --portable --out 文档.html" in help_text
+    assert "本地图片" in help_text
+    assert "未嵌入资源需另行准备" in help_text
+
+
 def test_nav_index_cli_generates_markdown_navigation_in_subprocess(tmp_path: Path) -> None:
     source = tmp_path / "文档"
     guide = source / "guides" / "first steps.md"

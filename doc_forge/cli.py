@@ -11,6 +11,7 @@ import re
 import socketserver
 import sys
 import tomllib
+import warnings
 import webbrowser
 from collections.abc import Sequence
 from functools import partial
@@ -248,16 +249,35 @@ def _html(args: argparse.Namespace) -> int:
         raise ValueError("--out 不能覆盖输入文件，请为 HTML 指定其他输出路径")
 
     source_arg = sources[0] if len(sources) == 1 else sources
-    exported = export_html(source_arg, output, toc=args.toc, title=title, manual=directory_input)
+    if args.portable:
+        with warnings.catch_warnings(record=True) as export_warnings:
+            warnings.simplefilter("always", UserWarning)
+            exported = export_html(
+                source_arg, output, toc=args.toc, title=title, manual=directory_input,
+                portable=True,
+            )
+        for warning in export_warnings:
+            print(f"警告：{warning.message}")
+    else:
+        exported = export_html(source_arg, output, toc=args.toc, title=title, manual=directory_input)
     if directory_input:
-        print(f"已生成离线可打印手册：{exported}")
-        print("直接用浏览器打开即可阅读，无需联网或启动服务；按 Ctrl+P / Command+P 即可打印或另存为 PDF。")
+        if args.portable:
+            print(f"已生成便携可打印手册：{exported}")
+            print("可直接用浏览器打开；按 Ctrl+P / Command+P 即可打印或另存为 PDF。")
+        else:
+            print(f"已生成离线可打印手册：{exported}")
+            print("直接用浏览器打开即可阅读，无需联网或启动服务；按 Ctrl+P / Command+P 即可打印或另存为 PDF。")
     elif len(sources) == 1:
         print(f"已生成离线 HTML 文件：{exported}")
     else:
         print(f"已按输入顺序将 {len(sources)} 份 Markdown 合并为一个离线 HTML 文件：{exported}")
     if not directory_input:
-        print("直接用浏览器打开即可阅读，无需联网或启动服务。")
+        if args.portable:
+            print("可直接用浏览器打开；便携模式仅内嵌本地图片，其他资源需另行准备。")
+        else:
+            print("直接用浏览器打开即可阅读，无需联网或启动服务。")
+    if args.portable:
+        print("仅本地图片已内嵌；远程图片、附件及其他未嵌入资源需另行准备，不能保证离线可用。")
     return 0
 
 
@@ -1327,11 +1347,13 @@ def make_parser() -> argparse.ArgumentParser:
         description=(
             "将一份或多份 Markdown 文件按输入顺序合并为单个离线 HTML 文件，默认包含可点击目录。"
             "也可单独指定文档目录，按现有网站导航顺序汇总为可打印手册，沿用 doc-forge.toml 的标题。"
+            "使用 --portable 生成便携单文件 HTML，内嵌本地图片并警告未嵌入资源。"
             "使用 --bundle 可将明确列出的多篇 Markdown 导出为含首页、分篇页面、本地图片和整本打印页的离线 HTML 手册，导航提供“打印整本手册”入口。"
-            "直接用浏览器打开即可阅读，无需联网或启动服务，不会修改 Markdown 源文件。"
+            "生成的 HTML 可直接用浏览器打开，不会修改 Markdown 源文件。"
         ),
         epilog=(
             "示例：doc-forge html 文档.md --output 文档.html --toc\n"
+            "      doc-forge html 文档.md --portable --out 文档.html\n"
             "      doc-forge html 第一章.md 第二章.md -o 阅读.html\n"
             "      doc-forge html 文档目录 -o 手册.html --title 离线培训手册\n"
             "      doc-forge html 文档.md --bundle --out 文档包\n"
@@ -1340,6 +1362,8 @@ def make_parser() -> argparse.ArgumentParser:
             "      doc-forge html 文档.md\n"
             "单个 Markdown 文件未指定输出路径时，默认在输入文件旁生成同名的 .html 文件。\n"
             "多个文件按命令行顺序合并，目录按网站导航顺序合并；两者都必须用 --out 指定输出路径。\n"
+            "--portable 内嵌 PNG、JPEG、GIF、SVG、WebP 等本地图片；远程图片、附件及其他未嵌入资源需另行准备。\n"
+            "--portable 与 --bundle 不能同时使用。\n"
             "--bundle 接受命令行中明确列出的一个或多个 Markdown 文件，不会自动遍历目录；必须指定 --out 新建或空的输出目录。\n"
             "多篇文档按输入顺序生成导航和独立页面，文档间相对链接保留为 HTML 链接；例如输出目录为“文档包”时，打开“文档包/index.html”，分享时复制整个目录。\n"
             "通过导航中的“打印整本手册”入口，可打开按输入顺序汇总全部文档的打印页。\n"
@@ -1355,7 +1379,12 @@ def make_parser() -> argparse.ArgumentParser:
         "-o", "--out", "--output", type=Path, metavar="输出路径",
         help="HTML 输出路径；单文件默认同目录同名，多文件或目录必须指定；文档包模式下作为输出目录",
     )
-    html.add_argument(
+    html_mode = html.add_mutually_exclusive_group()
+    html_mode.add_argument(
+        "--portable", action="store_true",
+        help="便携单文件 HTML：内嵌本地图片，警告远程图片、附件和其他未嵌入资源",
+    )
+    html_mode.add_argument(
         "--bundle", action="store_true",
         help="将明确列出的 Markdown 导出为含整本打印页的离线 HTML 手册（必须配合 --out 指定新建或空目录）",
     )
